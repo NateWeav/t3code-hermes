@@ -13331,5 +13331,9 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "3f541bbceacc15f5": "Skickat från {device}",
+  "c0e23953d61c68d1": "Talar om för agenter vilken enhet du skickade varje meddelande från, till exempel telefonen eller skrivbordsappen, så att de kan anpassa vad de ber dig göra. Dina meddelanden visar en liten enhetsikon.",
+  "342b73b0d3502e94": "Berätta din enhet för agenter",
+  "e894e8a06c09c082": "skickat från enhet telefon dator laptop mobil webb app agent kontext"
 }

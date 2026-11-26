@@ -13324,5 +13324,9 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "3f541bbceacc15f5": "Envoyé depuis {device}",
+  "c0e23953d61c68d1": "Indique aux agents depuis quel appareil vous avez envoyé chaque message, par exemple votre téléphone ou l'app de bureau, pour qu'ils adaptent ce qu'ils vous demandent. Vos messages affichent une petite icône d'appareil.",
+  "342b73b0d3502e94": "Indiquer votre appareil aux agents",
+  "e894e8a06c09c082": "envoyé depuis appareil téléphone bureau ordinateur portable mobile web app agent contexte"
 }

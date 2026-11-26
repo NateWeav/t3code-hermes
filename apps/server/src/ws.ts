@@ -53,6 +53,7 @@ import {
   ClientDeviceType,
   ClientOs,
   ClientSurface,
+  OrchestrationV2SentFrom,
   ClientWebDeployment,
   type DiscoveredLocalServerList,
   type EditorId,
@@ -867,6 +868,22 @@ const MAX_CLIENT_APP_VERSION_LENGTH = 64;
 const MAX_CLIENT_BROWSER_LENGTH = 64;
 const MAX_CLIENT_DEVICE_MODEL_LENGTH = 80;
 
+const isSentFrom = Schema.is(OrchestrationV2SentFrom);
+
+/** The connection's device, for messages a person sends while `messageSentFromDevice` is on. */
+export function sentFromClientProps(
+  props: Readonly<Record<string, unknown>>,
+): OrchestrationV2SentFrom | undefined {
+  const sentFrom = {
+    surface: props.surface,
+    ...(props.clientOs === undefined ? {} : { os: props.clientOs }),
+    ...(props.clientDeviceType === undefined ? {} : { deviceType: props.clientDeviceType }),
+    ...(props.clientBrowser === undefined ? {} : { browser: props.clientBrowser }),
+    ...(props.clientDeviceModel === undefined ? {} : { deviceModel: props.clientDeviceModel }),
+  };
+  return isSentFrom(sentFrom) ? sentFrom : undefined;
+}
+
 function hasCompatibleOrchestrationProtocol(url: URL): boolean {
   return (
     url.searchParams.get(ORCHESTRATION_PROTOCOL_QUERY_PARAM) ===
@@ -1554,6 +1571,7 @@ export const layerWsRpc = (
       const mcpSignIn = yield* McpSignIn.McpSignIn;
       const analytics = yield* AnalyticsService.AnalyticsService;
       const originProps = clientAnalyticsProps;
+      const connectionSentFrom = sentFromClientProps(clientAnalyticsProps);
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
         const usage = commandFeatureUsage(command);
         return Effect.all(
@@ -1657,6 +1675,16 @@ export const layerWsRpc = (
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const sentFromWhenEnabled = serverSettings.getSettings.pipe(
+        Effect.map((settings) => (settings.messageSentFromDevice ? connectionSentFrom : undefined)),
+        Effect.orElseSucceed(() => undefined),
+      );
+      const withSentFrom = (command: OrchestrationV2Command) =>
+        command.type !== "message.dispatch" || connectionSentFrom === undefined
+          ? Effect.succeed(command)
+          : Effect.map(sentFromWhenEnabled, (sentFrom) =>
+              sentFrom === undefined ? command : { ...command, sentFrom },
+            );
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -2166,16 +2194,19 @@ export const layerWsRpc = (
                 .enqueueCommand(
                   (command.type === "prepared-run.retry"
                     ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
+                    : withSentFrom(
                         ThreadManagementService.withCreationProvenance(command, {
                           createdBy: "user",
                           creationSource:
                             "creationSource" in command ? command.creationSource : "web",
                         }),
-                        {
-                          managesProviders:
-                            currentSession.scopes.includes(AuthProvidersManageScope),
-                        },
+                      ).pipe(
+                        Effect.flatMap((stamped) =>
+                          ThreadMessageIntake.dispatchCommand(stamped, {
+                            managesProviders:
+                              currentSession.scopes.includes(AuthProvidersManageScope),
+                          }),
+                        ),
                       )
                   ).pipe(Effect.provide(intakeContext)),
                 )
@@ -2353,38 +2384,41 @@ export const layerWsRpc = (
                       }),
                     ),
                     Effect.flatMap((workspaceStrategy) =>
-                      ThreadMessageIntake.launchThread({
-                        commandId: input.commandId,
-                        ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
-                        ...(input.reuseExistingThread === undefined
-                          ? {}
-                          : { reuseExistingThread: input.reuseExistingThread }),
-                        projectId: input.projectId,
-                        title: input.title,
-                        ...(input.generateTitle === undefined
-                          ? {}
-                          : { generateTitle: input.generateTitle }),
-                        modelSelection: input.modelSelection,
-                        runtimeMode: input.runtimeMode,
-                        interactionMode: input.interactionMode,
-                        workspaceStrategy,
-                        ...(input.initialMessage === undefined
-                          ? {}
-                          : {
-                              initialMessage: {
-                                ...(input.initialMessage.messageId === undefined
-                                  ? {}
-                                  : { messageId: input.initialMessage.messageId }),
-                                text: input.initialMessage.text,
-                                attachments: input.initialMessage.attachments,
-                                ...(input.initialMessage.context === undefined
-                                  ? {}
-                                  : { context: input.initialMessage.context }),
-                              },
-                            }),
-                        createdBy: "user",
-                        creationSource: input.creationSource ?? "web",
-                      }),
+                      Effect.flatMap(sentFromWhenEnabled, (sentFrom) =>
+                        ThreadMessageIntake.launchThread({
+                          commandId: input.commandId,
+                          ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+                          ...(input.reuseExistingThread === undefined
+                            ? {}
+                            : { reuseExistingThread: input.reuseExistingThread }),
+                          projectId: input.projectId,
+                          title: input.title,
+                          ...(input.generateTitle === undefined
+                            ? {}
+                            : { generateTitle: input.generateTitle }),
+                          modelSelection: input.modelSelection,
+                          runtimeMode: input.runtimeMode,
+                          interactionMode: input.interactionMode,
+                          workspaceStrategy,
+                          ...(input.initialMessage === undefined
+                            ? {}
+                            : {
+                                initialMessage: {
+                                  ...(input.initialMessage.messageId === undefined
+                                    ? {}
+                                    : { messageId: input.initialMessage.messageId }),
+                                  text: input.initialMessage.text,
+                                  attachments: input.initialMessage.attachments,
+                                  ...(input.initialMessage.context === undefined
+                                    ? {}
+                                    : { context: input.initialMessage.context }),
+                                  ...(sentFrom === undefined ? {} : { sentFrom }),
+                                },
+                              }),
+                          createdBy: "user",
+                          creationSource: input.creationSource ?? "web",
+                        }),
+                      ),
                     ),
                     Effect.provide(intakeContext),
                   ),

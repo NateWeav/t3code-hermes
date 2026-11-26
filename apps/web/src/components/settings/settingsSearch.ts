@@ -1123,6 +1123,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "message-sent-from-device",
+    title: msg("Tell agents your device"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("sent from device phone desktop laptop mobile web app agent context")],
+  },
+  {
     id: "agent-feedback",
     title: msg("Agent feedback"),
     to: "/settings/labs",

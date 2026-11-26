@@ -5884,5 +5884,8 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "342b73b0d3502e94": "Indicar tu dispositivo a los agentes",
+  "c0e23953d61c68d1": "Indica a los agentes desde qué dispositivo enviaste cada mensaje, como tu teléfono o la app de escritorio, para que adapten lo que te piden. Tus mensajes muestran un pequeño icono del dispositivo.",
+  "3f541bbceacc15f5": "Enviado desde {device}"
 }

@@ -97,6 +97,26 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("workflowRun");
 });
 
+it("drops a client's claimed sending device from a message", () => {
+  const stamped = ThreadManagementService.withCreationProvenance(
+    {
+      type: "message.dispatch",
+      createdBy: "agent",
+      creationSource: "mcp",
+      sentFrom: { surface: "desktop", os: "Windows" },
+      commandId: CommandId.make("command:thread-management:sent-from"),
+      threadId: ThreadId.make("thread:thread-management:sent-from"),
+      messageId: MessageId.make("message:thread-management:sent-from"),
+      text: "Hi",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+    },
+    { createdBy: "user", creationSource: "web" },
+  );
+  expect(stamped).toMatchObject({ createdBy: "user", creationSource: "web" });
+  expect(stamped).not.toHaveProperty("sentFrom");
+});
+
 const layerReceiptsTest = CommandReceiptStore.layer.pipe(
   Layer.provide(SqlitePersistence.layerMemory),
 );

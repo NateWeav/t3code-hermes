@@ -84,6 +84,8 @@ import {
   type RunId,
   type ScheduledTaskId,
   type ScopedThreadRef,
+  sentFromIconKind,
+  sentFromLabel,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -353,6 +355,13 @@ import {
 } from "./threadFeedEndFollow";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
+
+const SENT_FROM_SYMBOLS = {
+  phone: "iphone",
+  computer: "desktopcomputer",
+  web: "globe",
+  terminal: "terminal",
+} as const satisfies Record<ReturnType<typeof sentFromIconKind>, AppSymbolName>;
 
 const linkedThreadEnvironmentIds = (markdown: string, environmentId: EnvironmentId) =>
   hasThreadLinks(markdown)
@@ -2663,6 +2672,20 @@ function renderFeedEntry(
                   senderThreadId={senderRef.threadId}
                   linked={message.linkedSender !== undefined}
                 />
+              ) : null}
+              {message.sentFrom ? (
+                <View
+                  accessible
+                  accessibilityLabel={m(
+                    msg("Sent from {device}", { device: sentFromLabel(message.sentFrom) }),
+                  )}
+                >
+                  <SymbolView
+                    name={SENT_FROM_SYMBOLS[sentFromIconKind(message.sentFrom)]}
+                    size={11}
+                    tintColor={iconSubtleColor}
+                  />
+                </View>
               ) : null}
               {intentBadge ? (
                 <View

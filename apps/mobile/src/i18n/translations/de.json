@@ -5890,5 +5890,8 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "342b73b0d3502e94": "Agenten dein Gerät mitteilen",
+  "c0e23953d61c68d1": "Teilt Agenten mit, von welchem Gerät du jede Nachricht gesendet hast, etwa vom Telefon oder aus der Desktop-App, damit sie ihre Bitten an dich anpassen können. Deine Nachrichten zeigen ein kleines Gerätesymbol.",
+  "3f541bbceacc15f5": "Gesendet von {device}"
 }

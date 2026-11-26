@@ -5884,5 +5884,8 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "342b73b0d3502e94": "Indiquer votre appareil aux agents",
+  "c0e23953d61c68d1": "Indique aux agents depuis quel appareil vous avez envoyé chaque message, par exemple votre téléphone ou l'app de bureau, pour qu'ils adaptent ce qu'ils vous demandent. Vos messages affichent une petite icône d'appareil.",
+  "3f541bbceacc15f5": "Envoyé depuis {device}"
 }

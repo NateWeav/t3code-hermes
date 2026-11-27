@@ -1,6 +1,7 @@
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
+  type OrchestrationV2Subagent,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
@@ -17,7 +18,7 @@ import {
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useLocale, useMessages } from "gt-react";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -34,8 +35,8 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   nextPoolReset,
   poolSources,
-  resolveThreadDetailsLimits,
-  resolveThreadHttpQuotas,
+  resolveThreadUsageGroups,
+  type ThreadUsageGroup,
 } from "./ThreadDetailsUsage.logic";
 
 const PACE_LABEL: Record<LimitPace, string> = {
@@ -47,6 +48,8 @@ const PACE_LABEL: Record<LimitPace, string> = {
 export interface ThreadDetailsUsageInput {
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
+  /** The thread's subagents; their providers' limits show beside the thread's own. */
+  readonly subagents: readonly OrchestrationV2Subagent[];
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
@@ -60,20 +63,31 @@ function limitTone(left: number): UsageTone {
   return null;
 }
 
-/** The selected provider's limit windows. Each row reads as room left and opens the usage page. */
+/**
+ * The thread's provider limit windows, plus those of any other provider its subagents ran on.
+ * Each row reads as room left and opens the usage page.
+ */
 export function ThreadDetailsUsage({
   environmentId,
   providerInstanceId,
   model,
+  subagents,
   providers,
   sources,
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
-  const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
-  if (!resolved && quotas.length === 0) return null;
+  const groups = resolveThreadUsageGroups({
+    providerInstanceId,
+    model,
+    subagents,
+    providers,
+    sources,
+    now,
+  });
+  if (groups.length === 0) return null;
+  const labeled = groups.length > 1 || groups[0]?.primary !== true;
 
   return (
     <ThreadDetailsSection
@@ -82,25 +96,58 @@ export function ThreadDetailsUsage({
       showHeading={false}
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        {resolved?.kind === "pool" ? (
-          resolved.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
-        ) : resolved?.limits.needsUsageAccess && providerInstanceId !== null ? (
-          <UsageAccessRow
-            environmentId={environmentId}
-            instanceId={providerInstanceId}
-            providers={providers}
-          />
-        ) : (
-          resolved &&
-          (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
-            <InstanceRows limits={resolved.limits} now={now} />
-          )
-        )}
-        {quotas.map(({ key, accountLabel, window }) => (
-          <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
+        {groups.map((group) => (
+          <Fragment key={group.key}>
+            {labeled ? (
+              <span className="col-span-3 truncate px-2.5 pt-1.5 pb-0.5 text-muted-foreground/80 first:pt-0">
+                {group.primary ? gt("{label} (this thread)", { label: group.label }) : group.label}
+              </span>
+            ) : null}
+            <GroupRows
+              group={group}
+              now={now}
+              environmentId={environmentId}
+              providers={providers}
+            />
+          </Fragment>
         ))}
       </div>
     </ThreadDetailsSection>
+  );
+}
+
+function GroupRows({
+  group,
+  now,
+  environmentId,
+  providers,
+}: {
+  readonly group: ThreadUsageGroup;
+  readonly now: number;
+  readonly environmentId: EnvironmentId;
+  readonly providers: readonly ServerProvider[];
+}) {
+  const { limits, quotas } = group;
+  return (
+    <>
+      {limits?.kind === "pool" ? (
+        limits.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
+      ) : limits?.limits.needsUsageAccess ? (
+        <UsageAccessRow
+          environmentId={environmentId}
+          instanceId={group.instanceId}
+          providers={providers}
+        />
+      ) : (
+        limits &&
+        (quotas.length === 0 || limitsNotice(limits.limits) === null) && (
+          <InstanceRows limits={limits.limits} now={now} />
+        )
+      )}
+      {quotas.map(({ key, accountLabel, window }) => (
+        <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
+      ))}
+    </>
   );
 }
 

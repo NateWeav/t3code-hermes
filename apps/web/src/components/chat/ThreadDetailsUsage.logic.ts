@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  type OrchestrationV2Subagent,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
@@ -16,6 +17,7 @@ import {
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { providerClients } from "@t3tools/client-runtime/provider-clients";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
@@ -130,4 +132,113 @@ export function poolSources(window: LimitPoolWindow) {
   );
   const signedIn = window.members.some(({ account }) => account.environments.length > 0);
   return { hubs: [...new Set(hubs)], signedIn };
+}
+
+export interface ThreadUsageGroup {
+  readonly key: string;
+  readonly instanceId: ProviderInstanceId;
+  readonly label: string;
+  /** The thread's own provider; its rows stay unlabeled when it is the only group. */
+  readonly primary: boolean;
+  readonly limits: ThreadDetailsLimits | null;
+  readonly quotas: ReturnType<typeof resolveThreadHttpQuotas>;
+}
+
+type UsageSubagent = Pick<
+  OrchestrationV2Subagent,
+  "providerInstanceId" | "model" | "executedModel" | "modelSelection" | "remoteChild"
+>;
+
+function groupLabel(
+  provider: ServerProvider | undefined,
+  instanceId: string,
+  model: string | null,
+) {
+  const providerLabel =
+    provider?.displayName ?? (provider ? providerClients.get(provider.driver)?.label : undefined);
+  const entry = model === null ? undefined : provider?.models.find((m) => m.slug === model);
+  const modelLabel = entry?.shortName ?? entry?.name ?? model;
+  return [providerLabel ?? instanceId, modelLabel].filter(Boolean).join(" · ");
+}
+
+function limitsFingerprint(limits: ThreadDetailsLimits | null) {
+  if (limits === null) return "none";
+  return limits.kind === "pool"
+    ? JSON.stringify(limits.windows.map((window) => [window.id, window.remainingPercent]))
+    : JSON.stringify([
+        limits.limits.unavailable?.reason ?? null,
+        limits.limits.windows.map((window) => [window.id, window.usedPercent]),
+      ]);
+}
+
+/**
+ * The thread's primary provider first, then one group per provider instance and model its subagents
+ * ran on. A second model on an already shown instance joins only when its bars differ.
+ */
+export function resolveThreadUsageGroups(input: {
+  readonly providerInstanceId: ProviderInstanceId | null;
+  readonly model: string | null;
+  readonly subagents: readonly UsageSubagent[];
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly now: number;
+}): readonly ThreadUsageGroup[] {
+  const { providers, sources, now } = input;
+  const targets: { instanceId: ProviderInstanceId; model: string | null }[] = [];
+  if (input.providerInstanceId !== null) {
+    targets.push({ instanceId: input.providerInstanceId, model: input.model });
+  }
+  for (const subagent of input.subagents) {
+    // A remote child spends another environment's providers, which this one cannot read.
+    if (subagent.remoteChild !== undefined) continue;
+    const model = subagent.executedModel ?? subagent.modelSelection?.model ?? subagent.model;
+    if (
+      !targets.some(
+        (target) => target.instanceId === subagent.providerInstanceId && target.model === model,
+      )
+    ) {
+      targets.push({ instanceId: subagent.providerInstanceId, model });
+    }
+  }
+  const groups: (Omit<ThreadUsageGroup, "primary"> & {
+    readonly fingerprint: string;
+  })[] = [];
+  for (const [index, target] of targets.entries()) {
+    const provider = providers.find((entry) => entry.instanceId === target.instanceId);
+    if (index > 0 && !provider) continue;
+    const limits = resolveThreadDetailsLimits(
+      target.instanceId,
+      target.model,
+      providers,
+      sources,
+      now,
+    );
+    const quotas = resolveThreadHttpQuotas(target.instanceId, sources);
+    if (index > 0 && limits === null && quotas.length === 0) continue;
+    const fingerprint = limitsFingerprint(limits);
+    const shown = groups.filter((group) => group.instanceId === target.instanceId);
+    if (shown.some((group) => group.fingerprint === fingerprint)) continue;
+    groups.push({
+      key: JSON.stringify([target.instanceId, target.model]),
+      instanceId: target.instanceId,
+      fingerprint,
+      label: groupLabel(provider, target.instanceId, target.model),
+      limits,
+      quotas,
+    });
+  }
+  return groups.flatMap(({ key, instanceId, label, limits, quotas }, index) =>
+    limits === null && quotas.length === 0
+      ? []
+      : [
+          {
+            key,
+            instanceId,
+            label,
+            primary: index === 0 && input.providerInstanceId !== null,
+            limits,
+            quotas,
+          },
+        ],
+  );
 }

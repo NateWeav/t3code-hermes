@@ -149,16 +149,17 @@ type UsageSubagent = Pick<
   "providerInstanceId" | "model" | "executedModel" | "modelSelection" | "remoteChild"
 >;
 
-function groupLabel(
-  provider: ServerProvider | undefined,
-  instanceId: string,
-  model: string | null,
-) {
-  const providerLabel =
-    provider?.displayName ?? (provider ? providerClients.get(provider.driver)?.label : undefined);
-  const entry = model === null ? undefined : provider?.models.find((m) => m.slug === model);
-  const modelLabel = entry?.shortName ?? entry?.name ?? model;
-  return [providerLabel ?? instanceId, modelLabel].filter(Boolean).join(" · ");
+function providerLabel(provider: ServerProvider | undefined, instanceId: string) {
+  return (
+    provider?.displayName ??
+    (provider ? providerClients.get(provider.driver)?.label : undefined) ??
+    instanceId
+  );
+}
+
+function modelLabel(provider: ServerProvider | undefined, model: string) {
+  const entry = provider?.models.find((m) => m.slug === model);
+  return entry?.shortName ?? entry?.name ?? model;
 }
 
 function limitsFingerprint(limits: ThreadDetailsLimits | null) {
@@ -172,8 +173,9 @@ function limitsFingerprint(limits: ThreadDetailsLimits | null) {
 }
 
 /**
- * The thread's primary provider first, then one group per provider instance and model its subagents
- * ran on. A second model on an already shown instance joins only when its bars differ.
+ * The thread's primary provider first, then one group per provider instance its subagents ran on.
+ * Limits belong to the account, not the model, so groups are named by provider; models are named
+ * only when one instance shows differing bars for different models.
  */
 export function resolveThreadUsageGroups(input: {
   readonly providerInstanceId: ProviderInstanceId | null;
@@ -200,9 +202,15 @@ export function resolveThreadUsageGroups(input: {
       targets.push({ instanceId: subagent.providerInstanceId, model });
     }
   }
-  const groups: (Omit<ThreadUsageGroup, "primary"> & {
+  const groups: {
+    readonly key: string;
+    readonly instanceId: ProviderInstanceId;
+    readonly provider: ServerProvider | undefined;
     readonly fingerprint: string;
-  })[] = [];
+    readonly models: string[];
+    readonly limits: ThreadDetailsLimits | null;
+    readonly quotas: ThreadUsageGroup["quotas"];
+  }[] = [];
   for (const [index, target] of targets.entries()) {
     const provider = providers.find((entry) => entry.instanceId === target.instanceId);
     if (index > 0 && !provider) continue;
@@ -216,29 +224,42 @@ export function resolveThreadUsageGroups(input: {
     const quotas = resolveThreadHttpQuotas(target.instanceId, sources);
     if (index > 0 && limits === null && quotas.length === 0) continue;
     const fingerprint = limitsFingerprint(limits);
-    const shown = groups.filter((group) => group.instanceId === target.instanceId);
-    if (shown.some((group) => group.fingerprint === fingerprint)) continue;
+    const same = groups.find(
+      (group) => group.instanceId === target.instanceId && group.fingerprint === fingerprint,
+    );
+    if (same) {
+      if (target.model !== null && !same.models.includes(target.model)) {
+        same.models.push(target.model);
+      }
+      continue;
+    }
     groups.push({
       key: JSON.stringify([target.instanceId, target.model]),
       instanceId: target.instanceId,
+      provider,
       fingerprint,
-      label: groupLabel(provider, target.instanceId, target.model),
+      models: target.model === null ? [] : [target.model],
       limits,
       quotas,
     });
   }
-  return groups.flatMap(({ key, instanceId, label, limits, quotas }, index) =>
-    limits === null && quotas.length === 0
-      ? []
-      : [
-          {
-            key,
-            instanceId,
-            label,
-            primary: index === 0 && input.providerInstanceId !== null,
-            limits,
-            quotas,
-          },
-        ],
-  );
+  return groups.flatMap((group, index) => {
+    if (group.limits === null && group.quotas.length === 0) return [];
+    const name = providerLabel(group.provider, group.instanceId);
+    const splitByModel =
+      groups.filter((other) => other.instanceId === group.instanceId).length > 1 &&
+      group.models.length > 0;
+    return [
+      {
+        key: group.key,
+        instanceId: group.instanceId,
+        label: splitByModel
+          ? `${name} · ${group.models.map((model) => modelLabel(group.provider, model)).join(", ")}`
+          : name,
+        primary: index === 0 && input.providerInstanceId !== null,
+        limits: group.limits,
+        quotas: group.quotas,
+      },
+    ];
+  });
 }

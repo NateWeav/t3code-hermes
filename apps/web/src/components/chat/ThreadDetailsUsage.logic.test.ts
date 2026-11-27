@@ -253,14 +253,14 @@ describe("resolveThreadUsageGroups", () => {
 
   it("shows only the thread's provider when no subagent ran elsewhere", () => {
     expect(groups([subagent(hermesId, "custom:cliproxy:claude-opus-5-5")])).toEqual([
-      { label: "Hermes · custom:cliproxy:claude-opus-5-5", primary: true, left: [90] },
+      { label: "Hermes", primary: true, left: [90] },
     ]);
   });
 
-  it("adds a labeled group per other provider a subagent ran on", () => {
-    expect(groups([subagent(codexId, "gpt-6.1-sol"), subagent(codexId, "gpt-6.1-sol")])).toEqual([
-      { label: "Hermes · custom:cliproxy:claude-opus-5-5", primary: true, left: [90] },
-      { label: "Codex · GPT-6.1 Sol", primary: false, left: [60] },
+  it("names a provider's group by the provider, not the model a subagent happened to use", () => {
+    expect(groups([subagent(codexId, "gpt-6.1-sol"), subagent(codexId, "gpt-6.1-astra")])).toEqual([
+      { label: "Hermes", primary: true, left: [90] },
+      { label: "Codex", primary: false, left: [60] },
     ]);
   });
 
@@ -272,7 +272,11 @@ describe("resolveThreadUsageGroups", () => {
         subagent(hermesId, "custom:cliproxy:gpt-6.1-sol"),
       ]),
     ).toEqual([
-      { label: "Hermes · custom:cliproxy:claude-opus-5-5", primary: true, left: [90] },
+      {
+        label: "Hermes · custom:cliproxy:claude-opus-5-5, custom:cliproxy:claude-haiku-5-5",
+        primary: true,
+        left: [90],
+      },
       { label: "Hermes · custom:cliproxy:gpt-6.1-sol", primary: false, left: [40] },
     ]);
   });

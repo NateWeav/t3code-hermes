@@ -1083,6 +1083,7 @@ describe("ProviderInstanceRegistry — OpenCode Go usage source", () => {
         instanceId: ProviderInstanceId.make("opencode-dashboard"),
         displayName: "Dashboard account",
         enabled: true,
+        usageAccess: Effect.succeed(true),
         environment: [
           { name: "OPENCODE_GO_AUTH_COOKIE", value: "fixture", sensitive: true },
           { name: "OPENCODE_GO_WORKSPACE_ID", value: "wrk_test", sensitive: false },
@@ -1110,6 +1111,41 @@ describe("ProviderInstanceRegistry — OpenCode Go usage source", () => {
         { kind: "weekly", usedPercent: 50 },
       ]);
       expect(requests).toContain("https://opencode.ai/workspace/wrk_test/go");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("does not read the OpenCode dashboard source before usage access is allowed", () =>
+    Effect.gen(function* () {
+      const requests: string[] = [];
+      const instance = yield* OpenCodeDriver.create({
+        instanceId: ProviderInstanceId.make("opencode-dashboard"),
+        displayName: "Dashboard account",
+        enabled: true,
+        usageAccess: Effect.succeed(false),
+        environment: [
+          { name: "OPENCODE_GO_AUTH_COOKIE", value: "fixture", sensitive: true },
+          { name: "OPENCODE_GO_WORKSPACE_ID", value: "wrk_test", sensitive: false },
+          { name: "OPENCODE_AUTH_CONTENT", value: "{}", sensitive: true },
+          { name: "OPENCODE_API_KEY", value: "", sensitive: true },
+        ],
+        config: makeOpenCodeConfig({ binaryPath: "/nonexistent/t3-test-opencode" }),
+      }).pipe(
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.sync(() => {
+              requests.push(request.url);
+              return HttpClientResponse.fromWeb(
+                request,
+                Response.json({ rolling: { percent: 25 }, weekly: { percent: 50 } }),
+              );
+            }),
+          ),
+        ),
+      );
+      const snapshot = yield* instance.snapshot.refresh;
+      expect(snapshot.usageLimits).toMatchObject({ windows: [], needsUsageAccess: true });
+      expect(requests).not.toContain("https://opencode.ai/workspace/wrk_test/go");
     }).pipe(Effect.provide(layerTest)),
   );
 });

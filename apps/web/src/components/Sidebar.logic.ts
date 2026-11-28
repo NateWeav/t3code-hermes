@@ -1103,6 +1103,11 @@ export function resolveThreadStatusRing(input: {
             motion: "none",
           }
         : null;
+    // The run state is unknown while disconnected; the row's connection icon says so.
+    case "connecting":
+    case "reconnecting":
+    case "offline":
+      return null;
   }
 }
 

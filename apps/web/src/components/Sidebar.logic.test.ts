@@ -392,6 +392,12 @@ describe("resolveThreadStatusRing", () => {
     });
     expect(resolveThreadStatusRing({ status: "ready", isUnread: false })).toBeNull();
   });
+
+  it("draws no ring while the thread's environment is disconnected", () => {
+    for (const status of ["connecting", "reconnecting", "offline"] as const) {
+      expect(resolveThreadStatusRing({ status, isUnread: true })).toBeNull();
+    }
+  });
 });
 
 describe("resolveSidebarRowStatus", () => {

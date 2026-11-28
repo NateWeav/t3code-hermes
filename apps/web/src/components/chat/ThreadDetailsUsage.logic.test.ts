@@ -12,6 +12,7 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  resolveThreadUsageGroups,
 } from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
@@ -201,5 +202,91 @@ describe("resolveThreadHttpQuotas", () => {
       resolveThreadHttpQuotas(instanceId, [source]).map((quota) => quota.accountLabel),
     ).toEqual(["Work plan"]);
     expect(resolveThreadHttpQuotas(null, [source])).toEqual([]);
+  });
+});
+
+describe("resolveThreadUsageGroups", () => {
+  const hermesId = ProviderInstanceId.make("hermes");
+  const codexId = ProviderInstanceId.make("codex");
+  const hermes: ServerProvider = {
+    ...claudeInstance(unsupported),
+    instanceId: hermesId,
+    driver: ProviderDriverKind.make("hermes"),
+    auth: { status: "authenticated" },
+  };
+  const codexInstance: ServerProvider = {
+    ...claudeInstance(limitsAt(40)),
+    instanceId: codexId,
+    driver: codex,
+    auth: { status: "authenticated" },
+    models: [{ slug: "gpt-6.1-sol", name: "GPT-6.1 Sol", isCustom: false, capabilities: null }],
+  };
+  const sources = [
+    hub("Hub", [
+      { id: "a.json", models: ["claude-opus-5-5"], limits: limitsAt(10) },
+      { id: "c.json", driver: codex, models: ["gpt-6.1-sol"], limits: limitsAt(60) },
+    ]),
+  ];
+  const subagent = (
+    providerInstanceId: ProviderInstanceId,
+    model: string | null,
+  ): Parameters<typeof resolveThreadUsageGroups>[0]["subagents"][number] => ({
+    providerInstanceId,
+    model,
+  });
+  const groups = (subagents: ReturnType<typeof subagent>[]) =>
+    resolveThreadUsageGroups({
+      providerInstanceId: hermesId,
+      model: "custom:cliproxy:claude-opus-5-5",
+      subagents,
+      providers: [hermes, codexInstance],
+      sources,
+      now,
+    }).map((group) => ({
+      label: group.label,
+      primary: group.primary,
+      left:
+        group.limits?.kind === "pool"
+          ? group.limits.windows.map((window) => window.remainingPercent)
+          : group.limits?.limits.windows.map((window) => 100 - window.usedPercent),
+    }));
+
+  it("shows only the thread's provider when no subagent ran elsewhere", () => {
+    expect(groups([subagent(hermesId, "custom:cliproxy:claude-opus-5-5")])).toEqual([
+      { label: "Hermes", primary: true, left: [90] },
+    ]);
+  });
+
+  it("names a provider's group by the provider, not the model a subagent happened to use", () => {
+    expect(groups([subagent(codexId, "gpt-6.1-sol"), subagent(codexId, "gpt-6.1-astra")])).toEqual([
+      { label: "Hermes", primary: true, left: [90] },
+      { label: "Codex", primary: false, left: [60] },
+    ]);
+  });
+
+  it("adds another model on the same instance only when its bars differ", () => {
+    expect(
+      groups([
+        // Same Claude pool as the thread's own model: nothing new to show.
+        subagent(hermesId, "custom:cliproxy:claude-haiku-5-5"),
+        subagent(hermesId, "custom:cliproxy:gpt-6.1-sol"),
+      ]),
+    ).toEqual([
+      {
+        label: "Hermes · custom:cliproxy:claude-opus-5-5, custom:cliproxy:claude-haiku-5-5",
+        primary: true,
+        left: [90],
+      },
+      { label: "Hermes · custom:cliproxy:gpt-6.1-sol", primary: false, left: [40] },
+    ]);
+  });
+
+  it("skips remote children and providers this environment does not have", () => {
+    expect(
+      groups([
+        { ...subagent(codexId, "gpt-6.1-sol"), remoteChild: {} as never },
+        subagent(ProviderInstanceId.make("gone"), "x"),
+      ]),
+    ).toHaveLength(1);
   });
 });

@@ -38,6 +38,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { openCodeUsageReader, type OpenCodeUsageReaderEnv } from "./usage.ts";
+import { withUsageAccess } from "@t3tools/provider-core/server/usageLimits";
 import { readOpenCodeGoUsageLimits } from "./usageLimits.ts";
 import { loadOpenCode2Catalog, loadOpenCode2DirectoryCatalog } from "./openCode2Catalog.ts";
 import {
@@ -275,6 +276,7 @@ export const OpenCodeDriver: ProviderDriver<
     accentColor,
     environment,
     enabled,
+    usageAccess = Effect.succeed(false),
     config,
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -570,24 +572,30 @@ export const OpenCodeDriver: ProviderDriver<
     const hasDashboardOverride =
       Boolean(processEnv.OPENCODE_GO_AUTH_COOKIE?.trim()) &&
       Boolean(processEnv.OPENCODE_GO_WORKSPACE_ID?.trim());
-    // Fork: fall back to the OpenCode Go dashboard/usage reader when the
-    // upstream probe is unavailable, on both the check and the usage recovery.
-    const legacyUsageLimits = upstreamUsageLimits.pipe(
-      Effect.filterOrElse(
-        (usageLimits) =>
-          !enabled ||
-          (!hasDashboardOverride &&
-            (usageLimits.unavailable === undefined || effectiveConfig.serverUrl.trim().length > 0)),
-        (usageLimits) =>
-          readForkOpenCodeGoUsageLimits({
-            environment: processEnv,
-            isExternalServer: effectiveConfig.serverUrl.trim().length > 0,
-          }).pipe(
-            Effect.map((fallback) =>
-              hasDashboardOverride || fallback.unavailable === undefined ? fallback : usageLimits,
+    // Reads OpenCode's auth.json and credential table for the Go key. Fork: fall back to the
+    // OpenCode Go dashboard/usage reader when the upstream probe is unavailable, on both the
+    // check and the usage recovery; it reads the same sign-in, so it waits for usage access too.
+    const legacyUsageLimits = withUsageAccess(
+      usageAccess,
+      upstreamUsageLimits.pipe(
+        Effect.filterOrElse(
+          (usageLimits) =>
+            !enabled ||
+            (!hasDashboardOverride &&
+              (usageLimits.unavailable === undefined ||
+                effectiveConfig.serverUrl.trim().length > 0)),
+          (usageLimits) =>
+            readForkOpenCodeGoUsageLimits({
+              environment: processEnv,
+              isExternalServer: effectiveConfig.serverUrl.trim().length > 0,
+            }).pipe(
+              Effect.map((fallback) =>
+                hasDashboardOverride || fallback.unavailable === undefined ? fallback : usageLimits,
+              ),
             ),
-          ),
+        ),
       ),
+    ).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, pathService),
       Effect.provideService(HttpClient.HttpClient, httpClient),

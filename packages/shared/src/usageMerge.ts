@@ -95,6 +95,15 @@ export interface UsageContractMismatch {
   readonly contractVersion: number;
 }
 
+export interface ProjectUsageTotals {
+  readonly environmentId: EnvironmentId | null;
+  readonly projectId: string | null;
+  readonly totalTokens: number;
+  readonly costUsd: number;
+  readonly records: number;
+  readonly unpricedRecords: number;
+}
+
 export interface MergedUsage {
   readonly costUsd: number;
   readonly uncachedInputTokens: number;
@@ -107,6 +116,7 @@ export interface MergedUsage {
   readonly sessions: number;
   readonly providers: readonly ProviderTotals[];
   readonly models: readonly ModelTotals[];
+  readonly projects: readonly ProjectUsageTotals[];
   readonly daily: readonly DailyTotals[];
   readonly hourly: readonly HourlyTotals[];
   readonly costQuality: CostQuality;
@@ -320,6 +330,7 @@ const EMPTY_MERGED: MergedUsage = {
   sessions: 0,
   providers: [],
   models: [],
+  projects: [],
   daily: [],
   hourly: [],
   costQuality: {
@@ -421,6 +432,7 @@ export function mergeUsage(
     }
   >();
   const contributingEnvironments: EnvironmentId[] = [];
+  const projectAccumulator = new Map<string, ProjectUsageTotals>();
 
   for (const environment of current) {
     const { buckets, sessionsByProvider } = ownedContribution(
@@ -447,6 +459,18 @@ export function mergeUsage(
 
     for (const bucket of buckets) {
       const tokens = bucketTokens(bucket);
+      for (const project of bucket.projects ?? []) {
+        const key = `${environment.environmentId}\u0000${project.projectId}`;
+        const previous = projectAccumulator.get(key);
+        projectAccumulator.set(key, {
+          environmentId: environment.environmentId,
+          projectId: project.projectId,
+          totalTokens: (previous?.totalTokens ?? 0) + project.totalTokens,
+          costUsd: (previous?.costUsd ?? 0) + project.costUsd,
+          records: (previous?.records ?? 0) + project.records,
+          unpricedRecords: (previous?.unpricedRecords ?? 0) + project.unpricedRecords,
+        });
+      }
 
       costUsd += bucket.costUsd;
       cacheSavingsUsd += bucket.cacheSavingsUsd;
@@ -590,6 +614,18 @@ export function mergeUsage(
     a.hourStart.localeCompare(b.hourStart),
   );
 
+  const projects = [...projectAccumulator.values()];
+  const unattributed = { totalTokens, costUsd, records, unpricedRecords };
+  for (const project of projects) {
+    unattributed.totalTokens -= project.totalTokens;
+    unattributed.costUsd -= project.costUsd;
+    unattributed.records -= project.records;
+    unattributed.unpricedRecords -= project.unpricedRecords;
+  }
+  if (unattributed.records > 0) {
+    projects.push({ ...unattributed, environmentId: null, projectId: null });
+  }
+
   return {
     costUsd,
     uncachedInputTokens,
@@ -602,6 +638,7 @@ export function mergeUsage(
     sessions,
     providers,
     models,
+    projects,
     daily,
     hourly,
     costQuality: {
@@ -630,6 +667,17 @@ export function mergeUsage(
     contributingEnvironments,
     contractMismatches,
   };
+}
+
+export function sortProjectUsage(
+  projects: readonly ProjectUsageTotals[],
+  metric: "tokens" | "cost",
+): ProjectUsageTotals[] {
+  return [...projects].sort((a, b) =>
+    metric === "tokens"
+      ? b.totalTokens - a.totalTokens || b.costUsd - a.costUsd
+      : b.costUsd - a.costUsd || b.totalTokens - a.totalTokens,
+  );
 }
 
 /**

@@ -10,7 +10,13 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { isModelCostUnknown, mergeUsage, modelRows, type EnvironmentUsage } from "./usageMerge.ts";
+import {
+  isModelCostUnknown,
+  mergeUsage,
+  modelRows,
+  sortProjectUsage,
+  type EnvironmentUsage,
+} from "./usageMerge.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
 
@@ -82,6 +88,38 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
 }
 
 describe("mergeUsage", () => {
+  it("ranks projects from the deduplicated buckets and keeps legacy usage unattributed", () => {
+    const source = { provider: "claude" as const, hostId: "desktop", homePath: "/claude" };
+    const old = { provider: "claude" as const, hostId: "laptop", homePath: "/claude" };
+    const attributed = bucket({
+      sourcePath: source.homePath,
+      projects: [
+        { projectId: "more-cost", costUsd: 8, totalTokens: 100, records: 1, unpricedRecords: 0 },
+        { projectId: "more-tokens", costUsd: 2, totalTokens: 1060, records: 4, unpricedRecords: 0 },
+      ],
+    });
+    const merged = mergeUsage(
+      [
+        environment("desktop", decodeSummary(summary([attributed], [source]))),
+        environment("mirror", summary([attributed], [source])),
+        environment("laptop", summary([bucket({ costUsd: 1 })], [old])),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+    expect(merged.projects.reduce((sum, project) => sum + project.costUsd, 0)).toBe(merged.costUsd);
+    expect(merged.projects.reduce((sum, project) => sum + project.totalTokens, 0)).toBe(
+      merged.totalTokens,
+    );
+    expect(sortProjectUsage(merged.projects, "cost").map((project) => project.projectId)).toEqual([
+      "more-cost",
+      "more-tokens",
+      null,
+    ]);
+    expect(sortProjectUsage(merged.projects, "tokens").map((project) => project.projectId)).toEqual(
+      [null, "more-tokens", "more-cost"],
+    );
+  });
+
   it("counts a Cursor account once across servers while retaining each server's other providers", () => {
     const account = {
       provider: "cursor" as const,

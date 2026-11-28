@@ -608,6 +608,49 @@ describe("Codex usage history", () => {
 });
 
 describe("UsageService", () => {
+  it.live("attributes Hermes usage only when the session identifies a single project", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      const hermesHome = NodePath.join(home, "hermes");
+      yield* writeHermesSession(hermesHome, "linked-session", 7);
+      yield* writeHermesSession(
+        NodePath.join(hermesHome, "profiles", "work"),
+        "shared-session",
+        11,
+      );
+      const summary = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        for (const [id, projectId, sessionId] of [
+          ["linked", "project-a", "linked-session"],
+          ["shared-a", "project-a", "shared-session"],
+          ["shared-b", "project-b", "shared-session"],
+        ] as const) {
+          yield* sql`INSERT INTO orchestration_v2_projection_threads
+            (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+            VALUES (${id}, ${projectId}, ${id}, 'hermes', 'full-access', 'default', '', '', '{}')`;
+          yield* sql`INSERT INTO orchestration_v2_projection_provider_threads
+            (provider_thread_id, thread_id, provider, driver, status, updated_at, payload_json)
+            VALUES (${id}, ${id}, 'hermes', 'hermes', 'active', '',
+              ${JSON.stringify({ nativeThreadRef: { nativeId: sessionId } })})`;
+        }
+        return yield* (yield* UsageService.UsageService).readSummary(WINDOW);
+      }).pipe(
+        Effect.provide(
+          UsageService.layer.pipe(
+            Layer.provideMerge(layerService({ prefix: "usage-project-test", home, settings })),
+          ),
+        ),
+      );
+      assert.strictEqual(totalOutputTokens(summary), 18);
+      assert.deepStrictEqual(
+        summary.buckets
+          .flatMap((bucket) => bucket.projects ?? [])
+          .map(({ projectId, records }) => ({ projectId, records })),
+        [{ projectId: "project-a", records: 1 }],
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.live("combines canonical Hermes usage with retained transcript totals", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;

@@ -71,6 +71,26 @@ function aggregate(
 }
 
 describe("UsageAggregator", () => {
+  it("attributes the deduplicated charge to its original project without changing bucket totals", () => {
+    const aggregator = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+      projectForRecord: (item: UsageRecord) =>
+        item.sessionId === "session-a" ? "project-a" : undefined,
+    });
+    aggregator.add(record({ dedupeKey: "copied", reportedCostUsd: 1 }));
+    aggregator.add(record({ sessionId: "fork", dedupeKey: "copied", reportedCostUsd: 2 }));
+    aggregator.add(record({ sessionId: "unlinked", reportedCostUsd: 3 }));
+    const [bucket] = aggregator.finish().buckets;
+    expect(bucket?.costUsd).toBe(5);
+    expect(bucket?.records).toBe(2);
+    expect(bucket?.projects).toEqual([
+      { projectId: "project-a", costUsd: 2, totalTokens: 1160, records: 1, unpricedRecords: 0 },
+    ]);
+  });
+
   it("splits a bucket's cost by category and speed", () => {
     const [bucket] = aggregate([record(), record({ speed: "fast" })]).buckets;
 

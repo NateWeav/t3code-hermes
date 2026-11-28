@@ -12,6 +12,7 @@ import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
   modelRows,
+  sortProjectUsage,
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
@@ -48,6 +49,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { useProjects } from "../../state/entities";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
@@ -428,6 +430,7 @@ function UsageScreen(props: {
                         />
                         <CostSection merged={merged} wide={wide} />
                         <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
+                        <ProjectsSection merged={merged} metric={metric} />
                       </UsageUpdating>
                     </>
                   )}
@@ -866,6 +869,47 @@ function MetricCell(props: {
       <Text className="text-xl font-t3-medium tabular-nums text-foreground">{props.value}</Text>
       <Text className="text-xs text-foreground-tertiary">{props.detail}</Text>
     </View>
+  );
+}
+
+function ProjectsSection({ merged, metric }: { merged: MergedUsage; metric: UsageChartMetric }) {
+  const projects = useProjects();
+  const gt = useGT();
+  const locale = useLocale();
+  if (merged.projects.length === 0) return null;
+
+  const labels = new Map(
+    projects.map((project) => [`${project.environmentId}:${project.id}`, project.title]),
+  );
+  return (
+    <SettingsSection title={gt("By project")}>
+      {sortProjectUsage(merged.projects, metric).map((project, index) => {
+        const key = `${project.environmentId}:${project.projectId}`;
+        return (
+          <View
+            key={key}
+            className={cn(
+              "flex-row items-center gap-3 p-4",
+              index > 0 && "border-t border-border-subtle",
+            )}
+          >
+            <Text className="flex-1 text-sm text-foreground">
+              {project.projectId === null
+                ? gt("Unattributed")
+                : (labels.get(key) ?? gt("Unknown project"))}
+            </Text>
+            <Text className="text-sm tabular-nums text-foreground">
+              {formatTokens(project.totalTokens)}
+            </Text>
+            <Text className="text-sm tabular-nums text-muted-foreground">
+              {project.records === project.unpricedRecords
+                ? gt("Unpriced", { $context: "model with no known price" })
+                : formatUsd(project.costUsd, locale)}
+            </Text>
+          </View>
+        );
+      })}
+    </SettingsSection>
   );
 }
 

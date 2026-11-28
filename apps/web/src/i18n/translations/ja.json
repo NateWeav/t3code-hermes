@@ -13191,5 +13191,8 @@
   "9a0d4e2bbb72187d": "ブロックを持ち上げるには Space または Enter を押します。矢印キーで移動し、Space または Enter で置き、Escape でキャンセルします。",
   "e4ed2fe1630d8098": "{item} は {target} の上にあります。",
   "b0fd34adb523d69c": "{item} を {target} に置きました。",
-  "f8dbc1bf18416476": "{item} は元の位置に戻りました。"
+  "f8dbc1bf18416476": "{item} は元の位置に戻りました。",
+  "09a8120745ad08a5": "No project usage in this period.",
+  "fcc9eb8f7cc28fe1": "Unattributed",
+  "fd250edc3c8b3ca0": "Unknown project"
 }

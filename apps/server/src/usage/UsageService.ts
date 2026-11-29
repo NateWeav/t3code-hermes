@@ -26,6 +26,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -47,6 +48,7 @@ import {
   usageTimestampFilter,
   UsageAggregator,
 } from "./usageAggregation.ts";
+import { readUsageProjectLookup } from "./usageProjectAttribution.ts";
 import {
   createOverrideRateTable,
   isUnlistedModel,
@@ -173,6 +175,7 @@ export class UsageService extends Context.Service<
 >()("t3-hermes/usage/UsageService") {}
 
 export const make = Effect.gen(function* () {
+  const sql = yield* Effect.serviceOption(SqlClient.SqlClient);
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
@@ -1069,6 +1072,16 @@ export const make = Effect.gen(function* () {
     if (!fromMemory) yield* refreshForUnlistedModels(rateModels);
 
     const summaryPricing = pricing();
+    const projectForRecord = Option.isSome(sql)
+      ? yield* readUsageProjectLookup().pipe(
+          Effect.provideService(SqlClient.SqlClient, sql.value),
+          Effect.catch((error) =>
+            Effect.logWarning("failed to attribute usage to projects", { error }).pipe(
+              Effect.as(undefined),
+            ),
+          ),
+        )
+      : undefined;
 
     const aggregator = new UsageAggregator({
       timeZone: input.timeZone,
@@ -1080,6 +1093,7 @@ export const make = Effect.gen(function* () {
       priceOverrides,
       modelAliases,
       rateModel: (provider, model) => providerRateModels.get(provider)?.(model),
+      ...(projectForRecord === undefined ? {} : { projectForRecord }),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
     });
 
@@ -1327,4 +1341,10 @@ export const make = Effect.gen(function* () {
   return { readSummary, refreshRates, awaitPersisted } as const;
 });
 
-export const layer = Layer.effect(UsageService, make);
+export const layer = Layer.effect(
+  UsageService,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* make.pipe(Effect.provideService(SqlClient.SqlClient, sql));
+  }),
+);

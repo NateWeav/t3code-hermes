@@ -61,6 +61,16 @@ interface MutableBucket {
   unpricedTokens: number;
   providerReportedRecords: number;
   sessions: Set<string>;
+  projects?: Map<
+    string,
+    {
+      projectId: string;
+      totalTokens: number;
+      costUsd: number;
+      records: number;
+      unpricedRecords: number;
+    }
+  >;
 }
 
 export interface AggregateOptions {
@@ -72,6 +82,7 @@ export interface AggregateOptions {
   readonly modelAliases?: ReadonlyMap<string, string>;
   readonly rateModel?: (provider: UsageRecord["provider"], model: string) => string | undefined;
   readonly modelFilter?: UsageModelFilter;
+  readonly projectForRecord?: (record: UsageRecord) => string | undefined;
   readonly resolution?: UsageResolution;
   readonly sinceTimeMs?: number;
   readonly untilTimeMs?: number;
@@ -357,15 +368,31 @@ export class UsageAggregator {
       this.#options.priceOverrides,
     );
     bucket.records += 1;
-    if (priced.costSource === "unpriced") {
+    const unpriced = priced.costSource === "unpriced";
+    const totalTokens =
+      record.totals.uncachedInputTokens +
+      record.totals.cachedInputTokens +
+      record.totals.cacheCreationTokens +
+      record.totals.outputTokens;
+    if (unpriced) {
       bucket.unpricedRecords += 1;
-      bucket.unpricedTokens +=
-        record.totals.uncachedInputTokens +
-        record.totals.cachedInputTokens +
-        record.totals.cacheCreationTokens +
-        record.totals.outputTokens;
+      bucket.unpricedTokens += totalTokens;
     }
     if (priced.costSource === "providerReported") bucket.providerReportedRecords += 1;
+
+    const projectId = this.#options.projectForRecord?.(record);
+    if (projectId !== undefined) {
+      const projects = (bucket.projects ??= new Map());
+      let project = projects.get(projectId);
+      if (project === undefined) {
+        project = { projectId, totalTokens: 0, costUsd: 0, records: 0, unpricedRecords: 0 };
+        projects.set(projectId, project);
+      }
+      project.totalTokens += totalTokens;
+      project.costUsd += priced.costUsd;
+      project.records += 1;
+      if (unpriced) project.unpricedRecords += 1;
+    }
   }
 
   // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.
@@ -444,6 +471,7 @@ export class UsageAggregator {
         provider: provider as UsageBucket["provider"],
         model,
         ...(sourcePath === "" ? {} : { sourcePath }),
+        ...(bucket.projects === undefined ? {} : { projects: [...bucket.projects.values()] }),
         totals: { ...bucket.totals },
         costUsd: bucket.costUsd,
         cacheSavingsUsd: bucket.cacheSavingsUsd,

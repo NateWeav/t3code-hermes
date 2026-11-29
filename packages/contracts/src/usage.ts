@@ -71,6 +71,18 @@ export const UsageBucket = Schema.Struct({
   /** Absent from older servers; merges then estimate it from the unpriced record share. */
   unpricedTokens: Schema.optional(NonNegativeInt),
   sessions: NonNegativeInt,
+  /** Attributed subset of this cell, so source deduplication also applies to project totals. */
+  projects: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        projectId: TrimmedNonEmptyString,
+        totalTokens: NonNegativeInt,
+        costUsd: Schema.Number,
+        records: NonNegativeInt,
+        unpricedRecords: NonNegativeInt,
+      }),
+    ),
+  ),
 });
 export type UsageBucket = typeof UsageBucket.Type;
 

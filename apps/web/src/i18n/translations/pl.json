@@ -13264,5 +13264,8 @@
   "9a0d4e2bbb72187d": "Aby podnieść blok, naciśnij Spację lub Enter. Przesuwaj go strzałkami, upuść Spacją lub Enterem, a anuluj Escape.",
   "e4ed2fe1630d8098": "{item} jest nad {target}.",
   "b0fd34adb523d69c": "Upuszczono {item} na {target}.",
-  "f8dbc1bf18416476": "{item} wrócił na swoje miejsce."
+  "f8dbc1bf18416476": "{item} wrócił na swoje miejsce.",
+  "09a8120745ad08a5": "No project usage in this period.",
+  "fcc9eb8f7cc28fe1": "Unattributed",
+  "fd250edc3c8b3ca0": "Unknown project"
 }

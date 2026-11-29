@@ -27,6 +27,7 @@ import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
   modelRows,
+  sortProjectUsage,
   type DailyTotals,
   type HourlyTotals,
   type MergedUsage,
@@ -34,6 +35,7 @@ import {
 } from "@t3tools/shared/usageMerge";
 
 import { cn } from "../../lib/utils";
+import { useProjects } from "../../state/entities";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -675,7 +677,7 @@ function UsageOverview({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const [breakdown, setBreakdown] = useState<"model" | "time">("model");
+  const [breakdown, setBreakdown] = useState<"model" | "project" | "time">("model");
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
@@ -948,11 +950,11 @@ function UsageOverview({
       ) : null}
 
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-medium text-foreground">
             <T>Breakdown</T>
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {breakdown === "model" ? (
               <ToggleGroup
                 aria-label="Model rows"
@@ -971,12 +973,14 @@ function UsageOverview({
               value={[breakdown]}
               onValueChange={(next) => {
                 const value = next[0];
-                if (value === "model" || value === "time") setBreakdown(value);
+                if (value === "model" || value === "project" || value === "time")
+                  setBreakdown(value);
               }}
             >
               {(
                 [
                   { value: "model", label: gt("Model") },
+                  { value: "project", label: gt("Project") },
                   { value: "time", label: periodLabel },
                 ] as const
               ).map((option) => (
@@ -1090,6 +1094,8 @@ function UsageOverview({
               )}
             </tbody>
           </table>
+        ) : breakdown === "project" ? (
+          <UsageProjectBreakdown merged={merged} metric={metric} />
         ) : (
           <div
             className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -1220,6 +1226,75 @@ function Metric({
         {value}
       </dd>
     </div>
+  );
+}
+
+export function UsageProjectBreakdown({
+  merged,
+  metric,
+}: {
+  merged: MergedUsage;
+  metric: "tokens" | "cost";
+}) {
+  const projects = useProjects();
+  const gt = useGT();
+  const locale = useLocale();
+  const labels = new Map(
+    projects.map((project) => [`${project.environmentId}:${project.id}`, project.title]),
+  );
+  if (merged.projects.length === 0) {
+    return (
+      <p className="py-4 text-center text-sm text-muted-foreground">
+        <T>No project usage in this period.</T>
+      </p>
+    );
+  }
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-border text-xs text-muted-foreground">
+          <th scope="col" className="py-2 text-left font-normal">
+            <T>Project</T>
+          </th>
+          <th
+            scope="col"
+            aria-sort={metric === "cost" ? "descending" : undefined}
+            className="px-3 py-2 text-right font-normal"
+          >
+            <T>Cost</T>
+          </th>
+          <th
+            scope="col"
+            aria-sort={metric === "tokens" ? "descending" : undefined}
+            className="py-2 text-right font-normal"
+          >
+            <T>Tokens</T>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {sortProjectUsage(merged.projects, metric).map((project) => {
+          const key = `${project.environmentId}:${project.projectId}`;
+          return (
+            <tr key={key} className="border-b border-border last:border-0">
+              <th scope="row" className="py-2.5 text-left font-medium">
+                {project.projectId === null
+                  ? gt("Unattributed")
+                  : (labels.get(key) ?? gt("Unknown project"))}
+              </th>
+              <td className="px-3 text-right tabular-nums whitespace-nowrap">
+                {project.records === project.unpricedRecords
+                  ? gt("Unpriced")
+                  : formatUsd(project.costUsd, locale)}
+              </td>
+              <td className="text-right tabular-nums whitespace-nowrap">
+                {formatTokens(project.totalTokens)}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 

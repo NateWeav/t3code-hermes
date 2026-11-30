@@ -4151,12 +4151,15 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
-              Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              // One step for both: past 20 steps `pipe` loses the handler requirement types.
               Layer.provide(
-                Option.match(threadMoves, {
-                  onNone: () => Layer.empty,
-                  onSome: (moves) => Layer.succeed(ThreadMoveService.ThreadMoveService, moves),
-                }),
+                Layer.merge(
+                  Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff),
+                  Option.match(threadMoves, {
+                    onNone: () => Layer.empty,
+                    onSome: (moves) => Layer.succeed(ThreadMoveService.ThreadMoveService, moves),
+                  }),
+                ),
               ),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(

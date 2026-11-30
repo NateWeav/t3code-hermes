@@ -299,6 +299,11 @@
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
         {
+          "hermesCommit": "64a0dbbceddb39f81e54f01cc83b48d403b40274",
+          "hermesCommitDate": "2026-11-29T22:23:18Z",
+          "file": "acp-command-approval/64a0dbbceddb.patch"
+        },
+        {
           "hermesCommit": "a15b9710395aa1c4858fb6dd9e4c5014c5ced4e9",
           "hermesCommitDate": "2026-11-24T00:15:41Z",
           "file": "acp-command-approval/a15b97103955.patch"

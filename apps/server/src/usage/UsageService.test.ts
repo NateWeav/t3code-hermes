@@ -963,24 +963,29 @@ describe("UsageService", () => {
         [["msg_1:req_1", "msg_2:req_2"]],
       );
 
-      const holding = (linkedEnvironmentsEnabled: boolean) =>
+      const holding = (
+        linkedEnvironmentsEnabled: boolean,
+        environmentIds = ["environment-desktop"],
+      ) =>
         Effect.gen(function* () {
           const { stateDir } = yield* ServerConfig.ServerConfig;
           const mirrorsDir = NodePath.join(stateDir, "usage-mirrors");
           yield* Effect.promise(async () => {
             await NodeFSP.mkdir(mirrorsDir, { recursive: true });
-            await NodeFSP.writeFile(
-              NodePath.join(mirrorsDir, "environment-desktop.json"),
-              encodeUnknownJsonString(origin.exported),
-            );
-            await NodeFSP.writeFile(
-              NodePath.join(mirrorsDir, "environment-desktop.meta.json"),
-              encodeUsageMirrorMeta({
-                label: "Desktop",
-                syncedAt: "2026-08-02T00:00:00.000Z",
-                etag: "",
-              }),
-            );
+            for (const environmentId of environmentIds) {
+              await NodeFSP.writeFile(
+                NodePath.join(mirrorsDir, `${environmentId}.json`),
+                encodeUnknownJsonString(origin.exported),
+              );
+              await NodeFSP.writeFile(
+                NodePath.join(mirrorsDir, `${environmentId}.meta.json`),
+                encodeUsageMirrorMeta({
+                  label: "Desktop",
+                  syncedAt: "2026-08-02T00:00:00.000Z",
+                  etag: "",
+                }),
+              );
+            }
           });
           const service = yield* UsageService.make;
           return {
@@ -991,7 +996,7 @@ describe("UsageService", () => {
           Effect.scoped,
           Effect.provide(
             layerService({
-              prefix: `usage-mirror-${linkedEnvironmentsEnabled}`,
+              prefix: `usage-mirror-${linkedEnvironmentsEnabled}-${environmentIds.length}`,
               hostname: "hub",
               home: hub.home,
               settings: { ...hub.settings, linkedEnvironmentsEnabled },
@@ -1030,6 +1035,21 @@ describe("UsageService", () => {
 
       const unlinked = yield* holding(false);
       assert.strictEqual(totalOutputTokens(unlinked.summary), 3);
+
+      // One directory copied through two environments: each copy stays whole for clients to pick.
+      const twice = yield* holding(true, ["environment-desktop", "environment-desktop-wsl"]);
+      const copies = twice.summary.sources.filter((source) => source.mirror !== undefined);
+      assert.strictEqual(copies.length, 2);
+      for (const { fingerprint } of copies) {
+        assert.strictEqual(
+          totalOutputTokens({
+            buckets: twice.summary.buckets.filter(
+              (bucket) => bucket.sourcePath === fingerprint.resolvedHomePath,
+            ),
+          }),
+          12,
+        );
+      }
     }),
   );
 

@@ -1213,6 +1213,13 @@ export const make = Effect.gen(function* () {
             eventOccurrences.set(key, occurrence);
             usageRecord = { ...record, dedupeKey: key + ":" + occurrence };
           }
+          // A copy dedupes only within its own export: clients pick one copy per directory.
+          if (mirror !== undefined && usageRecord.dedupeKey !== null) {
+            usageRecord = {
+              ...usageRecord,
+              dedupeKey: `${mirror.environmentId}\0${usageRecord.dedupeKey}`,
+            };
+          }
           if (aggregator.add(usageRecord, dir)) {
             counted = true;
             if (record.sessionId.length > 0) sessionIds.add(record.sessionId);

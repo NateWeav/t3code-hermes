@@ -261,7 +261,7 @@ function UsageScreen(props: {
       ...environments.map((environment) => ({
         id: environment.environmentId,
         title: environment.label,
-        subtitle: usageEnvironmentStatus(environment, refreshingUsage, m),
+        subtitle: usageEnvironmentStatus(environment, merged.mirrors, refreshingUsage, m),
         selected:
           selectedEnvironmentIds === null || selectedEnvironmentIds.has(environment.environmentId),
         onPress: () => selectEnvironment(environment.environmentId),
@@ -1010,9 +1010,13 @@ function ModelsSection(props: {
 
 function usageEnvironmentStatus(
   environment: EnvironmentUsageStatus,
+  mirrors: MergedUsage["mirrors"],
   refreshing: boolean,
   resolve: MessageResolver,
 ): string {
+  const mirror = mirrors.find((entry) => entry.environmentId === environment.environmentId);
+  if (environment.summary === null && mirror !== undefined)
+    return formatUsageMirror(mirror, resolve);
   if (
     environment.summary &&
     !isCompatibleUsageContractVersion(environment.summary.contractVersion, USAGE_CONTRACT_VERSION)

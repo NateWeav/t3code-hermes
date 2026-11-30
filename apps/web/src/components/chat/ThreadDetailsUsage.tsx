@@ -2,10 +2,13 @@ import {
   AuthProvidersManageScope,
   type EnvironmentId,
   type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadOwnTokenUsage,
+  type OrchestrationV2ThreadTokenUsage,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
+  type ThreadId,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -22,6 +25,8 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { threadTokenUsage } from "../../state/orchestration";
+import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
@@ -224,8 +229,49 @@ function UsageAccessRow({
   );
 }
 
-/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+/**
+ * The thread's context window, then the tokens the thread and its subagents used. The bar fills as
+ * context is used; the tick marks auto-compaction.
+ */
+export function ThreadDetailsContext({
+  usage,
+  environmentId,
+  threadId,
+}: {
+  readonly usage: ContextWindowSnapshot | null;
+  /** Null for a thread the server has not created yet. */
+  readonly environmentId: EnvironmentId | null;
+  readonly threadId: ThreadId;
+}) {
+  const gt = useGT();
+  const tokens = useEnvironmentQuery<OrchestrationV2ThreadTokenUsage, unknown>(
+    environmentId === null ? null : threadTokenUsage({ environmentId, input: { threadId } }),
+  ).data;
+  const threadTokens = tokens === null ? null : tokens.thread;
+  const showsThread =
+    threadTokens !== null &&
+    (threadTotalTokens(threadTokens) > 0 || threadTokens.unreportedTurns > 0);
+  if (usage === null && !showsThread && tokens?.subagents == null) return null;
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-context-heading"
+      title={gt("Context window")}
+      showHeading={false}
+    >
+      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+        {usage !== null ? <ContextRow usage={usage} /> : null}
+        {showsThread ? <ThreadTokensRow usage={threadTokens} /> : null}
+        {tokens?.subagents ? <SubagentTokensRow usage={tokens.subagents} /> : null}
+      </div>
+    </ThreadDetailsSection>
+  );
+}
+
+function threadTotalTokens(usage: OrchestrationV2ThreadOwnTokenUsage): number {
+  return usage.inputTokens + usage.outputTokens + usage.otherTokens;
+}
+
+function ContextRow({ usage }: { readonly usage: ContextWindowSnapshot }) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -241,53 +287,128 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   const locale = useLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens);
   return (
-    <ThreadDetailsSection
-      headingId="thread-details-context-heading"
-      title={gt("Context window")}
-      showHeading={false}
-    >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        <UsageRow
-          label={gt("Context", { $context: "context window row label" })}
-          fill={used}
-          tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
-          tick={tick}
-          muted
-          value={
-            maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}`
-              : usedTokens
-          }
-          ariaValue={
-            used !== null
-              ? gt("{used}% used", { used })
-              : gt("{usedTokens} tokens used", { usedTokens })
-          }
-          tooltip={
-            <>
-              <span className="text-foreground">
-                {used !== null
-                  ? gt("Context: {used}% used", { used })
-                  : gt("Context: {usedTokens} tokens used", { usedTokens })}
-              </span>
-              {maxTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {gt("{used} of {max} tokens", {
-                    used: usage.usedTokens.toLocaleString(locale),
-                    max: maxTokens.toLocaleString(locale),
-                  })}
-                </span>
-              ) : null}
-              {threshold !== null && threshold > 0 ? (
-                <span className="text-muted-foreground">
-                  {formatContextWindowCompactionMessage(threshold, m)}
-                </span>
-              ) : null}
-            </>
-          }
-        />
-      </div>
-    </ThreadDetailsSection>
+    <UsageRow
+      label={gt("Context", { $context: "context window row label" })}
+      fill={used}
+      tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
+      tick={tick}
+      muted
+      value={
+        maxTokens !== null ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}` : usedTokens
+      }
+      ariaValue={
+        used !== null
+          ? gt("{used}% used", { used })
+          : gt("{usedTokens} tokens used", { usedTokens })
+      }
+      tooltip={
+        <>
+          <span className="text-foreground">
+            {used !== null
+              ? gt("Context: {used}% used", { used })
+              : gt("Context: {usedTokens} tokens used", { usedTokens })}
+          </span>
+          {maxTokens !== null ? (
+            <span className="text-muted-foreground">
+              {gt("{used} of {max} tokens", {
+                used: usage.usedTokens.toLocaleString(locale),
+                max: maxTokens.toLocaleString(locale),
+              })}
+            </span>
+          ) : null}
+          {threshold !== null && threshold > 0 ? (
+            <span className="text-muted-foreground">
+              {formatContextWindowCompactionMessage(threshold, m)}
+            </span>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+function ThreadTokensRow({ usage }: { readonly usage: OrchestrationV2ThreadOwnTokenUsage }) {
+  const gt = useGT();
+  const locale = useLocale();
+  const total = threadTotalTokens(usage);
+  const count = (value: number) => value.toLocaleString(locale);
+  return (
+    <UsageRow
+      label={gt("Tokens", { $context: "tokens this thread used, row label" })}
+      fill={null}
+      tone={null}
+      value={total > 0 ? formatContextWindowTokens(total) : gt("Unavailable")}
+      ariaValue={gt("{total} tokens", { total: count(total) })}
+      tooltip={
+        <>
+          <span className="text-foreground">
+            {gt("This thread: {total} tokens", { total: count(total) })}
+          </span>
+          <span className="text-muted-foreground">
+            {usage.cachedInputTokens > 0
+              ? gt("Input: {input} ({cached} cached)", {
+                  input: count(usage.inputTokens),
+                  cached: count(usage.cachedInputTokens),
+                })
+              : gt("Input: {input}", { input: count(usage.inputTokens) })}
+          </span>
+          <span className="text-muted-foreground">
+            {usage.reasoningTokens > 0
+              ? gt("Output: {output} ({reasoning} reasoning)", {
+                  output: count(usage.outputTokens),
+                  reasoning: count(usage.reasoningTokens),
+                })
+              : gt("Output: {output}", { output: count(usage.outputTokens) })}
+          </span>
+          {usage.otherTokens > 0 ? (
+            <span className="text-muted-foreground">
+              {gt("Compaction and other work: {other}", { other: count(usage.otherTokens) })}
+            </span>
+          ) : null}
+          {usage.unreportedTurns > 0 ? (
+            <span className="text-muted-foreground">
+              {gt(
+                "{count, plural, one {{count} turn reported no usage} other {{count} turns reported no usage}}",
+                { count: usage.unreportedTurns },
+              )}
+            </span>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+function SubagentTokensRow({
+  usage,
+}: {
+  readonly usage: NonNullable<OrchestrationV2ThreadTokenUsage["subagents"]>;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const total = usage.totalTokens.toLocaleString(locale);
+  const reported = usage.totalTokens > 0;
+  return (
+    <UsageRow
+      label={gt("Subagents", { $context: "tokens this thread's subagents used, row label" })}
+      fill={null}
+      tone={null}
+      value={reported ? formatContextWindowTokens(usage.totalTokens) : gt("Unavailable")}
+      {...(reported ? { ariaValue: gt("{total} tokens", { total }) } : {})}
+      tooltip={
+        <span className="text-foreground">
+          {reported
+            ? gt(
+                "{count, plural, one {{count} subagent: {total} tokens} other {{count} subagents: {total} tokens}}",
+                { count: usage.count, total },
+              )
+            : gt(
+                "{count, plural, one {{count} subagent reported no usage} other {{count} subagents reported no usage}}",
+                { count: usage.count },
+              )}
+        </span>
+      }
+    />
   );
 }
 

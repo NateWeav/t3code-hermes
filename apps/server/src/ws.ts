@@ -76,6 +76,7 @@ import {
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   USAGE_HERMES_PROVIDER_CAPABILITY,
+  USAGE_MIRRORED_SOURCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
   OrchestrationV2DispatchCommandError,
   OrchestrationV2GetShellSnapshotError,
@@ -290,6 +291,7 @@ import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
 import * as UsageService from "./usage/UsageService.ts";
 import { usageSummaryForClient } from "./usage/usageHermes.ts";
+import { withoutMirroredUsage } from "./usage/usageMirrors.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -860,6 +862,7 @@ function readSettingsClient(url: URL) {
     secretReferences: capabilities.includes(SETTINGS_SECRET_REFERENCES_CAPABILITY),
     httpUsageLimitSources: capabilities.includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY),
     hermesUsage: capabilities.includes(USAGE_HERMES_PROVIDER_CAPABILITY),
+    mirroredUsage: capabilities.includes(USAGE_MIRRORED_SOURCES_CAPABILITY),
   };
 }
 
@@ -1497,7 +1500,10 @@ export const layerWsRpc = (
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
-  settingsClient: ServerSettings.SettingsClient & { readonly hermesUsage: boolean },
+  settingsClient: ServerSettings.SettingsClient & {
+    readonly hermesUsage: boolean;
+    readonly mirroredUsage?: boolean;
+  },
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -3021,7 +3027,14 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetUsageSummary]: (input) =>
           usage
             .readSummary(input)
-            .pipe(Effect.map((summary) => usageSummaryForClient(summary, settingsClient))),
+            .pipe(
+              Effect.map((summary) =>
+                usageSummaryForClient(
+                  settingsClient.mirroredUsage ? summary : withoutMirroredUsage(summary),
+                  settingsClient,
+                ),
+              ),
+            ),
         [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
         [WS_METHODS.serverRetryResourceTelemetry]: (_input) => resourceTelemetry.retry,
         [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),

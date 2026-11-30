@@ -13317,5 +13317,9 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "cb29662d04e9364d": "Usage for {environment} is a saved copy from {count, plural, one {{count} minute} other {{count} minutes}} ago.",
+  "711e0ef6c621a646": "Usage for {environment} is a saved copy from {count, plural, one {{count} hour} other {{count} hours}} ago.",
+  "45b253afcb59161f": "Usage for {environment} is a saved copy from {count, plural, one {{count} day} other {{count} days}} ago.",
+  "f654a262dbca556e": "Saved copy"
 }

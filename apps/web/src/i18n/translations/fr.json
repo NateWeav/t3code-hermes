@@ -13308,5 +13308,9 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "cb29662d04e9364d": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} minute} other {{count} minutes}}.",
+  "711e0ef6c621a646": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} heure} other {{count} heures}}.",
+  "45b253afcb59161f": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} jour} other {{count} jours}}.",
+  "f654a262dbca556e": "Copie enregistrée"
 }

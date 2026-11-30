@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  ForwardCompatibleArray,
+  NonNegativeInt,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /** Bump for incompatible UsageSummary changes; skipped unknown array variants need no bump. */
@@ -99,11 +104,25 @@ export const UsageSourceFingerprint = Schema.Struct({
    * an equal value as one directory in addition to the fields above.
    */
   physicalSourceId: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * Fork: set on a mirrored source, whose `resolvedHomePath` names the copy. This is the
+   * directory's path on its own machine, which clients match against that machine's own sources.
+   */
+  originPath: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type UsageSourceFingerprint = typeof UsageSourceFingerprint.Type;
 
 export const UsageSourceStatus = Schema.Literals(["ok", "missing", "partial", "failed"]);
 export type UsageSourceStatus = typeof UsageSourceStatus.Type;
+
+/** Fork: a source this environment did not read itself, but copied from a linked environment. */
+export const UsageSourceMirror = Schema.Struct({
+  environmentId: EnvironmentId,
+  label: TrimmedNonEmptyString,
+  /** When the linked environment last confirmed the copy was current. */
+  syncedAt: Schema.String,
+});
+export type UsageSourceMirror = typeof UsageSourceMirror.Type;
 
 export const UsageSource = Schema.Struct({
   fingerprint: UsageSourceFingerprint,
@@ -116,6 +135,8 @@ export const UsageSource = Schema.Struct({
   message: Schema.NullOr(TrimmedNonEmptyString),
   /** Cached response during refresh; repeat with awaitRefresh for fresh data. */
   refreshing: Schema.optionalKey(Schema.Literal(true)),
+  /** Sent only to clients that announce `usageMirroredSources`; others would count it twice. */
+  mirror: Schema.optionalKey(UsageSourceMirror),
 });
 export type UsageSource = typeof UsageSource.Type;
 
@@ -188,6 +209,36 @@ export const UsageSummary = Schema.Struct({
   accessRequests: Schema.optional(ForwardCompatibleArray(UsageAccessRequest)),
 });
 export type UsageSummary = typeof UsageSummary.Type;
+
+export const UsageExportRecord = Schema.Struct({
+  timestampMs: Schema.Number,
+  model: TrimmedNonEmptyString,
+  rateModel: Schema.optionalKey(TrimmedNonEmptyString),
+  sessionId: Schema.String,
+  totals: UsageTokenTotals,
+  cacheCreation1hTokens: Schema.optionalKey(NonNegativeInt),
+  reportedCostUsd: Schema.NullOr(Schema.Number),
+  speed: Schema.Literals(["standard", "fast", "ultrafast"]),
+  modelCalls: Schema.optionalKey(NonNegativeInt),
+  dedupeKey: Schema.NullOr(Schema.String),
+});
+export type UsageExportRecord = typeof UsageExportRecord.Type;
+
+/**
+ * Fork: the usage records behind an environment's own summaries, as it serves them to an
+ * environment linked to it (`PEER_LINK_USAGE_EXPORT_ROUTE`). Records stay grouped by the file
+ * they came from, because duplicates are resolved in file order.
+ */
+export const UsageExport = Schema.Struct({
+  version: Schema.Literal(1),
+  sources: Schema.Array(
+    Schema.Struct({
+      fingerprint: UsageSourceFingerprint,
+      files: Schema.Array(Schema.Array(UsageExportRecord)),
+    }),
+  ),
+});
+export type UsageExport = typeof UsageExport.Type;
 
 export class UsageReadError extends Schema.TaggedError<UsageReadError>()("UsageReadError", {
   reason: Schema.Literals(["scanFailed", "invalidWindow"]),

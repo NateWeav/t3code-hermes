@@ -5876,5 +5876,8 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "cb29662d04e9364d": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} minut} other {{count} minuter}} sedan.",
+  "711e0ef6c621a646": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} timme} other {{count} timmar}} sedan.",
+  "45b253afcb59161f": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} dag} other {{count} dagar}} sedan."
 }

@@ -13322,5 +13322,9 @@
   "27d76249d09eb69f": "审查导览已就绪",
   "faa3bb26abb39c93": "审查导览生成失败",
   "b7df38b7d8792d78": "打开导览",
-  "9e91e9a77b664e4e": "无法开始生成审查导览"
+  "9e91e9a77b664e4e": "无法开始生成审查导览",
+  "cb29662d04e9364d": "{environment} 的用量是{count, plural, one {{count} 分钟} other {{count} 分钟}}前保存的副本。",
+  "711e0ef6c621a646": "{environment} 的用量是{count, plural, one {{count} 小时} other {{count} 小时}}前保存的副本。",
+  "45b253afcb59161f": "{environment} 的用量是{count, plural, one {{count} 天} other {{count} 天}}前保存的副本。",
+  "f654a262dbca556e": "已保存的副本"
 }

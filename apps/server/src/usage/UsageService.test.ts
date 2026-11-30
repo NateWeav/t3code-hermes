@@ -53,6 +53,7 @@ import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as UsageService from "./UsageService.ts";
+import { encodeUsageMirrorMeta, withoutMirroredUsage } from "./usageMirrors.ts";
 import { DESKTOP_HOST_SCOPE_ENV, physicalSourceIdOf } from "./usageTranscriptReader.ts";
 import * as MuseSdk from "../../../../packages/provider-muse/src/server/sdk.ts";
 import { MuseUsageHome } from "@t3tools/provider-muse/server";
@@ -936,6 +937,119 @@ describe("UsageService", () => {
         source.fingerprint.resolvedHomePath.endsWith("broken.json"),
       );
       assert.strictEqual(broken?.status, "failed");
+    }),
+  );
+
+  it.effect("reports a linked machine's exported usage as a copy of that machine's source", () =>
+    Effect.gen(function* () {
+      const desktop = yield* setup;
+      const hub = yield* setup;
+      yield* Effect.promise(async () => {
+        await NodeFSP.writeFile(desktop.transcript, claudeLine(1, 5) + claudeLine(2, 7));
+        await NodeFSP.writeFile(hub.transcript, claudeLine(3, 3));
+      });
+      const origin = yield* Effect.gen(function* () {
+        const service = yield* UsageService.make;
+        return { exported: yield* service.readExport, summary: yield* service.readSummary(WINDOW) };
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(layerService({ prefix: "usage-export", hostname: "desktop", ...desktop })),
+      );
+      const [originSource] = origin.exported.sources;
+      assert.strictEqual(origin.exported.sources.length, 1);
+      assert.strictEqual(originSource?.fingerprint.hostId, "desktop");
+      assert.deepStrictEqual(
+        originSource?.files.map((file) => file.map((record) => record.dedupeKey)),
+        [["msg_1:req_1", "msg_2:req_2"]],
+      );
+
+      const holding = (
+        linkedEnvironmentsEnabled: boolean,
+        environmentIds = ["environment-desktop"],
+      ) =>
+        Effect.gen(function* () {
+          const { stateDir } = yield* ServerConfig.ServerConfig;
+          const mirrorsDir = NodePath.join(stateDir, "usage-mirrors");
+          yield* Effect.promise(async () => {
+            await NodeFSP.mkdir(mirrorsDir, { recursive: true });
+            for (const environmentId of environmentIds) {
+              await NodeFSP.writeFile(
+                NodePath.join(mirrorsDir, `${environmentId}.json`),
+                encodeUnknownJsonString(origin.exported),
+              );
+              await NodeFSP.writeFile(
+                NodePath.join(mirrorsDir, `${environmentId}.meta.json`),
+                encodeUsageMirrorMeta({
+                  label: "Desktop",
+                  syncedAt: "2026-08-02T00:00:00.000Z",
+                  etag: "",
+                }),
+              );
+            }
+          });
+          const service = yield* UsageService.make;
+          return {
+            summary: yield* service.readSummary(WINDOW),
+            exported: yield* service.readExport,
+          };
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            layerService({
+              prefix: `usage-mirror-${linkedEnvironmentsEnabled}-${environmentIds.length}`,
+              hostname: "hub",
+              home: hub.home,
+              settings: { ...hub.settings, linkedEnvironmentsEnabled },
+            }),
+          ),
+        );
+
+      const held = yield* holding(true);
+      const copy = held.summary.sources.find((source) => source.mirror !== undefined);
+      // The copy keeps the desktop's identity, under a path of its own on the hub.
+      const { resolvedHomePath: copyPath, ...copyIdentity } = copy?.fingerprint ?? {};
+      const { resolvedHomePath: originPath, ...originIdentity } = originSource?.fingerprint ?? {};
+      assert.deepStrictEqual(copyIdentity, { ...originIdentity, originPath });
+      assert.notStrictEqual(copyPath, originPath);
+      assert.deepStrictEqual(copy?.mirror, {
+        environmentId: "environment-desktop",
+        label: "Desktop",
+        syncedAt: "2026-08-02T00:00:00.000Z",
+      });
+      assert.strictEqual(copy?.distinctSessions, 1);
+      assert.strictEqual(
+        totalOutputTokens({
+          buckets: held.summary.buckets.filter((bucket) => bucket.sourcePath === copyPath),
+        }),
+        totalOutputTokens(origin.summary),
+      );
+      assert.strictEqual(totalOutputTokens(held.summary), 15);
+      // A client that cannot tell a copy from the desktop's own answer gets the hub's usage only.
+      assert.strictEqual(totalOutputTokens(withoutMirroredUsage(held.summary)), 3);
+      assert.ok(withoutMirroredUsage(held.summary).sources.every((source) => !source.mirror));
+      // The hub passes on its own usage, never a copy it holds.
+      assert.deepStrictEqual(
+        held.exported.sources.map((source) => source.fingerprint.hostId),
+        ["hub"],
+      );
+
+      const unlinked = yield* holding(false);
+      assert.strictEqual(totalOutputTokens(unlinked.summary), 3);
+
+      // One directory copied through two environments: each copy stays whole for clients to pick.
+      const twice = yield* holding(true, ["environment-desktop", "environment-desktop-wsl"]);
+      const copies = twice.summary.sources.filter((source) => source.mirror !== undefined);
+      assert.strictEqual(copies.length, 2);
+      for (const { fingerprint } of copies) {
+        assert.strictEqual(
+          totalOutputTokens({
+            buckets: twice.summary.buckets.filter(
+              (bucket) => bucket.sourcePath === fingerprint.resolvedHomePath,
+            ),
+          }),
+          12,
+        );
+      }
     }),
   );
 

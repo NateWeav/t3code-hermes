@@ -13308,5 +13308,9 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "cb29662d04e9364d": "Die Nutzung für {environment} ist eine gespeicherte Kopie von vor {count, plural, one {{count} Minute} other {{count} Minuten}}.",
+  "711e0ef6c621a646": "Die Nutzung für {environment} ist eine gespeicherte Kopie von vor {count, plural, one {{count} Stunde} other {{count} Stunden}}.",
+  "45b253afcb59161f": "Die Nutzung für {environment} ist eine gespeicherte Kopie von vor {count, plural, one {{count} Tag} other {{count} Tagen}}.",
+  "f654a262dbca556e": "Gespeicherte Kopie"
 }

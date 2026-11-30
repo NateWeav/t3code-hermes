@@ -4,6 +4,8 @@ import {
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
   USAGE_CONTRACT_VERSION,
+  UsageDay,
+  type UsageExport,
   type ServerSettings as ServerSettingsValue,
   type UsageProviderKind,
   type UsageSource,
@@ -73,6 +75,7 @@ import {
   type ScanCache,
 } from "./usageScanCache.ts";
 import { readUsageImports } from "./usageImports.ts";
+import { makeUsageMirrorReader } from "./usageMirrors.ts";
 
 const LITELLM_RATES_URL =
   "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
@@ -88,6 +91,7 @@ const MTIME_SLACK_MS = 36 * 60 * 60 * 1000;
 const MAX_HOURLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const STALE_TEMP_DIRECTORY_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const TRANSCRIPT_READ_CONCURRENCY = 4;
 
@@ -171,6 +175,8 @@ export class UsageService extends Context.Service<
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
+    /** Every record behind this server's usage, for an environment linked to it to keep. */
+    readonly readExport: Effect.Effect<UsageExport, UsageReadError>;
   }
 >()("t3-hermes/usage/UsageService") {}
 
@@ -203,6 +209,7 @@ export const make = Effect.gen(function* () {
   const hostname = yield* HostProcess.Hostname;
   const readerContext = yield* Effect.context<BuiltInUsageReadersEnv>();
 
+  const readUsageMirrors = makeUsageMirrorReader();
   const fileCache: ScanCache = new Map();
   // Reads from concurrent windows can still hold the original record after it is corrected.
   const resolvedRecords = new WeakMap<UsageRecord, UsageRecord>();
@@ -730,6 +737,8 @@ export const make = Effect.gen(function* () {
     readonly volumeId: string;
     readonly physicalSourceId?: string;
     readonly hostId?: string;
+    readonly originPath?: string;
+    readonly mirror?: UsageSource["mirror"];
     readonly status?: UsageSource["status"];
     readonly message?: string;
     readonly files:
@@ -867,20 +876,29 @@ export const make = Effect.gen(function* () {
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
-    const [transcripts, scanDirs, imported] = yield* Effect.all(
+    // Copies exist for linked environments, so they are reported only while linking is on.
+    const mirrors = (
+      settings.linkedEnvironmentsEnabled ? readUsageMirrors(config.stateDir) : Effect.succeed([])
+    ).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const [transcripts, scanDirs, imported, mirrored] = yield* Effect.all(
       [
         Effect.forEach(dirs, (dir) => scanTranscriptDir(dir, windowStartMs, fromMemory)),
         scans,
         imports,
+        mirrors,
       ],
       { concurrency: "unbounded" },
     );
-    // Imports come last: a transcript read here keeps any response both contain.
+    // Imports and mirrors come last: a transcript read here keeps any response both contain.
     const scanned: readonly ScannedDir[] = [
       ...transcripts,
       ...pending,
       ...scanDirs.flat(),
       ...imported.map((source) => ({ ...source, volumeId: "" })),
+      ...mirrored,
     ];
     return scanned;
   });
@@ -889,6 +907,8 @@ export const make = Effect.gen(function* () {
     input: UsageSummaryInput,
     settings: ServerSettingsValue,
     provisional: boolean,
+    /** Receives each source's records, file by file, at the source's index in the summary. */
+    exported?: Array<Array<readonly UsageRecord[]>>,
   ) {
     if (input.sinceDay > input.untilDay) {
       return yield* new UsageReadError({
@@ -1151,8 +1171,12 @@ export const make = Effect.gen(function* () {
         message,
         refreshing,
         hostId: sourceHostId,
+        originPath,
+        mirror,
       },
     ] of scannedDirs.entries()) {
+      const exportedFiles: Array<readonly UsageRecord[]> = [];
+      exported?.push(exportedFiles);
       let scannedFiles = 0;
       let skippedFiles = 0;
       let malformedRecords = 0;
@@ -1168,6 +1192,7 @@ export const make = Effect.gen(function* () {
           continue;
         }
         scannedFiles += 1;
+        if (exported !== undefined) exportedFiles.push(file.records.map(correctedRecord));
         const eventOccurrences = new Map<string, number>();
         for (const rawRecord of file.records) {
           const record = correctedRecord(rawRecord);
@@ -1188,6 +1213,13 @@ export const make = Effect.gen(function* () {
             eventOccurrences.set(key, occurrence);
             usageRecord = { ...record, dedupeKey: key + ":" + occurrence };
           }
+          // A copy dedupes only within its own export: clients pick one copy per directory.
+          if (mirror !== undefined && usageRecord.dedupeKey !== null) {
+            usageRecord = {
+              ...usageRecord,
+              dedupeKey: `${mirror.environmentId}\0${usageRecord.dedupeKey}`,
+            };
+          }
           if (aggregator.add(usageRecord, dir)) {
             counted = true;
             if (record.sessionId.length > 0) sessionIds.add(record.sessionId);
@@ -1204,7 +1236,9 @@ export const make = Effect.gen(function* () {
           resolvedHomePath: dir,
           volumeId,
           ...(physicalSourceId === undefined ? {} : { physicalSourceId }),
+          ...(originPath === undefined ? {} : { originPath }),
         },
+        ...(mirror === undefined ? {} : { mirror }),
         status:
           files === null && scannedFiles === 0
             ? "missing"
@@ -1338,7 +1372,52 @@ export const make = Effect.gen(function* () {
     return yield* Deferred.await(deferred);
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  const readExport: UsageService["Service"]["readExport"] = Effect.gen(function* () {
+    const settings = yield* readSettings;
+    const now = yield* Clock.currentTimeMillis;
+    const day = (timestampMs: number) =>
+      UsageDay.make(DateTime.formatIso(DateTime.makeUnsafe(timestampMs)).slice(0, 10));
+    const records: Array<Array<readonly UsageRecord[]>> = [];
+    const { summary } = yield* scanSummary(
+      {
+        // A day of slack covers every time zone a kept record could be read in.
+        sinceDay: day(
+          settings.usageHistoryRetentionDays === "unlimited"
+            ? 0
+            : Math.max(0, now - (settings.usageHistoryRetentionDays + 1) * DAY_MS),
+        ),
+        untilDay: UsageDay.make("9999-12-31"),
+        timeZone: "UTC",
+        awaitRefresh: true,
+      },
+      settings,
+      false,
+      records,
+    );
+    yield* schedulePersist;
+    return {
+      version: 1,
+      sources: summary.sources.flatMap(({ fingerprint, mirror }, index) => {
+        const files = records[index] ?? [];
+        // Never a copy this server holds: a copy of a copy would outlive its original.
+        return mirror !== undefined || files.length === 0
+          ? []
+          : [
+              {
+                fingerprint,
+                files: files.map((file) =>
+                  file.map(
+                    ({ provider: _provider, unresolvedServiceTierTurnId: _turnId, ...record }) =>
+                      record,
+                  ),
+                ),
+              },
+            ];
+      }),
+    } satisfies UsageExport;
+  }).pipe(Effect.withSpan("UsageService.readExport"));
+
+  return { readSummary, refreshRates, readExport, awaitPersisted } as const;
 });
 
 export const layer = Layer.effect(

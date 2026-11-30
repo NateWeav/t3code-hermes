@@ -19,7 +19,12 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 import { useState } from "react";
 
-import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
+import {
+  mergeUsage,
+  selectEnvironmentUsage,
+  type EnvironmentUsage,
+  type MergedUsage,
+} from "@t3tools/shared/usageMerge";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
@@ -100,10 +105,13 @@ export interface UsageView {
   readonly merged: MergedUsage;
   readonly environments: readonly EnvironmentUsageStatus[];
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  /** The environments whose answers `merged` counts, each narrowed to what the selection takes. */
+  readonly contributing: readonly EnvironmentUsageStatus[];
   readonly isPending: boolean;
   readonly shown: {
     readonly window: UsageSummaryInput;
     readonly merged: MergedUsage;
+    /** The environments `merged` counted, as `contributing` was then. */
     readonly environments: readonly EnvironmentUsageStatus[];
   } | null;
   readonly isPartial: boolean;
@@ -165,12 +173,15 @@ function deriveSelection(
     selectedEnvironmentIds === null
       ? environments
       : environments.filter((environment) => selectedEnvironmentIds.has(environment.environmentId));
+  // A selected machine that is offline is answered for by the copy another environment keeps.
+  const contributing = selectEnvironmentUsage(environments, selectedEnvironmentIds);
   return {
     environments,
     selectedEnvironmentIds,
     hiddenProviders,
     selectedEnvironments,
-    merged: mergeAnsweredUsage(withoutProviders(selectedEnvironments, hiddenProviders)),
+    contributing,
+    merged: mergeAnsweredUsage(withoutProviders(contributing, hiddenProviders)),
   };
 }
 
@@ -202,14 +213,14 @@ export function useUsage(
     current = deriveSelection(environments, selectedEnvironmentIds, hiddenProviders);
     setDerived(current);
   }
-  const { selectedEnvironments, merged } = current;
+  const { selectedEnvironments, contributing, merged } = current;
 
   const refresh = (nextInput?: UsageSummaryInput) =>
     refreshUsage({
       registry: appAtomRegistry,
       server: serverEnvironment,
       presentations: environmentPresentations,
-      environmentIds: selectedEnvironments
+      environmentIds: contributing
         .filter(
           (environment) =>
             environment.canReadDiagnostics &&
@@ -219,9 +230,7 @@ export function useUsage(
       input: nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput),
     });
 
-  const answeredCount = selectedEnvironments.filter(
-    (environment) => environment.summary !== null,
-  ).length;
+  const answeredCount = contributing.filter((environment) => environment.summary !== null).length;
   const stillReporting = selectedEnvironments.filter(
     (environment) => environment.summary === null && environment.error === null,
   ).length;
@@ -244,7 +253,7 @@ export function useUsage(
     setLastAnswered({
       window: input,
       merged,
-      environments: selectedEnvironments,
+      environments: contributing,
       selection: selectedEnvironmentIds,
       hidden: hiddenProviders,
     });
@@ -253,13 +262,14 @@ export function useUsage(
     lastAnswered?.selection === selectedEnvironmentIds && lastAnswered.hidden === hiddenProviders
       ? lastAnswered
       : null;
-  const fresh = { window: input, merged, environments: selectedEnvironments };
+  const fresh = { window: input, merged, environments: contributing };
   const shown = answeredCount > 0 ? fresh : (kept ?? (isPending ? null : fresh));
 
   return {
     merged,
     environments,
     selectedEnvironments,
+    contributing,
     isPending,
     shown,
     isPartial: answeredCount > 0 && stillReporting > 0,

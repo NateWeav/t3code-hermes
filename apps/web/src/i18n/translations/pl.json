@@ -13317,5 +13317,9 @@
   "27d76249d09eb69f": "Przewodnik przeglądu gotowy",
   "faa3bb26abb39c93": "Przewodnik przeglądu nie powiódł się",
   "b7df38b7d8792d78": "Otwórz przewodnik",
-  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu"
+  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu",
+  "cb29662d04e9364d": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} minutę} few {{count} minuty} many {{count} minut} other {{count} minuty}} temu.",
+  "711e0ef6c621a646": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} godzinę} few {{count} godziny} many {{count} godzin} other {{count} godziny}} temu.",
+  "45b253afcb59161f": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} dzień} few {{count} dni} many {{count} dni} other {{count} dnia}} temu.",
+  "f654a262dbca556e": "Zapisana kopia"
 }

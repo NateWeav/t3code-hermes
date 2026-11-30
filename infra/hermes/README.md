@@ -480,7 +480,11 @@ command the hardline scan could not finish one-shot, and keeps that rule for edi
 its `4162ecf11f` version (`main`, 2026-11-15) is the same again after upstream made an `osascript`
 program that can discard unsaved work one-shot too; its `da9c2bd62f` version (`main`, 2026-11-18)
 is the same again with upstream's `AuthorityRefusal`; its `a15b971039` version (`main`, 2026-11-24)
-adds the capability after upstream's `client-identity-v1` and `client-activity-v1` (`dcc20cede9`).
+adds the capability after upstream's `client-identity-v1` and `client-activity-v1` (`dcc20cede9`);
+its `64a0dbbced` version (`main`, 2026-11-29) is the same again after upstream denied every approval
+a detached fork (background review, side question, plugin fork) would ask a human for
+(`17ce5d9af2`), and keeps the editor's per-command approval off in such a fork, so it runs commands
+by Hermes's own rule instead of having each denied.
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.

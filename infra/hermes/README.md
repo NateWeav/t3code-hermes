@@ -285,10 +285,9 @@ reasoning event, but the ACP gateway bridge streams `reasoning.delta` as thought
 reasoning model's ACP reply therefore repeated its reasoning as reply text. Because that final text
 no longer began with what had streamed, the bridge also sent the whole reply a second time.
 
-The patch removes the ACP exception. Verified against hermes-agent `c419cf7c86` (`main`,
-2026-10-31), alone and after the other patches. Its `ff2591a04602` version (`main`, 2026-11-12)
-removes it where upstream moved it, which also keeps the block out of the separate reasoning message
-upstream now sends after a streamed reply. Its `ae2a81ccc00e` version (`main`, 2026-11-16) removes it
+The patch removes the ACP exception. Verified against hermes-agent `ff2591a046` (`main`,
+2026-11-12), alone and after the other patches, where it also keeps the block out of the separate
+reasoning message upstream sends after a streamed reply. Its `ae2a81ccc00e` version (`main`, 2026-11-16) removes it
 from `_show_reasoning_for_source`, where upstream moved it; that check now also stops a reply's live
 deltas when reasoning shows, so without the patch an ACP session with `show_reasoning` on would also
 stop streaming its answer. Its `da9c2bd62f` version (`main`, 2026-11-18) is the same, after upstream
@@ -392,7 +391,8 @@ and `acp-editor-clarify`, and applies only after them. Its `778dc708c2` version 
 Its `da9c2bd62f` version (`main`, 2026-11-18) tees output only after the collector cuts the
 cwd-fallback line a sandbox backend prints ahead of the command (`065f5abbb3`), so that line is
 never streamed. Its `502009cc3f` version (`main`, 2026-11-19) is the same change beside the faster
-early poll upstream gave the command wait loop (`704705ba8d`).
+early poll upstream gave the command wait loop (`704705ba8d`). Its `084fe447a3` version (`main`,
+2026-11-30) is the same again after upstream moved the MCP form asker to `tools/mcp/` (`775a797e2a`).
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch

@@ -4314,6 +4314,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getThreadProjection: "orchestration.getThreadProjection",
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
+  getThreadTokenUsage: "orchestration.getThreadTokenUsage",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
@@ -4871,6 +4872,49 @@ export class OrchestrationV2GetNativeChildWorkError extends Schema.TaggedError<O
   }
 }
 
+export const OrchestrationV2GetThreadTokenUsageInput = Schema.Struct({
+  threadId: ThreadId,
+});
+export type OrchestrationV2GetThreadTokenUsageInput =
+  typeof OrchestrationV2GetThreadTokenUsageInput.Type;
+
+/** Input includes cache reads and writes; output includes reasoning. */
+export const OrchestrationV2ThreadOwnTokenUsage = Schema.Struct({
+  inputTokens: NonNegativeInt,
+  cachedInputTokens: NonNegativeInt,
+  outputTokens: NonNegativeInt,
+  reasoningTokens: NonNegativeInt,
+  /** Provider work beyond the main agent's replies, such as compaction. */
+  otherTokens: NonNegativeInt,
+  /** Finished provider turns that reported no token counts. */
+  unreportedTurns: NonNegativeInt,
+});
+export type OrchestrationV2ThreadOwnTokenUsage = typeof OrchestrationV2ThreadOwnTokenUsage.Type;
+
+export const OrchestrationV2ThreadTokenUsage = Schema.Struct({
+  thread: OrchestrationV2ThreadOwnTokenUsage,
+  /** Null until the thread starts a subagent. */
+  subagents: Schema.NullOr(
+    Schema.Struct({
+      count: NonNegativeInt,
+      totalTokens: NonNegativeInt,
+    }),
+  ),
+});
+export type OrchestrationV2ThreadTokenUsage = typeof OrchestrationV2ThreadTokenUsage.Type;
+
+export class OrchestrationV2GetThreadTokenUsageError extends Schema.TaggedError<OrchestrationV2GetThreadTokenUsageError>()(
+  "OrchestrationV2GetThreadTokenUsageError",
+  {
+    threadId: ThreadId,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return "Failed to read the thread's token usage.";
+  }
+}
+
 const WORKFLOW_FILE_ERROR_MESSAGES = {
   "invalid-path": "Workflow files must be absolute paths with the expected extension.",
   "root-unavailable": "Workflow file root unavailable.",
@@ -5062,6 +5106,10 @@ export const OrchestrationV2RpcSchemas = {
   getNativeChildWork: {
     input: OrchestrationV2GetNativeChildWorkInput,
     output: OrchestrationV2GetNativeChildWorkResult,
+  },
+  getThreadTokenUsage: {
+    input: OrchestrationV2GetThreadTokenUsageInput,
+    output: OrchestrationV2ThreadTokenUsage,
   },
   getTurnItem: {
     input: OrchestrationV2GetTurnItemInput,

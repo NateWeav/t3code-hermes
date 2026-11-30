@@ -13315,5 +13315,9 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "cb29662d04e9364d": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} minut} other {{count} minuter}} sedan.",
+  "711e0ef6c621a646": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} timme} other {{count} timmar}} sedan.",
+  "45b253afcb59161f": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} dag} other {{count} dagar}} sedan.",
+  "f654a262dbca556e": "Sparad kopia"
 }

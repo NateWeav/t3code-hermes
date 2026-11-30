@@ -10,10 +10,12 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
+import { formatUsageMirror } from "./usageFormatCopy.ts";
 import {
   isModelCostUnknown,
   mergeUsage,
   modelRows,
+  selectEnvironmentUsage,
   sortProjectUsage,
   type EnvironmentUsage,
 } from "./usageMerge.ts";
@@ -798,5 +800,107 @@ describe("modelRows", () => {
     expect(merged[0]?.byProvider.map((part) => part.provider)).toEqual(["claude", "hermes"]);
     // A priced provider keeps the merged row's cost known.
     expect(isModelCostUnknown(merged[0]!)).toBe(false);
+  });
+});
+
+describe("mirrored usage", () => {
+  const desktopSource = { provider: "claude" as const, hostId: "desktop", homePath: "/claude" };
+  const hubSource = { provider: "claude" as const, hostId: "hub", homePath: "/claude" };
+  const copyPath = "/hub/usage-mirrors/desktop.json#/claude";
+
+  /** The hub's own usage, plus the copy it keeps of the desktop's. */
+  function hub(id: string, copyCostUsd: number, syncedAt: string): EnvironmentUsage {
+    const base = summary(
+      [
+        bucket({ sourcePath: hubSource.homePath, costUsd: 1 }),
+        bucket({ sourcePath: copyPath, costUsd: copyCostUsd }),
+      ],
+      [hubSource, { ...desktopSource, homePath: copyPath }],
+    );
+    return environment(id, {
+      ...base,
+      // Newer than the desktop's own answer, which must still win.
+      readAt: "2026-08-08T00:00:00.000Z",
+      sources: base.sources.map((source) =>
+        source.fingerprint.resolvedHomePath === copyPath
+          ? {
+              ...source,
+              fingerprint: { ...source.fingerprint, originPath: desktopSource.homePath },
+              mirror: {
+                environmentId: "desktop" as EnvironmentId,
+                label: "Desktop",
+                syncedAt,
+              },
+            }
+          : source,
+      ),
+    });
+  }
+  const desktop = environment(
+    "desktop",
+    summary([bucket({ sourcePath: desktopSource.homePath, costUsd: 7 })], [desktopSource]),
+  );
+
+  it("counts a copy while its machine is offline", () => {
+    const merged = mergeUsage([hub("hub", 5, "2026-08-06T00:00:00.000Z")], USAGE_CONTRACT_VERSION);
+    expect(merged.costUsd).toBe(6);
+    expect(merged.sessions).toBe(2);
+    expect(merged.mirrors).toEqual([
+      {
+        environmentId: "desktop",
+        label: "Desktop",
+        syncedAt: "2026-08-06T00:00:00.000Z",
+        readAt: "2026-08-08T00:00:00.000Z",
+      },
+    ]);
+    expect(formatUsageMirror(merged.mirrors[0]!)).toBe(
+      "Usage for Desktop is a saved copy from 2 days ago.",
+    );
+  });
+
+  it("counts the machine's own answer instead of a copy, without calling it a duplicate", () => {
+    const merged = mergeUsage(
+      [hub("hub", 5, "2026-08-06T00:00:00.000Z"), desktop],
+      USAGE_CONTRACT_VERSION,
+    );
+    expect(merged.costUsd).toBe(8);
+    expect(merged.sessions).toBe(2);
+    expect(merged.mirrors).toEqual([]);
+    expect(merged.duplicateSources).toEqual([]);
+  });
+
+  it("counts the copy its machine confirmed last when two environments hold one", () => {
+    const merged = mergeUsage(
+      [hub("hub-a", 5, "2026-08-05T00:00:00.000Z"), hub("hub-b", 9, "2026-08-06T00:00:00.000Z")],
+      USAGE_CONTRACT_VERSION,
+    );
+    // The two hubs read the same own directory once, and the fresher copy of the desktop's.
+    expect(merged.costUsd).toBe(10);
+    expect(merged.mirrors.map((mirror) => mirror.syncedAt)).toEqual(["2026-08-06T00:00:00.000Z"]);
+  });
+
+  it("lets a copy follow its machine in the environment selection", () => {
+    const offline = { environmentId: "desktop" as EnvironmentId, label: "Desktop", summary: null };
+    const listed = [hub("hub", 5, "2026-08-06T00:00:00.000Z"), offline];
+    const costOf = (selected: readonly string[]) =>
+      mergeUsage(
+        selectEnvironmentUsage(listed, new Set(selected as readonly EnvironmentId[])).flatMap(
+          (entry) => (entry.summary === null ? [] : [{ ...entry, summary: entry.summary }]),
+        ),
+        USAGE_CONTRACT_VERSION,
+      ).costUsd;
+    expect(costOf(["desktop"])).toBe(5);
+    expect(costOf(["hub"])).toBe(1);
+    expect(costOf(["hub", "desktop"])).toBe(6);
+    expect(selectEnvironmentUsage(listed, null)).toBe(listed);
+    // A machine this client does not list has nowhere else to be chosen, so it stays with its holder.
+    expect(
+      mergeUsage(
+        selectEnvironmentUsage([listed[0]!], new Set(["hub" as EnvironmentId])).flatMap((entry) =>
+          entry.summary === null ? [] : [{ ...entry, summary: entry.summary }],
+        ),
+        USAGE_CONTRACT_VERSION,
+      ).costUsd,
+    ).toBe(6);
   });
 });

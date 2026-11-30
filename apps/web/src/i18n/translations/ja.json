@@ -13244,5 +13244,9 @@
   "27d76249d09eb69f": "レビューガイドの準備ができました",
   "faa3bb26abb39c93": "レビューガイドの作成に失敗しました",
   "b7df38b7d8792d78": "ガイドを開く",
-  "9e91e9a77b664e4e": "レビューガイドを開始できませんでした"
+  "9e91e9a77b664e4e": "レビューガイドを開始できませんでした",
+  "cb29662d04e9364d": "{environment} の使用量は{count, plural, one {{count} 分} other {{count} 分}}前に保存されたコピーです。",
+  "711e0ef6c621a646": "{environment} の使用量は{count, plural, one {{count} 時間} other {{count} 時間}}前に保存されたコピーです。",
+  "45b253afcb59161f": "{environment} の使用量は{count, plural, one {{count} 日} other {{count} 日}}前に保存されたコピーです。",
+  "f654a262dbca556e": "保存されたコピー"
 }

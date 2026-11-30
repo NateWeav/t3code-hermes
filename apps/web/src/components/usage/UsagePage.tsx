@@ -57,7 +57,11 @@ import {
   formatUsd,
   makeWindow,
 } from "@t3tools/shared/usageFormat";
-import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
+import {
+  formatUsageContractMismatch,
+  formatUsageMirror,
+  usageSourceMessages,
+} from "@t3tools/shared/usageFormatCopy";
 import {
   rollUpDaily,
   usageChartGrain,
@@ -226,6 +230,7 @@ export function UsagePage() {
     merged: answeredUsage,
     environments,
     selectedEnvironments,
+    contributing,
     shown,
     isPartial,
     refresh,
@@ -253,9 +258,7 @@ export function UsagePage() {
     })),
   );
 
-  const canReadDiagnostics = selectedEnvironments.some(
-    (environment) => environment.canReadDiagnostics,
-  );
+  const canReadDiagnostics = contributing.some((environment) => environment.canReadDiagnostics);
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
     const nextPreferences = { ...preferences, ...patch };
@@ -417,6 +420,7 @@ export function UsagePage() {
             refreshing={refreshingUsage}
             isPartial={isPartial}
             duplicateSources={merged.duplicateSources}
+            mirrors={merged.mirrors}
             contractMismatches={merged.contractMismatches}
             onOpenModelPrices={() => setPriceDialog({})}
           />
@@ -611,7 +615,7 @@ export function UsagePage() {
       {showingLimits ? null : (
         <UsageModelDialogHost
           models={breakdownModelRows}
-          environments={shown?.environments ?? selectedEnvironments}
+          environments={shown?.environments ?? contributing}
           metric={metric === "tokens" ? "tokens" : "cost"}
           chartWindow={{
             days,
@@ -1307,15 +1311,22 @@ export function UsageProjectBreakdown({
 function UsageCoverageNotice({
   environments,
   duplicateSources,
+  mirrors,
   contractMismatches,
 }: {
   readonly environments: readonly EnvironmentUsageStatus[];
   readonly duplicateSources: readonly string[];
+  readonly mirrors: MergedUsage["mirrors"];
   readonly contractMismatches: MergedUsage["contractMismatches"];
 }) {
   const gt = useGT();
   const m = useMessages();
-  const failed = environments.filter((environment) => environment.error !== null);
+  // A machine counted from a saved copy is covered, so its own failure to answer is not a gap.
+  const failed = environments.filter(
+    (environment) =>
+      environment.error !== null &&
+      !mirrors.some((mirror) => mirror.environmentId === environment.environmentId),
+  );
   const mismatchByEnvironment = new Map(
     contractMismatches.map((mismatch) => [mismatch.environmentId, mismatch]),
   );
@@ -1323,7 +1334,12 @@ function UsageCoverageNotice({
     const mismatch = mismatchByEnvironment.get(environment.environmentId);
     return mismatch === undefined ? [] : [{ environment, mismatch }];
   });
-  if (failed.length === 0 && incompatible.length === 0 && duplicateSources.length === 0) {
+  if (
+    failed.length === 0 &&
+    incompatible.length === 0 &&
+    duplicateSources.length === 0 &&
+    mirrors.length === 0
+  ) {
     return null;
   }
 
@@ -1341,6 +1357,9 @@ function UsageCoverageNotice({
         <span key={environment.environmentId}>
           {formatUsageContractMismatch(environment.label, mismatch, m)}
         </span>
+      ))}
+      {mirrors.map((mirror) => (
+        <span key={mirror.environmentId}>{formatUsageMirror(mirror, m)}</span>
       ))}
       {duplicateSources.length > 0 ? (
         <span>
@@ -1362,6 +1381,7 @@ function UsageEnvironmentFilter({
   refreshing,
   isPartial,
   duplicateSources,
+  mirrors,
   contractMismatches,
   onOpenModelPrices,
 }: {
@@ -1373,6 +1393,7 @@ function UsageEnvironmentFilter({
   readonly refreshing: boolean;
   readonly isPartial: boolean;
   readonly duplicateSources: readonly string[];
+  readonly mirrors: MergedUsage["mirrors"];
   readonly contractMismatches: MergedUsage["contractMismatches"];
   readonly onOpenModelPrices: () => void;
 }) {
@@ -1387,8 +1408,11 @@ function UsageEnvironmentFilter({
           count: selectedEnvironments.length,
         });
   const hasIssue =
-    selectedEnvironments.some((environment) => environment.error !== null) ||
-    contractMismatches.length > 0;
+    selectedEnvironments.some(
+      (environment) =>
+        environment.error !== null &&
+        !mirrors.some((mirror) => mirror.environmentId === environment.environmentId),
+    ) || contractMismatches.length > 0;
 
   return (
     <Menu>
@@ -1422,8 +1446,12 @@ function UsageEnvironmentFilter({
             selectedEnvironmentIds === null ||
             selectedEnvironmentIds.has(environment.environmentId);
           const progress = usageEnvironmentProgress(environment, refreshing);
-          const status =
-            environment.error !== null
+          const mirrored =
+            environment.summary === null &&
+            mirrors.some((mirror) => mirror.environmentId === environment.environmentId);
+          const status = mirrored
+            ? gt("Saved copy", { $context: "usage shown from a copy saved earlier" })
+            : environment.error !== null
               ? gt("Unavailable")
               : environment.summary !== null &&
                   !isCompatibleUsageContractVersion(
@@ -1458,7 +1486,7 @@ function UsageEnvironmentFilter({
                   <span
                     className={cn(
                       "shrink-0 text-xs text-muted-foreground",
-                      environment.error !== null && "text-destructive",
+                      environment.error !== null && !mirrored && "text-destructive",
                     )}
                   >
                     {status}
@@ -1482,6 +1510,7 @@ function UsageEnvironmentFilter({
           <UsageCoverageNotice
             environments={selectedEnvironments}
             duplicateSources={duplicateSources}
+            mirrors={mirrors}
             contractMismatches={contractMismatches}
           />
         ) : null}

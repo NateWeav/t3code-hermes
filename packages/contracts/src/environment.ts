@@ -24,6 +24,8 @@ export const SETTINGS_SECRET_REFERENCES_CAPABILITY = "settingsSecretReferences";
 export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
 /** Fork: usage summaries may carry `hermes` buckets and sources. */
 export const USAGE_HERMES_PROVIDER_CAPABILITY = "usageHermesProvider";
+/** Fork: usage summaries may carry sources copied from linked environments (`UsageSource.mirror`). */
+export const USAGE_MIRRORED_SOURCES_CAPABILITY = "usageMirroredSources";
 
 export const ExecutionEnvironmentPlatformOs = Schema.Literals([
   "darwin",
@@ -198,6 +200,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Serves a thread's stream, history pages and item detail to a link's session
       (`PEER_LINK_THREAD_STREAM_ROUTE`), so a client of the linking environment can read it. */
   linkThreadStream: Schema.optionalKey(Schema.Boolean),
+  /** Fork: serves its own usage records to a link's session (`PEER_LINK_USAGE_EXPORT_ROUTE`),
+      so the linking environment can report them while this one is offline. */
+  linkUsageExport: Schema.optionalKey(Schema.Boolean),
   /** A full-access link can ask this server for a one-time pairing credential for a client
       of the linking environment. Absent on servers from before it. */
   linkClientPairing: Schema.optionalKey(Schema.Boolean),

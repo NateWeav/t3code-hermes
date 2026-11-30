@@ -5870,5 +5870,8 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "cb29662d04e9364d": "El uso de {environment} es una copia guardada hace {count, plural, one {{count} minuto} other {{count} minutos}}.",
+  "711e0ef6c621a646": "El uso de {environment} es una copia guardada hace {count, plural, one {{count} hora} other {{count} horas}}.",
+  "45b253afcb59161f": "El uso de {environment} es una copia guardada hace {count, plural, one {{count} día} other {{count} días}}."
 }

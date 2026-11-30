@@ -31,7 +31,11 @@ import {
   usagePeriods,
   usageWindowDays,
 } from "@t3tools/shared/usagePeriods";
-import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
+import {
+  formatUsageContractMismatch,
+  formatUsageMirror,
+  usageSourceMessages,
+} from "@t3tools/shared/usageFormatCopy";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { use, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
@@ -145,7 +149,7 @@ function UsageScreen(props: {
   const isPast24Hours = windowDays === 1;
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const { merged, environments, selectedEnvironments, isPending, refresh } = useUsage(
+  const { merged, environments, selectedEnvironments, contributing, isPending, refresh } = useUsage(
     window,
     selectedEnvironmentIds,
     !headerOnly,
@@ -159,9 +163,7 @@ function UsageScreen(props: {
     selectedEnvironments.flatMap((environment) => environment.summary?.sources ?? []),
     m,
   );
-  const canReadDiagnostics = selectedEnvironments.some(
-    (environment) => environment.canReadDiagnostics,
-  );
+  const canReadDiagnostics = contributing.some((environment) => environment.canReadDiagnostics);
   const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>
     environment.accessRequests.map((request) => ({
       ...request,
@@ -346,6 +348,11 @@ function UsageScreen(props: {
                     />
                   )}
                   <ChatGptUsageSummary selectedEnvironmentIds={selectedEnvironmentIds} />
+                  {merged.mirrors.map((mirror) => (
+                    <Text key={mirror.environmentId} className="text-sm text-foreground-muted">
+                      {formatUsageMirror(mirror, m)}
+                    </Text>
+                  ))}
                   {merged.duplicateSources.length > 0 ? (
                     <Text className="text-sm text-foreground-muted">
                       <T>

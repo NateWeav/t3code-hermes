@@ -5,6 +5,7 @@ import {
   type UsageProviderKind,
   type UsageSource,
   type UsageSourceFingerprint,
+  type UsageSourceMirror,
   type UsageSummary,
   type UsageTokenTotals,
 } from "@t3tools/contracts";
@@ -104,6 +105,12 @@ export interface ProjectUsageTotals {
   readonly unpricedRecords: number;
 }
 
+/** A machine counted from the copy a linked environment keeps of its usage. */
+export interface MirroredUsage extends UsageSourceMirror {
+  /** When the environment holding the copy reported it. */
+  readonly readAt: string;
+}
+
 export interface MergedUsage {
   readonly costUsd: number;
   readonly uncachedInputTokens: number;
@@ -123,16 +130,19 @@ export interface MergedUsage {
   readonly categoryCost: CategoryCost;
   readonly speedCost: SpeedCost;
   readonly duplicateSources: readonly string[];
+  /** Machines whose usage here is a copy a linked environment keeps, as they did not answer. */
+  readonly mirrors: readonly MirroredUsage[];
   readonly contributingEnvironments: readonly EnvironmentId[];
   readonly contractMismatches: readonly UsageContractMismatch[];
 }
 
-// volumeId distinguishes machines sharing a hostname and home path.
+// volumeId distinguishes machines sharing a hostname and home path. A mirrored source is the
+// directory it was copied from, so it shares a key with that machine's own reading.
 function fingerprintKey(fingerprint: UsageSourceFingerprint): string {
   return [
     fingerprint.hostId,
     fingerprint.provider,
-    fingerprint.resolvedHomePath,
+    fingerprint.originPath ?? fingerprint.resolvedHomePath,
     fingerprint.volumeId,
   ].join(" ");
 }
@@ -184,6 +194,7 @@ function claimSources(
   readonly supplementalBucketsByEnvironment: ReadonlyMap<EnvironmentId, ReadonlySet<UsageBucket>>;
   readonly sessionsByFingerprint: ReadonlyMap<string, number>;
   readonly duplicates: readonly string[];
+  readonly mirrors: readonly MirroredUsage[];
 } {
   const ownerScanByFingerprint = new Map<
     string,
@@ -203,7 +214,7 @@ function claimSources(
   for (const status of ["ok", "partial", "failed"] as const) {
     for (const environment of ordered) {
       for (const source of environment.summary.sources) {
-        if (source.status !== status) continue;
+        if (source.status !== status || source.mirror !== undefined) continue;
         const key = sourceKey(source.fingerprint);
         if (ownerScanByFingerprint.has(key)) {
           duplicates.push(`${environment.label}: ${source.fingerprint.resolvedHomePath}`);
@@ -212,6 +223,28 @@ function claimSources(
         ownerScanByFingerprint.set(key, { environment, source });
         sessionsByFingerprint.set(key, source.distinctSessions);
       }
+    }
+  }
+
+  // A copy counts only where no environment read the directory itself, and then the copy its
+  // machine confirmed last. It is not a second reading, so it is never listed as a duplicate.
+  const mirrors = new Map<EnvironmentId, MirroredUsage>();
+  const copies = ordered
+    .flatMap((environment) =>
+      environment.summary.sources.flatMap((source) =>
+        source.mirror === undefined || source.status === "missing"
+          ? []
+          : [{ environment, source, mirror: source.mirror }],
+      ),
+    )
+    .sort((a, b) => (Date.parse(b.mirror.syncedAt) || 0) - (Date.parse(a.mirror.syncedAt) || 0));
+  for (const { environment, source, mirror } of copies) {
+    const key = sourceKey(source.fingerprint);
+    if (ownerScanByFingerprint.has(key)) continue;
+    ownerScanByFingerprint.set(key, { environment, source });
+    sessionsByFingerprint.set(key, source.distinctSessions);
+    if (!mirrors.has(mirror.environmentId)) {
+      mirrors.set(mirror.environmentId, { ...mirror, readAt: environment.summary.readAt });
     }
   }
 
@@ -259,6 +292,7 @@ function claimSources(
     supplementalBucketsByEnvironment,
     sessionsByFingerprint,
     duplicates,
+    mirrors: [...mirrors.values()],
   };
 }
 
@@ -304,6 +338,57 @@ function ownedContribution(
   };
 }
 
+/**
+ * The usage to merge for a selection of environments. A mirrored source follows the selection of
+ * the machine it was copied from where that machine is listed, so choosing an offline machine
+ * shows the copy another environment holds of it, and leaving it out hides that copy.
+ */
+export function selectEnvironmentUsage<
+  Environment extends {
+    readonly environmentId: EnvironmentId;
+    readonly summary: UsageSummary | null;
+  },
+>(
+  environments: readonly Environment[],
+  selected: ReadonlySet<EnvironmentId> | null,
+): readonly Environment[] {
+  if (selected === null) return environments;
+  const listed = new Set(environments.map((environment) => environment.environmentId));
+  return environments.flatMap((environment) => {
+    const holderSelected = selected.has(environment.environmentId);
+    const { summary } = environment;
+    if (summary === null) return holderSelected ? [environment] : [];
+    const keeps = (source: UsageSource) =>
+      source.mirror !== undefined && listed.has(source.mirror.environmentId)
+        ? selected.has(source.mirror.environmentId)
+        : holderSelected;
+    const sources = summary.sources.filter(keeps);
+    if (sources.length === 0 && !holderSelected) return [];
+    if (sources.length === summary.sources.length) return [environment];
+    const dropped = new Set(
+      summary.sources
+        .filter((source) => !keeps(source))
+        .map(
+          (source) => `${source.fingerprint.provider}\u0000${source.fingerprint.resolvedHomePath}`,
+        ),
+    );
+    return [
+      {
+        ...environment,
+        summary: {
+          ...summary,
+          sources,
+          buckets: summary.buckets.filter((bucket) =>
+            bucket.sourcePath === undefined
+              ? holderSelected
+              : !dropped.has(`${bucket.provider}\u0000${bucket.sourcePath}`),
+          ),
+        },
+      },
+    ];
+  });
+}
+
 function bucketTokens(bucket: UsageBucket): number {
   // reasoningTokens is a subset of outputTokens and must not be added again.
   return (
@@ -342,6 +427,7 @@ const EMPTY_MERGED: MergedUsage = {
   categoryCost: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, unsplit: 0 },
   speedCost: { standard: 0, fast: 0, ultrafast: 0, premium: 0 },
   duplicateSources: [],
+  mirrors: [],
   contributingEnvironments: [],
   contractMismatches: [],
 };
@@ -381,6 +467,7 @@ export function mergeUsage(
     supplementalBucketsByEnvironment,
     sessionsByFingerprint,
     duplicates,
+    mirrors,
   } = claimSources(current, sourceKey);
 
   let costUsd = 0;
@@ -664,6 +751,7 @@ export function mergeUsage(
       standard: Math.max(0, costUsd - speedCost.fast - speedCost.ultrafast),
     },
     duplicateSources: duplicates,
+    mirrors,
     contributingEnvironments,
     contractMismatches,
   };

@@ -5876,5 +5876,8 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "cb29662d04e9364d": "Die Nutzung für {environment} ist eine gespeicherte Kopie von vor {count, plural, one {{count} Minute} other {{count} Minuten}}.",
+  "711e0ef6c621a646": "Die Nutzung für {environment} ist eine gespeicherte Kopie von vor {count, plural, one {{count} Stunde} other {{count} Stunden}}.",
+  "45b253afcb59161f": "Die Nutzung für {environment} ist eine gespeicherte Kopie von vor {count, plural, one {{count} Tag} other {{count} Tagen}}."
 }

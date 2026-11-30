@@ -13303,5 +13303,9 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "cb29662d04e9364d": "El uso de {environment} es una copia guardada hace {count, plural, one {{count} minuto} other {{count} minutos}}.",
+  "711e0ef6c621a646": "El uso de {environment} es una copia guardada hace {count, plural, one {{count} hora} other {{count} horas}}.",
+  "45b253afcb59161f": "El uso de {environment} es una copia guardada hace {count, plural, one {{count} día} other {{count} días}}.",
+  "f654a262dbca556e": "Copia guardada"
 }

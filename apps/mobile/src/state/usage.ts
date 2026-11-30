@@ -12,7 +12,12 @@ import {
   resolveUsageAccess,
   unansweredUsageAccessRequests,
 } from "@t3tools/client-runtime/state/usage-access";
-import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
+import {
+  mergeUsage,
+  selectEnvironmentUsage,
+  type EnvironmentUsage,
+  type MergedUsage,
+} from "@t3tools/shared/usageMerge";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useMessages } from "gt-react-native";
 import { use, useCallback, useMemo } from "react";
@@ -111,6 +116,8 @@ export interface UsageView {
   readonly merged: MergedUsage;
   readonly environments: readonly EnvironmentUsageStatus[];
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  /** The environments whose answers `merged` counts, each narrowed to what the selection takes. */
+  readonly contributing: readonly EnvironmentUsageStatus[];
 
   readonly isPending: boolean;
 
@@ -167,6 +174,12 @@ export function useUsage(
     [environments, selectedEnvironmentIds],
   );
 
+  // A selected machine that is offline is answered for by the copy another environment keeps.
+  const contributing = useMemo(
+    () => selectEnvironmentUsage(environments, selectedEnvironmentIds),
+    [environments, selectedEnvironmentIds],
+  );
+
   const refresh = useCallback(
     (nextInput?: UsageSummaryInput) =>
       refreshUsage({
@@ -174,7 +187,7 @@ export function useUsage(
         server: serverEnvironment,
         presentations: environmentPresentations,
 
-        environmentIds: selectedEnvironments
+        environmentIds: contributing
           .filter(
             (environment) =>
               environment.canReadDiagnostics &&
@@ -183,11 +196,11 @@ export function useUsage(
           .map(({ environmentId }) => environmentId),
         input: nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput),
       }),
-    [selectedEnvironments, windowKey],
+    [contributing, windowKey],
   );
 
   const merged = useMemo(() => {
-    const answered: EnvironmentUsage[] = selectedEnvironments.flatMap((environment) =>
+    const answered: EnvironmentUsage[] = contributing.flatMap((environment) =>
       environment.summary === null
         ? []
         : [
@@ -199,11 +212,9 @@ export function useUsage(
           ],
     );
     return mergeUsage(answered, USAGE_CONTRACT_VERSION);
-  }, [selectedEnvironments]);
+  }, [contributing]);
 
-  const answeredCount = selectedEnvironments.filter(
-    (environment) => environment.summary !== null,
-  ).length;
+  const answeredCount = contributing.filter((environment) => environment.summary !== null).length;
   const stillReporting = selectedEnvironments.filter(
     (environment) => environment.summary === null && environment.error === null,
   ).length;
@@ -212,6 +223,7 @@ export function useUsage(
     merged,
     environments,
     selectedEnvironments,
+    contributing,
     isPending: answeredCount === 0 && stillReporting > 0,
     isPartial: answeredCount > 0 && stillReporting > 0,
     refresh,

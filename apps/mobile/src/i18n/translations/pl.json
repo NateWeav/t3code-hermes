@@ -5878,5 +5878,8 @@
   "ad208e3e32c85029": "Ukryj wszystko",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "cb29662d04e9364d": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} minutę} few {{count} minuty} many {{count} minut} other {{count} minuty}} temu.",
+  "711e0ef6c621a646": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} godzinę} few {{count} godziny} many {{count} godzin} other {{count} godziny}} temu.",
+  "45b253afcb59161f": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} dzień} few {{count} dni} many {{count} dni} other {{count} dnia}} temu."
 }

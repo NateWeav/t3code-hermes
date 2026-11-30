@@ -113,6 +113,12 @@ export const PEER_LINK_THREAD_STREAM_ROUTE = `${PEER_LINK_THREAD_ROUTE_PREFIX}/s
 export const PEER_LINK_THREAD_HISTORY_ROUTE = `${PEER_LINK_THREAD_ROUTE_PREFIX}/history`;
 export const PEER_LINK_THREAD_ITEM_ROUTE = `${PEER_LINK_THREAD_ROUTE_PREFIX}/item`;
 
+/**
+ * Fork: where an environment serves its own usage records (`UsageExport`) to an environment
+ * linked to it, signed in as on the thread routes. Answers 304 to a matching `If-None-Match`.
+ */
+export const PEER_LINK_USAGE_EXPORT_ROUTE = "/api/links/usage";
+
 /** A thread on a linked environment, as a client of this environment names it. */
 export const PeerLinkThreadInput = Schema.Struct({
   /** The linked environment the thread lives in. */

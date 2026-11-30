@@ -7,6 +7,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   USAGE_HERMES_PROVIDER_CAPABILITY,
+  USAGE_MIRRORED_SOURCES_CAPABILITY,
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 
@@ -58,6 +59,7 @@ export function appendOrchestrationProtocol(socketUrl: string): string {
       SETTINGS_SECRET_REFERENCES_CAPABILITY,
       HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
       USAGE_HERMES_PROVIDER_CAPABILITY,
+      USAGE_MIRRORED_SOURCES_CAPABILITY,
     ].join(","),
   );
   return url.toString();

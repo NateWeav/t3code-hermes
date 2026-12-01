@@ -148,7 +148,9 @@ gone from the registry is lent a record for that one event; from version `ff2591
 parent result with `status: "dispatched"` only acknowledges launch; child lifecycle events settle
 each subagent. Its `da9c2bd62f` version (`main`, 2026-11-18) is the same change, with its test
 pointing the delegation ledger at a scratch profile through `_scope`, which replaced `_db_path`
-upstream (`f1cd9b0703`).
+upstream (`f1cd9b0703`). Its `c700d85c43` version (`main`, 2026-12-01) is the same change after
+upstream moved the delegation runtime to `agent/subagents/` (`4ae91d1a13`) and the tool progress
+relay to `tools/context.py` (`9c5fe135c6`), which now also carries the running call's id.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -189,7 +191,11 @@ is applied and the gateway restarts get them. Verified against hermes-agent `eaa
 refuses a malformed `delegation` with `AuthorityRefusal`: upstream removed `hermes_state_runtime`
 with the old session store (`be3d6affc8`), so the earlier version applies but fails the request. Its
 `a15b971039` version (`main`, 2026-11-24) is the same change beside the `client` field upstream added
-to the generated gateway contract's `CanonicalCreateParams` (`fe6b7dc93d`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+to the generated gateway contract's `CanonicalCreateParams` (`fe6b7dc93d`). Its `c700d85c43`
+version (`main`, 2026-12-01) is the same change after upstream split `tools/delegate_tool.py` into
+`agent/subagents/` (`4ae91d1a13`) and `tools/delegate_task_tool.py` (`8f1cc846c5`): the session's
+settings move to `agent/subagents/session_delegation.py`, and the model's `background` choice to
+`tools/delegate_task_tool.py`. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -223,7 +229,9 @@ again on newer `main`, its `a2fa0a4b64` version (`main`, 2026-11-10) is the same
 that patch's `a2fa0a4b64` version, and its `9373dc1e31` version (`main`, 2026-11-11) is the same on
 newer `main` and that patch's `9373dc1e31` version. That version also stacks unchanged on that
 patch's `56ac7b5d51` and `eaac327fac2c` versions. Its `ff2591a04602` version (`main`, 2026-11-12)
-is the same on newer `main` and that patch's `ff2591a04602` version.
+is the same on newer `main` and that patch's `ff2591a04602` version. Its `c700d85c43` version
+(`main`, 2026-12-01) is the same on upstream's `agent/subagents/child_run.py` (`4ae91d1a13`) and that
+patch's `c700d85c43` version.
 
 ## `acp-fast-mode`
 
@@ -357,7 +365,8 @@ its `981791d9d4` version (`main`, 2026-11-07) is the same again on current `main
 `session-list-cursor-v1`; its `da9c2bd62f` version (`main`, 2026-11-18) refuses a malformed
 `editor.clarify` with `AuthorityRefusal`, upstream's name for the store refusal since `be3d6affc8`;
 its `a15b971039` version (`main`, 2026-11-24) adds the capability after upstream's
-`client-identity-v1` and `client-activity-v1` (`dcc20cede9`).
+`client-identity-v1` and `client-activity-v1` (`dcc20cede9`); its `c700d85c43` version (`main`,
+2026-12-01) is the same change on `acp-editor-delegation`'s `c700d85c43` version.
 Restart the Hermes gateway after applying it: the gateway decides the session's tools.
 Run the patch's `tests/acp_adapter/test_gateway_editor_clarify_toolset.py` in a scratch checkout,
 as for `acp-delegation-progress`.
@@ -393,6 +402,9 @@ cwd-fallback line a sandbox backend prints ahead of the command (`065f5abbb3`), 
 never streamed. Its `502009cc3f` version (`main`, 2026-11-19) is the same change beside the faster
 early poll upstream gave the command wait loop (`704705ba8d`). Its `084fe447a3` version (`main`,
 2026-11-30) is the same again after upstream moved the MCP form asker to `tools/mcp/` (`775a797e2a`).
+Its `c700d85c43` version (`main`, 2026-12-01) binds the `tool.output` sink in `tools/context.py`,
+which took `agent/tool_progress_relay.py` (`9c5fe135c6`), and stacks on the `c700d85c43` versions
+of `acp-editor-delegation` and `acp-editor-clarify`.
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch
@@ -419,7 +431,8 @@ the turn starts becomes an ordinary queued prompt.
 
 T3 Code steers a patched Hermes natively and sends a refused steer as the next turn; without the
 patch it keeps interrupt-and-restart steering. Verified against hermes-agent `ca43606920` (`main`,
-2026-11-06), alone and after the other patches. Restart the Hermes gateway after applying it: the
+2026-11-06), alone and after the other patches. Its `c700d85c43` version (`main`, 2026-12-01) is the
+same change beside the per-turn tool tally upstream now resets as a turn starts (`ef485b15ce`). Restart the Hermes gateway after applying it: the
 gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is
@@ -441,7 +454,8 @@ of their own; without the patch, the wake's reply stays in the queued message's 
 
 Verified against hermes-agent `ca43606920` (`main`, 2026-11-06), alone and after the other patches.
 Its `90d6b98fd8` version (`main`, 2026-11-06) is the same change on top of `acp-active-steering`,
-and applies only after it.
+and applies only after it; its `c700d85c43` version (`main`, 2026-12-01) is the same on that patch's
+`c700d85c43` version.
 The change is in `hermes acp` only, so new `hermes acp` processes pick it up; restarting the gateway
 is not required. Run the patch's `tests/acp_adapter/test_gateway_unprompted_turn.py` in a scratch
 checkout, as for `acp-delegation-progress`.
@@ -484,7 +498,8 @@ adds the capability after upstream's `client-identity-v1` and `client-activity-v
 its `64a0dbbced` version (`main`, 2026-11-29) is the same again after upstream denied every approval
 a detached fork (background review, side question, plugin fork) would ask a human for
 (`17ce5d9af2`), and keeps the editor's per-command approval off in such a fork, so it runs commands
-by Hermes's own rule instead of having each denied.
+by Hermes's own rule instead of having each denied; its `c700d85c43` version (`main`, 2026-12-01) is
+the same again on the `c700d85c43` versions of the patches it builds on.
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -536,7 +551,11 @@ version (`main`, 2026-11-16) is the same change, reading delegation config throu
 (`main`, 2026-11-18) is the same change, with its test's stand-in children saving their transcripts
 through the storage interface, where upstream's `continue` now reads them. Its `ccd8fab2fa1d`
 version (`main`, 2026-11-26) is the same change, with the prompt-surface snapshot re-baselined on
-upstream's corrected `delegate_task` text (`8cccef5dea`). Run the patch's
+upstream's corrected `delegate_task` text (`8cccef5dea`). Its `c700d85c43` version (`main`,
+2026-12-01) is the same change after upstream moved the delegation runtime to `agent/subagents/`
+(`4ae91d1a13`) and the `delegate_task` schema to `tools/delegate_task_tool.py` (`8f1cc846c5`), with
+the snapshot re-baselined on upstream's schema-stated limits and defaults (`ff63c0c8fd`,
+`c5b7339ffa`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

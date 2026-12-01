@@ -13333,5 +13333,9 @@
   "27d76249d09eb69f": "Przewodnik przeglądu gotowy",
   "faa3bb26abb39c93": "Przewodnik przeglądu nie powiódł się",
   "b7df38b7d8792d78": "Otwórz przewodnik",
-  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu"
+  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu",
+  "3f541bbceacc15f5": "Wysłano z {device}",
+  "c0e23953d61c68d1": "Informuje agentów, z jakiego urządzenia wysłano każdą wiadomość, na przykład z telefonu lub aplikacji na komputer, aby mogli dostosować swoje prośby. Twoje wiadomości pokazują małą ikonę urządzenia.",
+  "342b73b0d3502e94": "Przekazuj agentom urządzenie",
+  "e894e8a06c09c082": "wysłano z urządzenia telefon komputer laptop mobilny web aplikacja agent kontekst"
 }

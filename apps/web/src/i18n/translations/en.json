@@ -13333,5 +13333,9 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "3f541bbceacc15f5": "Sent from {device}",
+  "c0e23953d61c68d1": "Tell agents which device you sent each message from, such as your phone or the desktop app, so they can tailor what they ask you to do. Your messages show a small device icon.",
+  "342b73b0d3502e94": "Tell agents your device",
+  "e894e8a06c09c082": "sent from device phone desktop laptop mobile web app agent context"
 }

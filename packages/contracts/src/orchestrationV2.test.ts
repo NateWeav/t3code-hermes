@@ -27,6 +27,7 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
+  sentFromLabel,
   withMessageSenderNote,
 } from "./orchestrationV2.ts";
 
@@ -770,6 +771,22 @@ describe("repositoryRewindCheckpoint", () => {
   });
 });
 
+describe("sentFromLabel", () => {
+  it.each([
+    [{ surface: "mobile", os: "iOS", deviceModel: "iPhone 16 Pro" }, "iPhone 16 Pro · T3 app"],
+    [{ surface: "mobile", os: "Android" }, "Android · T3 app"],
+    [{ surface: "mobile" }, "phone · T3 app"],
+    [{ surface: "desktop", os: "Windows" }, "Windows · desktop app"],
+    [{ surface: "desktop", os: "unknown" }, "computer · desktop app"],
+    [{ surface: "web", os: "macOS", browser: "Chrome" }, "macOS · web (Chrome)"],
+    [{ surface: "web", deviceType: "phone" }, "phone · web"],
+    [{ surface: "web", os: "Linux", browser: "Fire]\nfox" }, "Linux · web (Fire fox)"],
+    [{ surface: "cli" }, "t3 CLI"],
+  ] as const)("labels %j as %j", (sentFrom, expected) => {
+    expect(sentFromLabel(sentFrom)).toBe(expected);
+  });
+});
+
 describe("withMessageSenderNote", () => {
   const thread = {
     createdBy: "agent",
@@ -811,6 +828,29 @@ describe("withMessageSenderNote", () => {
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
     [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
+    [
+      {
+        createdBy: "user",
+        creationSource: "mobile",
+        sentFrom: { surface: "mobile", os: "iOS", deviceModel: "iPhone 16 Pro" },
+      },
+      "Hi",
+      "[T3 Code: the user sent this from iPhone 16 Pro · T3 app.]\n\nHi",
+    ],
+    [
+      { createdBy: "user", creationSource: "web", sentFrom: { surface: "desktop", os: "Windows" } },
+      "/review",
+      "/review",
+    ],
+    [
+      {
+        createdBy: "agent",
+        creationSource: "mcp",
+        sentFrom: { surface: "web", os: "macOS" },
+      },
+      "Hi",
+      "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nHi",
+    ],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
   });

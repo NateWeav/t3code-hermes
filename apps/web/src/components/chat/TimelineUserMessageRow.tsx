@@ -8,8 +8,11 @@ import {
   type EnvironmentId,
   isThreadMoveMessage,
   type MessageId,
+  type OrchestrationV2SentFrom,
   type ScheduledTaskId,
   type ServerProviderSkill,
+  sentFromIconKind,
+  sentFromLabel,
   ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -40,12 +43,16 @@ import {
   ChevronDownIcon,
   DownloadIcon,
   EyeIcon,
+  GlobeIcon,
   type LucideIcon,
   MessagesSquareIcon,
+  MonitorIcon,
   MonitorUpIcon,
   Redo2Icon,
   PencilIcon,
   LinkIcon,
+  SmartphoneIcon,
+  TerminalIcon,
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -511,6 +518,27 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
+const SENT_FROM_ICONS = {
+  phone: SmartphoneIcon,
+  computer: MonitorIcon,
+  web: GlobeIcon,
+  terminal: TerminalIcon,
+} as const satisfies Record<ReturnType<typeof sentFromIconKind>, LucideIcon>;
+
+function SentFromIcon({ sentFrom }: { readonly sentFrom: OrchestrationV2SentFrom }) {
+  const gt = useGT();
+  const Icon = SENT_FROM_ICONS[sentFromIconKind(sentFrom)];
+  const label = gt("Sent from {device}", { device: sentFromLabel(sentFrom) });
+  return (
+    <SharedTooltipTrigger
+      render={<span className="inline-flex text-muted-foreground/70" aria-label={label} />}
+      label={label}
+    >
+      <Icon className="size-3" aria-hidden />
+    </SharedTooltipTrigger>
+  );
+}
+
 function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -915,6 +943,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <T>Open thread</T>
         </InlineButton>
       ) : null}
+      {row.message.sentFrom === undefined ? null : <SentFromIcon sentFrom={row.message.sentFrom} />}
       <SharedTooltipTrigger
         render={<p className="text-muted-foreground text-xs tabular-nums" />}
         label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}

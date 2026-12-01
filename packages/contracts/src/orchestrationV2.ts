@@ -16,6 +16,9 @@ import {
 import {
   GitRefName,
   CheckpointId,
+  ClientDeviceType,
+  ClientOs,
+  ClientSurface,
   CheckpointRef,
   CheckpointScopeId,
   CommandId,
@@ -170,6 +173,59 @@ export const OrchestrationV2LinkedSender = Schema.Struct({
   title: Schema.String,
 });
 export type OrchestrationV2LinkedSender = typeof OrchestrationV2LinkedSender.Type;
+
+/**
+ * The device a person sent a message from, as its client reported on connect. Only the server
+ * sets it, and only while the environment's `messageSentFromDevice` setting is on.
+ */
+export const OrchestrationV2SentFrom = Schema.Struct({
+  surface: ClientSurface,
+  os: Schema.optional(ClientOs),
+  deviceType: Schema.optional(ClientDeviceType),
+  browser: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+  deviceModel: Schema.optional(Schema.String.check(Schema.isMaxLength(80))),
+});
+export type OrchestrationV2SentFrom = typeof OrchestrationV2SentFrom.Type;
+
+const SENT_FROM_LABEL_UNSAFE = /[\p{Cc}\p{Zl}\p{Zp}[\]<>`]/gu;
+
+/** Which glyph a client shows for a message's sending device. */
+export function sentFromIconKind(
+  sentFrom: OrchestrationV2SentFrom,
+): "phone" | "computer" | "web" | "terminal" {
+  if (sentFrom.surface === "mobile" || sentFrom.deviceType === "phone") return "phone";
+  if (sentFrom.surface === "desktop") return "computer";
+  return sentFrom.surface === "cli" ? "terminal" : "web";
+}
+
+/** A short English device label for the agent, such as `iPhone 16 Pro · T3 app`. */
+export function sentFromLabel(sentFrom: OrchestrationV2SentFrom): string {
+  const clean = (value: string | undefined) =>
+    value?.replaceAll(SENT_FROM_LABEL_UNSAFE, " ").replaceAll(/\s+/g, " ").trim() || undefined;
+  const os =
+    sentFrom.os === undefined || sentFrom.os === "unknown" || sentFrom.os === "other"
+      ? undefined
+      : sentFrom.os;
+  switch (sentFrom.surface) {
+    case "mobile":
+      return `${clean(sentFrom.deviceModel) ?? os ?? "phone"} · T3 app`;
+    case "desktop":
+      return `${os ?? "computer"} · desktop app`;
+    case "web": {
+      const browser = clean(sentFrom.browser);
+      const device =
+        os ??
+        (sentFrom.deviceType === "phone"
+          ? "phone"
+          : sentFrom.deviceType === "tablet"
+            ? "tablet"
+            : "computer");
+      return browser === undefined ? `${device} · web` : `${device} · web (${browser})`;
+    }
+    case "cli":
+      return "t3 CLI";
+  }
+}
 
 /**
  * The workflow run a thread is an agent step of, with the step's name. `environmentId` is where
@@ -718,6 +774,7 @@ export function withMessageSenderNote(
     readonly scheduledTaskId?: ScheduledTaskId | undefined;
     readonly senderThreadId?: ThreadId | undefined;
     readonly linkedSender?: OrchestrationV2LinkedSender | undefined;
+    readonly sentFrom?: OrchestrationV2SentFrom | undefined;
   },
   text: string,
 ): string {
@@ -731,7 +788,9 @@ export function withMessageSenderNote(
           ? `[T3 Code: scheduled task ${JSON.stringify(message.scheduledTaskId)} sent this prompt, not the user typing in this chat.]`
           : agent && message.creationSource === "mcp"
             ? "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
-            : undefined;
+            : !agent && message.sentFrom !== undefined
+              ? `[T3 Code: the user sent this from ${sentFromLabel(message.sentFrom)}.]`
+              : undefined;
   if (note === undefined || LEADING_COMMAND.test(text)) return text;
   return text === "" ? note : `${note}\n\n${text}`;
 }
@@ -1623,6 +1682,7 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   followsThreadSelection: Schema.optional(Schema.Literal(true)),
   senderThreadId: Schema.optional(ThreadId),
   linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+  sentFrom: Schema.optional(OrchestrationV2SentFrom),
   idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
   /**
    * The message is the script a provider-native workflow run executes, not prose. Clients show
@@ -2037,6 +2097,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+    sentFrom: Schema.optional(OrchestrationV2SentFrom),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
     freshContext: OrchestrationV2Run.fields.freshContext,
@@ -2959,6 +3020,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+    sentFrom: Schema.optional(OrchestrationV2SentFrom),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
     freshContext: OrchestrationV2Run.fields.freshContext,
@@ -3502,6 +3564,7 @@ export const OrchestrationV2Command = Schema.Union([
         titleSeed: Schema.optional(TrimmedNonEmptyString),
         scheduledTaskId: Schema.optional(ScheduledTaskId),
         senderThreadId: Schema.optional(ThreadId),
+        sentFrom: Schema.optional(OrchestrationV2SentFrom),
         outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
       }),
@@ -3762,6 +3825,7 @@ export const OrchestrationV2Command = Schema.Union([
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+    sentFrom: Schema.optional(OrchestrationV2SentFrom),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     /** Start a new provider session without the thread's earlier context. Never steers. */
     freshContext: Schema.optional(Schema.Boolean),

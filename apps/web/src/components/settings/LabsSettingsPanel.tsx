@@ -49,6 +49,7 @@ export function LabsSettingsPanel() {
         <PromptSuggestionsRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
+        <MessageSentFromDeviceRow />
         {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
         <AgentFeedbackRow />
       </SettingsSection>
@@ -432,6 +433,43 @@ function SimlockHostsRow() {
             updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
           }
           aria-label={gt("Simlock device hosts")}
+        />
+      }
+    />
+  );
+}
+
+/** Shows only when every machine in scope honors it; older servers drop the setting. */
+function MessageSentFromDeviceRow() {
+  const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) =>
+        environment.serverConfig?.environment.capabilities.messageSentFromDevice !== true,
+    )
+  )
+    return null;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("message-sent-from-device")}
+      settingKeys={["messageSentFromDevice"]}
+      description={gt(
+        "Tell agents which device you sent each message from, such as your phone or the desktop app, so they can tailor what they ask you to do. Your messages show a small device icon.",
+      )}
+      control={
+        <ScopedSwitch
+          settingKeys={["messageSentFromDevice"]}
+          checked={settings.messageSentFromDevice}
+          onCheckedChange={(checked) => updateSettings({ messageSentFromDevice: Boolean(checked) })}
+          aria-label={gt("Tell agents your device")}
         />
       }
     />

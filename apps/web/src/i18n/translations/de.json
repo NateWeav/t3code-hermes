@@ -13324,5 +13324,9 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "3f541bbceacc15f5": "Gesendet von {device}",
+  "c0e23953d61c68d1": "Teilt Agenten mit, von welchem Gerät du jede Nachricht gesendet hast, etwa vom Telefon oder aus der Desktop-App, damit sie ihre Bitten an dich anpassen können. Deine Nachrichten zeigen ein kleines Gerätesymbol.",
+  "342b73b0d3502e94": "Agenten dein Gerät mitteilen",
+  "e894e8a06c09c082": "gesendet von gerät telefon desktop laptop mobil web app agent kontext"
 }

@@ -13324,5 +13324,9 @@
   "27d76249d09eb69f": "Guia de revisão pronto",
   "faa3bb26abb39c93": "O guia de revisão falhou",
   "b7df38b7d8792d78": "Abrir guia",
-  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão"
+  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
+  "3f541bbceacc15f5": "Enviado de {device}",
+  "c0e23953d61c68d1": "Informa aos agentes de qual dispositivo você enviou cada mensagem, como o celular ou o app para desktop, para que adaptem o que pedem a você. Suas mensagens mostram um pequeno ícone do dispositivo.",
+  "342b73b0d3502e94": "Informar seu dispositivo aos agentes",
+  "e894e8a06c09c082": "enviado de dispositivo celular telefone desktop notebook móvel web app agente contexto"
 }

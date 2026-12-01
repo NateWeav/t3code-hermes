@@ -212,11 +212,32 @@ import * as ProjectService from "./project/ProjectService.ts";
 import {
   layerWsRpc,
   resolveOpenDiscoveryForConfig,
+  sentFromClientProps,
   subscribeOrchestrationV2Shell,
   subscribeOrchestrationV2Thread,
   WS_RPC_SERVER_OPTIONS,
   withLateConfigDiscovery,
 } from "./ws.ts";
+
+it.each([
+  [
+    {
+      surface: "mobile",
+      clientOs: "iOS",
+      clientDeviceType: "phone",
+      clientDeviceModel: "iPhone 16 Pro",
+    },
+    { surface: "mobile", os: "iOS", deviceType: "phone", deviceModel: "iPhone 16 Pro" },
+  ],
+  [
+    { surface: "web", clientOs: "macOS", clientBrowser: "Chrome" },
+    { surface: "web", os: "macOS", browser: "Chrome" },
+  ],
+  [{ clientOs: "Windows" }, undefined],
+  [{ surface: "fridge" }, undefined],
+] as const)("reads the sending device from connection props %j", (props, expected) => {
+  assert.deepStrictEqual(sentFromClientProps(props), expected);
+});
 
 const snapshotConfig = (fields: Partial<ServerConfig>) =>
   ({ availableEditors: [], settings: {}, ...fields }) as unknown as ServerConfig;

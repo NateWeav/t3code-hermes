@@ -704,7 +704,11 @@ Verified against hermes-agent `2bfa6b07a14a` (`main`, 2026-11-12) and `v0.23.1` 
 the tests pass (40) on both, and nine of them fail when `_maybe_reset` is stubbed out. Its
 `778dc708c2` version (`main`, 2026-11-14) has the funnel test pass the gateway's real
 `MessageEvent`, as `pre_gateway_dispatch` does: upstream's `/new` funnel now calls the event's
-`accept_interrupt()`, which the test's bare stand-in lacked. The plugin is unchanged. Every
+`accept_interrupt()`, which the test's bare stand-in lacked. Its `c700d85c43` version (`main`,
+2026-12-01) has the tests record the delegation interrupt on `agent.subagents.background`, where
+upstream moved `tools.async_delegation` (`4ae91d1a13`). A gateway still serves the plugin's old
+import name through `hermes_agent.compat`, but Hermes's test suite refuses old names, so the tests
+bind it as the gateway does. The plugin is unchanged. Every
 version of this patch only adds files, so all of them fit any checkout: one that contains neither
 version's commit (older than `2bfa6b07a14a`, such as `v0.23.1`) is one the Patches tab cannot
 pick a version for, and it refuses. Update Hermes, or apply `2bfa6b07a14a.patch` with `git apply`.

@@ -58,7 +58,7 @@ Headless `serve`, which the background service runs, never auto-bootstraps. The 
 and slash-command rows are not Hermes-specific either: the other ACP agents pick them up for free.
 
 The Hermes adapter builds on the shared ACP adapter (`packages/provider-acp/src/server/adapter.ts`
-over `packages/provider-acp/src/server/`) that also backs Grok, Antigravity, and ACP registry agents, so
+over `packages/provider-acp/src/server/`) that also backs Antigravity and ACP registry agents, so
 it inherits streaming, tool-call cards, approvals, steering, session resume, and model switching.
 See [docs/internals/03_providers.md](./docs/internals/03_providers.md).
 
@@ -289,9 +289,8 @@ The previous PR's branch, named by
 that commit's first 12 characters.
 
 1. ACP flavor hooks. List the `AcpAdapterV2Flavor` members
-   (`packages/provider-acp/src/server/adapter.ts`) that at least two of Grok
-   (`packages/provider-grok/src/server/adapter.ts`), the ACP Registry
-   (`packages/provider-acp-registry/src/server/adapter.ts`), and Antigravity
+   (`packages/provider-acp/src/server/adapter.ts`) that both the ACP Registry
+   (`packages/provider-acp-registry/src/server/adapter.ts`) and Antigravity
    (`apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.ts`) set and
    `HermesAdapterV2.ts` does not. These are unset on purpose:
    - `extractSubagentUpdate`: Hermes sets the plural `extractSubagentUpdates`, because one delegate
@@ -319,11 +318,13 @@ that commit's first 12 characters.
 2. New optional inputs. In `git diff R -- packages/provider-core/src/server packages/provider-acp/src/server`,
    find optional fields added to input types and options. Where Hermes builds that input itself,
    check that it passes the field on as its siblings do.
-3. Grok templates. Hermes's driver, provider status, ACP support, and text generation
-   (`apps/server/src/textGeneration/HermesTextGeneration.ts`) follow the same structure as Grok's,
-   including building text generation on provider-core's `TextGenerationOperations.fromRunner`. Port
-   fixes from `git log R -- packages/provider-grok/src/server/{driver,status,acpSupport,textGeneration}.ts`
-   that are not specific to Grok.
+3. ACP templates. Hermes's driver, provider status, ACP support, and text generation
+   (`apps/server/src/textGeneration/HermesTextGeneration.ts`) were modeled on upstream's Grok ACP
+   provider, which upstream has since replaced with an SDK integration. Its closest remaining
+   sibling is the ACP Registry, which also builds text generation on provider-core's
+   `TextGenerationOperations.fromRunner`. Port fixes from
+   `git log R -- packages/provider-acp-registry/src/server/{driver,probe,AcpRegistrySupport,textGeneration}.ts`
+   that are not specific to one registry agent.
 
 Fix each gap in its own commit on the resolution PR, with a test that fails without the fix. A gap
 that would change approval, auth, or data handling, or that needs more than a focused change, is

@@ -150,8 +150,6 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   [CODEX_DRIVER_KIND]: DEFAULT_MODEL,
   [CLAUDE_DRIVER_KIND]: "claude-opus-5-5",
   [CURSOR_DRIVER_KIND]: "auto",
-  // Product slug meaning the current session model, never an ACP model id.
-  [GROK_DRIVER_KIND]: "grok-build",
   // Hermes builds its model picker from the user's own `~/.hermes/.env`
   // provider config, so this is only the pre-discovery placeholder.
   [HERMES_DRIVER_KIND]: "hermes-4",
@@ -206,8 +204,8 @@ export const PROVIDER_DISPLAY_NAMES: Partial<Record<ProviderDriverKind, string>>
   [ProviderDriverKind.make("antigravity")]: "Antigravity",
   [CODEX_DRIVER_KIND]: "Codex",
   [CLAUDE_DRIVER_KIND]: "Claude",
-  [CURSOR_DRIVER_KIND]: "Cursor",
-  [GROK_DRIVER_KIND]: "Grok",
+  [CURSOR_DRIVER_KIND]: "Grok Build",
+  [GROK_DRIVER_KIND]: "Grok Build (legacy ACP)",
   [HERMES_DRIVER_KIND]: "Hermes",
   [FX_DRIVER_KIND]: "fx",
   [KIRO_DRIVER_KIND]: "Kiro",

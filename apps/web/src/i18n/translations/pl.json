@@ -1347,6 +1347,9 @@
   "69150fe436b3a0c2": "{count, plural, one {Pominięto {count} uszkodzony lub niespójny rekord użycia; dane użycia mogą być niepełne.} few {Pominięto {count} uszkodzone lub niespójne rekordy użycia; dane użycia mogą być niepełne.} many {Pominięto {count} uszkodzonych lub niespójnych rekordów użycia; dane użycia mogą być niepełne.} other {Pominięto {count} uszkodzonych lub niespójnych rekordów użycia; dane użycia mogą być niepełne.}}",
   "ee448ceb6820ce2f": "{environment} uruchamia starszą wersję serwera i jest wyłączone z sum.",
   "732708950237004e": "Ten klient jest starszy niż serwer na {environment}; jego użycie jest wyłączone z sum.",
+  "cb29662d04e9364d": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} minutę} few {{count} minuty} many {{count} minut} other {{count} minuty}} temu.",
+  "711e0ef6c621a646": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} godzinę} few {{count} godziny} many {{count} godzin} other {{count} godziny}} temu.",
+  "45b253afcb59161f": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} dzień} few {{count} dni} many {{count} dni} other {{count} dnia}} temu.",
   "9758c2ede06aa19b": "{hour} dzisiaj",
   "9102fd47fc686f0f": "{hour} wczoraj",
   "72777a9fb1f7f637": "Ogółem",
@@ -3318,7 +3321,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "na komputerze, który otworzył tę stronę"]
+      "c": [
+        " ",
+        "na komputerze, który otworzył tę stronę"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3330,7 +3336,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· dostęp otrzymuje każdy, kto go uruchamia"]
+      "c": [
+        " ",
+        "· dostęp otrzymuje każdy, kto go uruchamia"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -3464,6 +3473,7 @@
   "6b240ec60d6e7114": "Ten wątek przekracza limit rozmiaru załącznika. Wypróbuj krótszy wątek.",
   "e8e73f3ce06abbce": "Sprawdź, czy jego środowisko jest połączone i aktualne, a następnie spróbuj ponownie.",
   "6b45252b76f5ca2e": "Nie udało się dodać wątku",
+  "830b6f7255a7ca18": "Ten serwer nie obsługuje załączników plików.",
   "da13069e7a3a8ffd": "Rozwiń kompozytor",
   "d3356b4524173b25": "Włącz dostawcę w Ustawieniach",
   "3d3f30f1a1c4fc52": "Zapytaj o cokolwiek...",
@@ -4980,7 +4990,6 @@
   "52d1d17102318779": "Nie udało się przywrócić stanu wątku.",
   "08160f331ed1531c": "Dostawca dla {model} jest niedostępny.",
   "59362fd6489ab5f9": "Nie udało się przesłać załącznika ''{name}''.",
-  "830b6f7255a7ca18": "Ten serwer nie obsługuje załączników plików.",
   "4111d144e35b80bd": "Nie udało się wczytać cytowanej odpowiedzi",
   "246274846dd07daa": "Wczytaj wcześniejsze tury, a potem kliknij cytat, aby spróbować ponownie. Zapisany cytat jest bez zmian.",
   "d9649e703b414b67": "Cytowana odpowiedź jest niedostępna",
@@ -5118,8 +5127,8 @@
   "06cdf54d45b0a187": "Zadanie w tle nie powiodło się",
   "d769a69cec09af0b": "Nie udało się uruchomić wątku",
   "4c13b543b99e5fac": "Otwórz wersję roboczą",
-  "850da199488a3ccb": "Odłożonych komputerów nie można użyć w odpowiedzi",
   "2f011c299e8b8542": "Przywróć ten prompt po udzieleniu odpowiedzi na pytanie agenta.",
+  "850da199488a3ccb": "Odłożonych komputerów nie można użyć w odpowiedzi",
   "93e1adec217df51c": "Odłożone pliki należą do innego środowiska",
   "76397941c373a853": "Przywróć ten prompt w środowisku, które otrzymało jego pliki.",
   "8c8ed1f4569eb83a": "Przywrócony prompt może ponownie pojawić się w schowku",
@@ -6201,6 +6210,7 @@
   "fd93f4720ff70aaf": "Brak",
   "b6a29fff7c7c0808": "Brak",
   "54420465784bb1bd": "Wczytaj starsze komentarze",
+  "a315f1af55e1949b": "Nie udało się wczytać komentarzy.",
   "9d82ebf35bfb4043": "Nic się tutaj jeszcze nie stało.",
   "b5ddadeb0810688c": "Stan",
   "93c1fc19d9bf1db0": "Udział",
@@ -6709,13 +6719,14 @@
   "6232b16804aa22c2": "Otwórz na tym komputerze",
   "4bfd0547f8b625bf": "Nie udało się przenieść karty przeglądarki",
   "a3aa54c6c5bd04e0": "Nie udało się zaktualizować odpiętego podglądu",
-  "7588b19c1e03be40": "Nie udało się skopiować ścieżki nagrania",
+  "5fa1bf9356566f49": "Otwórz czat, z którego pochodzi ten zrzut ekranu lub nagranie, i spróbuj ponownie.",
+  "a271b4b0bc0bba8e": "Zapisano zrzut ekranu",
   "f1307c250974b2ba": "Zapisano nagranie",
+  "0ab16faca23d31b4": "Załącz do czatu",
+  "796eb1e3dbd2359e": "Nie udało się skopiować ścieżki zrzutu ekranu",
+  "7588b19c1e03be40": "Nie udało się skopiować ścieżki nagrania",
   "7dfffc5a635f6c7f": "Nie udało się zatrzymać nagrywania",
   "849af2fa824fea55": "Nie udało się rozpocząć nagrywania",
-  "a271b4b0bc0bba8e": "Zapisano zrzut ekranu",
-  "796eb1e3dbd2359e": "Nie udało się skopiować ścieżki zrzutu ekranu",
-  "ae32c462968b0f93": "Nie udało się skopiować zrzutu ekranu",
   "d96a16d699f1a6df": "Nie udało się przechwycić zrzutu ekranu",
   "b18dda39d9585f3e": "Nie udało się przechwycić wybranego elementu",
   "cd312dae87fc794f": "Adnotacja została zachowana bez zrzutu ekranu.",
@@ -9844,7 +9855,7 @@
   "0e6c155d1fa85649": "Zmniejsz interwał sprawdzania kondycji dostawcy",
   "aca42a9ff5f0242d": "Interwał sprawdzania kondycji dostawcy w sekundach",
   "6d23b21d23259063": "Zwiększ interwał sprawdzania kondycji dostawcy",
-  "8188ba79577edefb": "Konto Cursor",
+  "83913345842665dd": "Konto Grok Build",
   "bf587581b2a3d24d": "Używa CURSOR_API_KEY. Usuń go ze środowiska tego dostawcy, aby użyć logowania przez przeglądarkę.",
   "b0481e41f335f1d2": "Przywróć domyślne ustawienia dostawcy {provider}",
   "1a0c999db1e9896a": "Dodaj dostawcę",
@@ -12512,7 +12523,6 @@
   "5c3e33c17a1c7cf2": "Obudź",
   "f8fec76a8dea38d4": "Niewysłany szkic",
   "b0b811c800c8af57": "Odepnij wątek",
-  "461acc49f173eb0b": "Przypnij wątek",
   "4851fe12e61ec84b": "Ukryj powiadomienie o obudzeniu",
   "4fca00950ff1db87": "Ponowne generowanie tytułu",
   "6bf3499c98fc67f2": "Obudzony",
@@ -12647,10 +12657,9 @@
   "d0eb90f0a42166b7": "Nie zezwalaj",
   "c23c1f8ee3808edb": "Zezwól",
   "bdce0ad68690fdc1": "Odczytuje historię sesji oraz dane logowania, aby przypisać limity do Twojego konta i zapytać Anthropic o Twoje kredyty resetu.",
-  "845c5d64893a2cd1": "Odczytuje historię sesji oraz dane logowania, aby zapytać xAI o Twoje kredyty.",
   "693a46777fff9c2c": "Odczytuje bazę danych użycia oraz klucz Go, aby zapytać OpenCode o Twoje limity Go.",
   "53e3445f40979e50": "Odczytuje historię konwersacji.",
-  "a7990527035b13c7": "Pyta Cursor o użycie Twojego konta przy użyciu klucza API podanego w T3 Code.",
+  "c28218a21b0c1bc4": "Pyta Grok Build o użycie Twojego konta przy użyciu klucza API podanego w T3 Code.",
   "dd05e52097323d6a": "Odczytuje historię sesji.",
   "5434b97f68b55d8f": "Przed tempem: zużywanie szybciej niż mija okno",
   "4e518c48e00f45a9": "W tempie okna",
@@ -12719,7 +12728,7 @@
   "273c1532c1786aa0": "Koszt według typu",
   "30381966430dcfa2": "Tokeny według typu",
   "0391cf3cac1a9fdb": "Koszt według szybkości",
-  "5ab44a24beb33aa7": "Tokeny: {tokens} bez znanej ceny",
+  "cffe50b67bd844b7": "Tokeny: {tokens} bez znanej ceny",
   "bdd13272e8285146": "Ustaw cenę",
   "8b7b761c81db9e5c": [
     "Premium",
@@ -12753,7 +12762,7 @@
   "61571f4542da9903": "{count, plural, one {{formatted} sesja} few {{formatted} sesje} many {{formatted} sesji} other {{formatted} sesji}}",
   "b01bf98dd90ee819": "Szacunkowe API",
   "bab34b28e9ee8e88": "Szczegóły użycia bez ceny",
-  "2a57181a9d128463": "{share} kosztu · {tokens} tokenów",
+  "1f72a25fddc7ab59": "{share} kosztu · {tokens} {n, plural, one {token} few {tokeny} many {tokenów} other {tokena}}",
   "d8a6a99fbdda0d3e": "{share} tokenów · {cost}",
   "ae86762909d453d2": "Godzinowo przetworzone tokeny",
   "ef5c1428abcda046": "Koszt godzinowy",
@@ -12776,6 +12785,7 @@
   "8d2a69e65d453cce": "Liczone raz w środowiskach współdzielących katalog transkrypcji: {sources}",
   "0f3b14055f7bba6f": "{count, plural, one {{count} środowisko} few {{count} środowiska} many {{count} środowisk} other {{count} środowisk}}",
   "9b84232a3f71dae1": "Niektóre środowiska nie mogły raportować użycia",
+  "f654a262dbca556e": "Zapisana kopia",
   "004d25875c02d3eb": "Skanowanie…",
   "1210d5c3d0cf203b": "Gotowe",
   "9b0277205d8a9b04": "Wszyscy dostawcy",
@@ -13234,8 +13244,8 @@
   "628799e25f2ae9fd": "Arkusze",
   "60aa1b1bd2558b88": "{count}+ stron",
   "59dff62c096fda75": "Podgląd ograniczony do 1000 stron.",
-  "16929a241a6bc9e3": "{total, plural, one {usunięty kod, pokazano {shown} z {total} linii diffa} few {usunięty kod, pokazano {shown} z {total} linii diffa} many {usunięty kod, pokazano {shown} z {total} linii diffa} other {usunięty kod, pokazano {shown} z {total} linii diffa}}",
-  "f21833072d416544": "{total, plural, one {pokazano {shown} z {total} linii diffa} few {pokazano {shown} z {total} linii diffa} many {pokazano {shown} z {total} linii diffa} other {pokazano {shown} z {total} linii diffa}}",
+  "a71b4e5963ed76b1": "{total, plural, one {usunięty kod, pokazano {shown} z {total} linii diffa} few {usunięty kod, pokazano {shown} z {total} linii diffa} many {usunięty kod, pokazano {shown} z {total} linii diffa} other {usunięty kod, pokazano {shown} z {total} linii diffa}}",
+  "64d9fbe4f194dd7b": "{total, plural, one {pokazano {shown} z {total} linii diffa} few {pokazano {shown} z {total} linii diffa} many {pokazano {shown} z {total} linii diffa} other {pokazano {shown} z {total} linii diffa}}",
   "26db306011e06483": "Otwórz {path} w Code",
   "c55ca84447d16b92": "Zapytaj agenta o te linie…",
   "dd4d954561a97a95": "Zapytaj agenta",
@@ -13329,9 +13339,5 @@
   "27d76249d09eb69f": "Przewodnik przeglądu gotowy",
   "faa3bb26abb39c93": "Przewodnik przeglądu nie powiódł się",
   "b7df38b7d8792d78": "Otwórz przewodnik",
-  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu",
-  "cb29662d04e9364d": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} minutę} few {{count} minuty} many {{count} minut} other {{count} minuty}} temu.",
-  "711e0ef6c621a646": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} godzinę} few {{count} godziny} many {{count} godzin} other {{count} godziny}} temu.",
-  "45b253afcb59161f": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} dzień} few {{count} dni} many {{count} dni} other {{count} dnia}} temu.",
-  "f654a262dbca556e": "Zapisana kopia"
+  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu"
 }

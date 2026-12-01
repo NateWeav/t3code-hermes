@@ -1347,6 +1347,9 @@
   "69150fe436b3a0c2": "{count, plural, one {{count} enregistrement d’utilisation mal formé ou incohérent a été ignoré ; l’utilisation peut être incomplète.} other {{count} enregistrements d’utilisation mal formés ou incohérents ont été ignorés ; l’utilisation peut être incomplète.}}",
   "ee448ceb6820ce2f": "{environment} utilise une ancienne version du serveur et est exclu des totaux.",
   "732708950237004e": "Ce client est plus ancien que le serveur de {environment} ; son utilisation est exclue des totaux.",
+  "cb29662d04e9364d": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} minute} other {{count} minutes}}.",
+  "711e0ef6c621a646": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} heure} other {{count} heures}}.",
+  "45b253afcb59161f": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} jour} other {{count} jours}}.",
   "9758c2ede06aa19b": "{hour} aujourd’hui",
   "9102fd47fc686f0f": "{hour} hier",
   "72777a9fb1f7f637": "Global",
@@ -1981,8 +1984,8 @@
   "c2f0e285ba21bf0f": "Fermer l’aperçu flottant",
   "2f38f2e60ed18790": "{count, plural, =1 {Voir le navigateur} one {Voir {count} onglet du navigateur} other {Voir {count} onglets du navigateur}}",
   "50abaf3c0482c1fb": "Suivez et contrôlez les onglets du navigateur ouverts dans ce fil",
-  "a210f8081a5d0e42": {
-    "t": "Plural",
+  "be8cbe3b104ce8c6": {
+    "t": "Branch",
     "i": 1,
     "d": {
       "b": {
@@ -2000,7 +2003,7 @@
           ]
         }
       },
-      "t": "p"
+      "t": "b"
     }
   },
   "4d1f68ef069c7a0b": "Nouvel onglet",
@@ -2214,8 +2217,8 @@
   "2301668017451371": "Connexion à l’appareil...",
   "763b01de7b957db6": "{count, plural, =1 {Voir l’appareil} one {Voir {count} appareil} other {Voir {count} appareils}}",
   "1fce83f5af71f632": "Suivez et contrôlez les appareils ouverts dans ce fil",
-  "459a156e0efc23f2": {
-    "t": "Plural",
+  "bf40ed08f61a3624": {
+    "t": "Branch",
     "i": 1,
     "d": {
       "b": {
@@ -2233,7 +2236,7 @@
           ]
         }
       },
-      "t": "p"
+      "t": "b"
     }
   },
   "9ecbf9cadd5bbf7f": "Plantages au démarrage",
@@ -2592,6 +2595,7 @@
   "0cfebee8b40cdf6e": "Fil archivé",
   "ab8222ce9132da09": "Description",
   "051acc34eaf9d1df": "Activité",
+  "a315f1af55e1949b": "Impossible de charger les commentaires.",
   "9d82ebf35bfb4043": "Rien ne s’est encore passé ici.",
   "6a717189b43e9f0e": "Ouvert",
   "f8700aef3eb2cf71": "Fermé",
@@ -4937,7 +4941,17 @@
   "62180f6d3648fd2f": "Aucun message en attente dans cette file.",
   "d506b798402041ab": "Envoyer maintenant",
   "9a62f694ba5c35c5": "Ouverture du fil…",
-  "bb24a2960c689a20": "Ce fil n’est pas disponible dans l’instantané mobile actuel.",
+  "8b07116d3502d01d": "Environnement non ajouté",
+  "01b15b01b63e66c4": "Ajoutez-le pour ouvrir ce fil.",
+  "8a9fd44539c96376": "{environment} est désactivé",
+  "cc4f72bc59354e2e": "Fil introuvable",
+  "ef9ea9003dc0a8db": "Activez-le pour ouvrir ce fil.",
+  "7016fc23e61e3575": "Il a peut-être été supprimé ou n’est pas sur {environment}.",
+  "1acc1aa4f6d58bd2": "Activer",
+  "64f95b70a04aef95": "Connexion à {environment}",
+  "d1c609a7014144ce": "Impossible de joindre {environment}",
+  "e23ad820b25becae": "Le fil s’ouvrira dès la connexion.",
+  "c8d660336f72b272": "Nouvelle tentative…",
   "41ca8f475c481866": "Sous-agent de {title}",
   "f3e00e6c416eab38": "Depuis {origin}",
   "bdfb9e7660ab25d3": "Impossible de reprendre le fil",
@@ -5389,7 +5403,7 @@
   "ea4beda46b22b8b0": "Tokens traités",
   "212d974007cacf3f": "* si facturé au tarif API complet",
   "45340a7dc1f89d51": "{count, plural, one {Sur {sessions} session} other {Sur {sessions} sessions}}",
-  "2a57181a9d128463": "{share} du coût · {tokens} tokens",
+  "1f72a25fddc7ab59": "{share} du coût · {tokens} {n, plural, one {token} other {tokens}}",
   "d8a6a99fbdda0d3e": "{share} des tokens · {cost}",
   "19a3f4f2ba09e787": "Totaux",
   "fcc03ac164ca00af": "{tokens} par heure active",
@@ -5422,7 +5436,7 @@
   "77798cfa0f392e89": "Sans prix",
   "52eb4ae22e3de46b": "Par modèle",
   "0f806caee7d50d39": "{share} des tokens · aucun tarif connu",
-  "fa8c94215417c702": "aucun tarif connu · {tokens} tokens",
+  "dcd7939cdfa2b1d1": "aucun tarif connu · {tokens} {n, plural, one {token} other {tokens}}",
   "ab4208cfa3aa2c7c": [
     "Compté une seule fois pour les environnements qui partagent un répertoire de transcriptions :",
     " ",
@@ -5870,8 +5884,5 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "cb29662d04e9364d": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} minute} other {{count} minutes}}.",
-  "711e0ef6c621a646": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} heure} other {{count} heures}}.",
-  "45b253afcb59161f": "L’utilisation de {environment} est une copie enregistrée il y a {count, plural, one {{count} jour} other {{count} jours}}."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

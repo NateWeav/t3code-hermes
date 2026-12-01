@@ -1347,6 +1347,9 @@
   "69150fe436b3a0c2": "{count, plural, one {{count} felaktig eller inkonsekvent användningspost hoppades över; användningen kan vara ofullständig.} other {{count} felaktiga eller inkonsekventa användningsposter hoppades över; användningen kan vara ofullständig.}}",
   "ee448ceb6820ce2f": "{environment} kör en äldre serverversion och räknas inte med i totalerna.",
   "732708950237004e": "Den här klienten är äldre än servern på {environment}; dess användning räknas inte med i totalerna.",
+  "cb29662d04e9364d": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} minut} other {{count} minuter}} sedan.",
+  "711e0ef6c621a646": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} timme} other {{count} timmar}} sedan.",
+  "45b253afcb59161f": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} dag} other {{count} dagar}} sedan.",
   "9758c2ede06aa19b": "{hour} i dag",
   "9102fd47fc686f0f": "{hour} i går",
   "72777a9fb1f7f637": "Totalt",
@@ -1981,8 +1984,8 @@
   "c2f0e285ba21bf0f": "Stäng svävande förhandsvisning",
   "2f38f2e60ed18790": "{count, plural, =1 {Visa webbläsaren} one {Visa {count} webbläsarflik} other {Visa {count} webbläsarflikar}}",
   "50abaf3c0482c1fb": "Följ och styr webbläsarflikar som är öppna i den här tråden",
-  "a210f8081a5d0e42": {
-    "t": "Plural",
+  "be8cbe3b104ce8c6": {
+    "t": "Branch",
     "i": 1,
     "d": {
       "b": {
@@ -2000,7 +2003,7 @@
           ]
         }
       },
-      "t": "p"
+      "t": "b"
     }
   },
   "4d1f68ef069c7a0b": "Ny flik",
@@ -2214,8 +2217,8 @@
   "2301668017451371": "Ansluter till enheten...",
   "763b01de7b957db6": "{count, plural, =1 {Visa enheten} one {Visa {count} enhet} other {Visa {count} enheter}}",
   "1fce83f5af71f632": "Följ och styr enheter som är öppna i den här tråden",
-  "459a156e0efc23f2": {
-    "t": "Plural",
+  "bf40ed08f61a3624": {
+    "t": "Branch",
     "i": 1,
     "d": {
       "b": {
@@ -2233,7 +2236,7 @@
           ]
         }
       },
-      "t": "p"
+      "t": "b"
     }
   },
   "9ecbf9cadd5bbf7f": "Krascher vid start",
@@ -2596,6 +2599,7 @@
   "0cfebee8b40cdf6e": "Arkiverad tråd",
   "ab8222ce9132da09": "Beskrivning",
   "051acc34eaf9d1df": "Aktivitet",
+  "a315f1af55e1949b": "Kommentarerna kunde inte läsas in.",
   "9d82ebf35bfb4043": "Inget har hänt här än.",
   "6a717189b43e9f0e": "Öppet",
   "f8700aef3eb2cf71": "Stängt",
@@ -4943,7 +4947,17 @@
   "62180f6d3648fd2f": "Inga meddelanden väntar i kön.",
   "d506b798402041ab": "Skicka nu",
   "9a62f694ba5c35c5": "Öppnar tråden…",
-  "bb24a2960c689a20": "Tråden är inte tillgänglig i den aktuella mobilögonblicksbilden.",
+  "8b07116d3502d01d": "Miljön är inte tillagd",
+  "01b15b01b63e66c4": "Lägg till den för att öppna tråden.",
+  "8a9fd44539c96376": "{environment} är avstängd",
+  "cc4f72bc59354e2e": "Tråden hittades inte",
+  "ef9ea9003dc0a8db": "Slå på den för att öppna tråden.",
+  "7016fc23e61e3575": "Den kan vara borttagen eller inte finnas på {environment}.",
+  "1acc1aa4f6d58bd2": "Slå på",
+  "64f95b70a04aef95": "Ansluter till {environment}",
+  "d1c609a7014144ce": "Kan inte nå {environment}",
+  "e23ad820b25becae": "Tråden öppnas när anslutningen är klar.",
+  "c8d660336f72b272": "Försöker igen…",
   "41ca8f475c481866": "Subagent till {title}",
   "f3e00e6c416eab38": "Från {origin}",
   "bdfb9e7660ab25d3": "Kunde inte återuppta tråden",
@@ -5395,7 +5409,7 @@
   "ea4beda46b22b8b0": "Bearbetade token",
   "212d974007cacf3f": "* om det debiterades till fullt API-pris",
   "45340a7dc1f89d51": "{count, plural, one {Över {sessions} session} other {Över {sessions} sessioner}}",
-  "2a57181a9d128463": "{share} av kostnaden · {tokens} token",
+  "1f72a25fddc7ab59": "{share} av kostnaden · {tokens} token",
   "d8a6a99fbdda0d3e": "{share} av token · {cost}",
   "19a3f4f2ba09e787": "Totalt",
   "fcc03ac164ca00af": "{tokens} per aktiv timme",
@@ -5428,7 +5442,7 @@
   "77798cfa0f392e89": "Utan pris",
   "52eb4ae22e3de46b": "Per modell",
   "0f806caee7d50d39": "{share} av token · inga kända priser",
-  "fa8c94215417c702": "inga kända priser · {tokens} token",
+  "dcd7939cdfa2b1d1": "inga kända priser · {tokens} token",
   "ab4208cfa3aa2c7c": [
     "Räknas en gång för miljöer som delar en transkriptkatalog:",
     " ",
@@ -5876,8 +5890,5 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "cb29662d04e9364d": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} minut} other {{count} minuter}} sedan.",
-  "711e0ef6c621a646": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} timme} other {{count} timmar}} sedan.",
-  "45b253afcb59161f": "Användningen för {environment} är en kopia som sparades för {count, plural, one {{count} dag} other {{count} dagar}} sedan."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

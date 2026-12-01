@@ -1347,6 +1347,9 @@
   "69150fe436b3a0c2": "{count, plural, one {Pominięto {count} uszkodzony lub niespójny rekord użycia; dane użycia mogą być niepełne.} few {Pominięto {count} uszkodzone lub niespójne rekordy użycia; dane użycia mogą być niepełne.} many {Pominięto {count} uszkodzonych lub niespójnych rekordów użycia; dane użycia mogą być niepełne.} other {Pominięto {count} uszkodzonych lub niespójnych rekordów użycia; dane użycia mogą być niepełne.}}",
   "ee448ceb6820ce2f": "{environment} uruchamia starszą wersję serwera i jest wykluczone z sum.",
   "732708950237004e": "Ten klient jest starszy niż serwer na {environment}; jego użycie jest wykluczone z sum.",
+  "cb29662d04e9364d": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} minutę} few {{count} minuty} many {{count} minut} other {{count} minuty}} temu.",
+  "711e0ef6c621a646": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} godzinę} few {{count} godziny} many {{count} godzin} other {{count} godziny}} temu.",
+  "45b253afcb59161f": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} dzień} few {{count} dni} many {{count} dni} other {{count} dnia}} temu.",
   "9758c2ede06aa19b": "{hour} dziś",
   "9102fd47fc686f0f": "{hour} wczoraj",
   "72777a9fb1f7f637": "Ogółem",
@@ -1981,8 +1984,8 @@
   "c2f0e285ba21bf0f": "Zamknij pływający podgląd",
   "2f38f2e60ed18790": "{count, plural, =1 {Pokaż przeglądarkę} other {Pokaż karty przeglądarki ({count})}}",
   "50abaf3c0482c1fb": "Oglądaj i kontroluj karty przeglądarki otwarte w tym wątku",
-  "a210f8081a5d0e42": {
-    "t": "Plural",
+  "be8cbe3b104ce8c6": {
+    "t": "Branch",
     "i": 1,
     "d": {
       "b": {
@@ -2000,7 +2003,7 @@
           ]
         }
       },
-      "t": "p"
+      "t": "b"
     }
   },
   "4d1f68ef069c7a0b": "Nowa karta",
@@ -2214,8 +2217,8 @@
   "2301668017451371": "Łączenie z urządzeniem...",
   "763b01de7b957db6": "{count, plural, =1 {Pokaż urządzenie} other {Pokaż urządzenia ({count})}}",
   "1fce83f5af71f632": "Oglądaj i kontroluj urządzenia otwarte w tym wątku",
-  "459a156e0efc23f2": {
-    "t": "Plural",
+  "bf40ed08f61a3624": {
+    "t": "Branch",
     "i": 1,
     "d": {
       "b": {
@@ -2233,7 +2236,7 @@
           ]
         }
       },
-      "t": "p"
+      "t": "b"
     }
   },
   "9ecbf9cadd5bbf7f": "Awarie przy uruchamianiu",
@@ -2596,6 +2599,7 @@
   "0cfebee8b40cdf6e": "Wątek zarchiwizowany",
   "ab8222ce9132da09": "Opis",
   "051acc34eaf9d1df": "Aktywność",
+  "a315f1af55e1949b": "Nie udało się wczytać komentarzy.",
   "9d82ebf35bfb4043": "Nic się tu jeszcze nie wydarzyło.",
   "6a717189b43e9f0e": "Otwarte",
   "f8700aef3eb2cf71": "Zamknięte",
@@ -4945,7 +4949,17 @@
   "62180f6d3648fd2f": "Brak wiadomości czekających w tej kolejce.",
   "d506b798402041ab": "Wyślij teraz",
   "9a62f694ba5c35c5": "Otwieranie wątku…",
-  "bb24a2960c689a20": "Ten wątek nie jest dostępny w bieżącym snapshotcie mobilnym.",
+  "8b07116d3502d01d": "Nie dodano środowiska",
+  "01b15b01b63e66c4": "Dodaj je, aby otworzyć ten wątek.",
+  "8a9fd44539c96376": "{environment} jest wyłączone",
+  "cc4f72bc59354e2e": "Nie znaleziono wątku",
+  "ef9ea9003dc0a8db": "Włącz je, aby otworzyć ten wątek.",
+  "7016fc23e61e3575": "Mógł zostać usunięty albo nie ma go na {environment}.",
+  "1acc1aa4f6d58bd2": "Włącz",
+  "64f95b70a04aef95": "Łączenie z {environment}",
+  "d1c609a7014144ce": "Nie można połączyć się z {environment}",
+  "e23ad820b25becae": "Wątek otworzy się po nawiązaniu połączenia.",
+  "c8d660336f72b272": "Ponawianie…",
   "41ca8f475c481866": "Subagent wątku {title}",
   "f3e00e6c416eab38": "Z {origin}",
   "bdfb9e7660ab25d3": "Nie udało się wznowić wątku",
@@ -5397,7 +5411,7 @@
   "ea4beda46b22b8b0": "Przetworzone tokeny",
   "212d974007cacf3f": "* przy rozliczaniu w pełnej stawce API",
   "45340a7dc1f89d51": "{count, plural, one {W {sessions} sesji} few {W {sessions} sesjach} many {W {sessions} sesjach} other {W {sessions} sesjach}}",
-  "2a57181a9d128463": "{share} kosztu · {tokens} tokenów",
+  "1f72a25fddc7ab59": "{share} kosztu · {tokens} {n, plural, one {token} few {tokeny} many {tokenów} other {tokena}}",
   "d8a6a99fbdda0d3e": "{share} tokenów · {cost}",
   "19a3f4f2ba09e787": "Sumy",
   "fcc03ac164ca00af": "{tokens} na aktywną godzinę",
@@ -5430,7 +5444,7 @@
   "77798cfa0f392e89": "Niewycenione",
   "52eb4ae22e3de46b": "Wg modelu",
   "0f806caee7d50d39": "{share} tokenów · brak znanych stawek",
-  "fa8c94215417c702": "brak znanych stawek · {tokens} tokenów",
+  "dcd7939cdfa2b1d1": "brak znanych stawek · {tokens} {n, plural, one {token} few {tokeny} many {tokenów} other {tokena}}",
   "ab4208cfa3aa2c7c": [
     "Liczone raz w środowiskach współdzielących katalog transkrypcji:",
     " ",
@@ -5878,8 +5892,5 @@
   "ad208e3e32c85029": "Ukryj wszystko",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "cb29662d04e9364d": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} minutę} few {{count} minuty} many {{count} minut} other {{count} minuty}} temu.",
-  "711e0ef6c621a646": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} godzinę} few {{count} godziny} many {{count} godzin} other {{count} godziny}} temu.",
-  "45b253afcb59161f": "Użycie dla {environment} to kopia zapisana {count, plural, one {{count} dzień} few {{count} dni} many {{count} dni} other {{count} dnia}} temu."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

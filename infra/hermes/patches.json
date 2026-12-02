@@ -6,6 +6,11 @@
       "neededFor": "Hermes homes whose config runs tools on an SSH host without copying credentials, skills, or cache to it.",
       "versions": [
         {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-central-ssh-execution/2a99d9c5d743.patch"
+        },
+        {
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-central-ssh-execution/da9c2bd62fa5.patch"
@@ -27,6 +32,11 @@
       "title": "Live subagent progress",
       "neededFor": "Live progress for subagents Hermes delegates to. Without it, background subagents show as idle once dispatched.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-delegation-progress/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
@@ -64,6 +74,11 @@
       "title": "Subagents in the turn",
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-editor-delegation/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
@@ -189,6 +204,11 @@
       "neededFor": "Full access on a Hermes thread that was opened, or last ran, in another approval mode. Without it, switching an existing thread to Full access keeps asking for approval and its subagents keep denying dangerous commands, and switching away from Full access keeps approving everything.",
       "versions": [
         {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-launch-yolo-resume/2a99d9c5d743.patch"
+        },
+        {
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-launch-yolo-resume/da9c2bd62fa5.patch"
@@ -205,6 +225,11 @@
       "title": "Clarifying questions",
       "neededFor": "Hermes asking you a clarifying question with choices you can pick from. Without it, Hermes's T3 sessions have no clarify tool, so it asks in its reply and you answer with a new message.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-editor-clarify/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
@@ -247,6 +272,11 @@
       "title": "Live command output",
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-terminal-output/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
@@ -329,6 +359,11 @@
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
         {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-command-approval/2a99d9c5d743.patch"
+        },
+        {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
           "file": "acp-command-approval/c700d85c4354.patch"
@@ -385,6 +420,11 @@
       "title": "Subagent models and follow-ups",
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-subagent-model-continue/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
@@ -452,6 +492,11 @@
       "title": "Subagent approvals",
       "neededFor": "Approvals that show under the subagent that asked, as Codex's do. Without it, a subagent's approval reaches you as if its parent had asked.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-subagent-approvals/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
@@ -529,6 +574,11 @@
       "neededFor": "Faster thread starts on a custom model endpoint that publishes no context length. Without it, Hermes asks the endpoint for the model's context window on every agent build, and a new thread waits for those requests, several seconds when the endpoint is slow to answer.",
       "versions": [
         {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-context-length-reuse/2a99d9c5d743.patch"
+        },
+        {
           "hermesCommit": "c9b20d7bc08dec1e10779a06d7d9073bc6e7e418",
           "hermesCommitDate": "2026-11-13T01:12:39Z",
           "file": "acp-context-length-reuse/c9b20d7bc08d.patch"
@@ -545,6 +595,11 @@
       "title": "Background process status",
       "neededFor": "Background commands that stay listed for as long as they run, and that Stop ends. Without it, a thread lists only a command Hermes will wake for, drops it at the next wake even when another process was the one that ended, and Stop leaves it running.",
       "versions": [
+        {
+          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
+          "hermesCommitDate": "2026-12-02T02:50:25Z",
+          "file": "acp-background-processes/2a99d9c5d743.patch"
+        },
         {
           "hermesCommit": "95fc3e668fc1e13ad05d22a4f02fccc6a6d6ce02",
           "hermesCommitDate": "2026-11-10T18:58:48Z",

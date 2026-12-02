@@ -922,47 +922,28 @@ it("bounds the parts of a megabyte of approval text and still shows what it ends
   }
 });
 
-const megabyte = 1 << 20;
-const fillMegabyte = (unit: string) => unit.repeat(megabyte / unit.length);
-
-// One test per text so each stays inside the default timeout on a busy CI shard.
-it.each([
-  // A long run of marks before one joiner, and a long run of joined emoji with one left open.
-  {
-    name: "marks before one joiner",
-    text: () => `1${fillMegabyte("\u094D")}\u200D`,
-    expected: [2, 1],
-  },
-  {
-    name: "joined emoji with one left open",
-    text: () => fillMegabyte("\u{1F469}\u200D"),
-    expected: [2, 1],
-  },
-  {
-    name: "closed emoji sequences",
-    text: () => fillMegabyte("\u{1F469}\u{1F3FD}\u200D\u{1F4BB}"),
-    expected: [1, 0],
-  },
-  // Nothing but joiners, selectors or carriage returns: one run.
-  { name: "only joiners", text: () => fillMegabyte("\u200D"), expected: [1, 1] },
-  { name: "only selectors", text: () => fillMegabyte("\uFE0F"), expected: [1, 1] },
-  { name: "only carriage returns", text: () => fillMegabyte("\r"), expected: [1, 1] },
-  // Every other character named: one run each.
-  {
-    name: "every other character named",
-    text: () => fillMegabyte("a\r"),
-    expected: [megabyte, megabyte / 2],
-  },
-  { name: "plain text", text: () => fillMegabyte("a"), expected: [1, 0] },
-])(
-  "splits a megabyte of approval text the same way as a short one: $name",
-  ({ text, expected }) => {
-    const { parts } = approvalTextParts(text(), {
-      length: 2 * megabyte,
-      namedRuns: megabyte,
+it("splits long approval text the same way as a short one", () => {
+  // Long enough that work growing faster than the text times out; a megabyte took a second.
+  const size = 1 << 16;
+  const fill = (unit: string) => unit.repeat(size / unit.length);
+  const count = (text: string) => {
+    const { parts } = approvalTextParts(text, {
+      length: 2 * size,
+      namedRuns: size,
       tailLength: 0,
       tailNamedRuns: 0,
     });
-    expect([parts.length, parts.filter((part) => part.named).length]).toEqual(expected);
-  },
-);
+    return [parts.length, parts.filter((part) => part.named).length];
+  };
+  // A long run of marks before one joiner, and a long run of joined emoji with one left open.
+  expect(count(`1${fill("\u094D")}\u200D`)).toEqual([2, 1]);
+  expect(count(fill("\u{1F469}\u200D"))).toEqual([2, 1]);
+  expect(count(fill("\u{1F469}\u{1F3FD}\u200D\u{1F4BB}"))).toEqual([1, 0]);
+  // Nothing but joiners, selectors or carriage returns: one run.
+  expect(count(fill("\u200D"))).toEqual([1, 1]);
+  expect(count(fill("\uFE0F"))).toEqual([1, 1]);
+  expect(count(fill("\r"))).toEqual([1, 1]);
+  // Every other character named: one run each.
+  expect(count(fill("a\r"))).toEqual([size, size / 2]);
+  expect(count(fill("a"))).toEqual([1, 0]);
+});

@@ -115,6 +115,7 @@ import { assertClaudeMessageSteeringDetails } from "./message_steering/claude_ou
 import { assertCodexMessageSteeringDetails } from "./message_steering/codex_output.ts";
 import { assertCursorMessageSteeringOutput } from "./message_steering/cursor_output.ts";
 import { assertHermesMessageSteeringDetails } from "./message_steering/hermes_output.ts";
+import { assertFxMessageSteeringOutput } from "./message_steering/fx_output.ts";
 import { assertSteeredMessageOutput } from "./message_steering/shared_output.ts";
 import { messageSteeringInput } from "./message_steering/input.ts";
 import { assertMessageSteeringOutput } from "./message_steering/output.ts";
@@ -2159,7 +2160,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("fx"),
         transcriptFile: new URL("./message_steering/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
-        assertOutput: assertSteeredMessageOutput,
+        assertOutput: assertFxMessageSteeringOutput,
       },
       {
         driver: ProviderDriverKind.make("acpRegistry"),

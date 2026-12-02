@@ -85,16 +85,14 @@ export function GlassSurfacesSection(props: {
   const update = (patch: Partial<GlassSurfaces>) => props.onChange({ ...glass, ...patch });
 
   return (
-    <SettingsSection id="glass-surfaces" title={gt("Glass surfaces")}>
+    <SettingsSection id="glass-surfaces" title={gt`Glass surfaces`}>
       <SettingsRow
         {...searchableSetting("glass-surfaces")}
-        description={gt(
-          "Make panels translucent and blur the theme's background image behind them. Set a surface to 100% to keep it solid.",
-        )}
+        description={gt`Make panels translucent and blur the theme's background image behind them. Set a surface to 100% to keep it solid.`}
         resetAction={
           Equal.equals(glass, defaults) ? null : (
             <SettingResetButton
-              ariaLabel={gt("Reset glass surfaces to default")}
+              ariaLabel={gt`Reset glass surfaces to default`}
               onClick={() => props.onChange(defaults)}
             />
           )
@@ -103,19 +101,19 @@ export function GlassSurfacesSection(props: {
           <Switch
             checked={glass.enabled}
             onCheckedChange={(checked) => update({ enabled: Boolean(checked) })}
-            aria-label={gt("Glass surfaces")}
+            aria-label={gt`Glass surfaces`}
           />
         }
       />
       {glass.enabled ? (
         <>
           <SettingsRow
-            title={gt("Blur")}
-            description={gt("How strongly each glass surface blurs what is behind it.")}
+            title={gt`Blur`}
+            description={gt`How strongly each glass surface blurs what is behind it.`}
             control={
               <SliderControl
                 id="glass-surface-blur"
-                label={gt("Glass blur")}
+                label={gt`Glass blur`}
                 value={glass.blur}
                 min={MIN_GLASS_SURFACE_BLUR}
                 max={MAX_GLASS_SURFACE_BLUR}
@@ -131,13 +129,13 @@ export function GlassSurfacesSection(props: {
               control={
                 <SliderControl
                   id={`glass-surface-${key}`}
-                  label={gt("{surface} opacity", { surface: m(SURFACE_LABELS[key]) })}
+                  label={gt`${{ surface: m(SURFACE_LABELS[key]) }} opacity`}
                   value={glass[key]}
                   min={0}
                   max={GLASS_SURFACE_OPAQUE}
                   display={
                     glass[key] === GLASS_SURFACE_OPAQUE
-                      ? gt("Solid", { $context: "glass surface fully opaque" })
+                      ? gt({ context: "glass surface fully opaque" })`Solid`
                       : `${glass[key]}%`
                   }
                   onChange={(value) => update({ [key]: value })}

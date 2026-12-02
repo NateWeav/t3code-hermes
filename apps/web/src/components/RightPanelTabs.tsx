@@ -564,7 +564,7 @@ function RightPanelEmptyState(props: {
       data-workspace-focus-default
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      aria-label={gt("Open a surface")}
+      aria-label={gt`Open a surface`}
       data-surface-launcher-keys={
         props.open ? availableActions.map((action) => action.shortcut).join("") : undefined
       }
@@ -614,7 +614,7 @@ function RightPanelEmptyState(props: {
                     <MenuTrigger
                       render={
                         <Button
-                          aria-label={gt("Open browser in a profile")}
+                          aria-label={gt`Open browser in a profile`}
                           className="absolute top-1/2 right-8 -translate-y-1/2"
                           size="icon-xs"
                           variant="ghost-muted"
@@ -703,10 +703,7 @@ function surfaceTitle(
     case "workflow-run":
       return surface.title;
     case "linked-thread":
-      return linkedThreadTitle(
-        surface,
-        resolve(msg("Thread on {label}", { label: surface.label })),
-      );
+      return linkedThreadTitle(surface, resolve(msg`Thread on ${{ label: surface.label }}`));
     case "preview": {
       const snapshot = surface.resourceId ? sessions[surface.resourceId] : null;
       if (!snapshot || snapshot.navStatus._tag === "Idle") return resolve(msg("Browser"));
@@ -823,7 +820,7 @@ function SurfaceIcon({
 const SIDE_CHAT_STATE_LABELS = {
   "needs approval": msg("needs approval"),
   "needs input": msg("needs input"),
-  running: msg("running", { $context: "side chat status" }),
+  running: msg({ context: "side chat status" })`running`,
 } as const;
 
 /** What a side chat tab's dot shows and its title's accessible name says. */
@@ -1136,7 +1133,7 @@ function RightPanelTab(
   const sideChatState = sideChatTabState(sideChatShell);
   const content = (
     <>
-      <PanelTabCloseButton label={gt("Close {title}", { title })} onClick={() => onClose(surface)}>
+      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
         <SurfaceIcon
           surface={surface}
           previewUrl={props.previewUrl}
@@ -1158,9 +1155,7 @@ function RightPanelTab(
             <button
               type="button"
               className="cursor-pointer flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted"
-              aria-label={
-                audio === "muted" ? gt("Unmute {title}", { title }) : gt("Mute {title}", { title })
-              }
+              aria-label={audio === "muted" ? gt`Unmute ${{ title }}` : gt`Mute ${{ title }}`}
               onClick={(event) => {
                 event.stopPropagation();
                 void previewBridge
@@ -1175,12 +1170,12 @@ function RightPanelTab(
               )}
             </button>
           }
-          label={audio === "muted" ? gt("Unmute tab") : gt("Mute tab")}
+          label={audio === "muted" ? gt`Unmute tab` : gt`Mute tab`}
         />
       )}
       {props.renaming ? (
         <input
-          aria-label={gt("Device tab name")}
+          aria-label={gt`Device tab name`}
           className="w-24 min-w-0 rounded-sm bg-background px-1 outline-none ring-1 ring-inset ring-ring"
           defaultValue={title}
           ref={(element) => {
@@ -1213,10 +1208,7 @@ function RightPanelTab(
               aria-label={
                 sideChatState === null
                   ? undefined
-                  : gt("{title}, {state}", {
-                      title,
-                      state: messages(SIDE_CHAT_STATE_LABELS[sideChatState]),
-                    })
+                  : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[sideChatState]) }}`
               }
               onClick={(event) => onActivate(surface, event.shiftKey)}
             >
@@ -1502,12 +1494,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
 
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
     if ((surface.kind === "thread" || surface.kind === "linked-thread") && props.onOpenInMainView) {
-      items.push({ id: "open-in-main-view", label: gt("Open in main view") });
+      items.push({ id: "open-in-main-view", label: gt`Open in main view` });
     }
     if (surface.kind === "device" && props.onRenameDevice)
-      items.push({ id: "rename", label: gt("Rename") });
+      items.push({ id: "rename", label: gt`Rename` });
     if (surface.kind === "file" && surface.attachment === undefined) {
-      items.push({ id: "copy-path", label: gt("Copy path") });
+      items.push({ id: "copy-path", label: gt`Copy path` });
     }
     const menuPreviewTabId = previewTabIdOf(surface, props.previewSessions);
     const menuOverlay = menuPreviewTabId ? (props.desktopByTabId[menuPreviewTabId] ?? null) : null;
@@ -1515,7 +1507,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if (surface.kind === "preview") {
       items.push({
         id: "duplicate",
-        label: gt("Duplicate"),
+        label: gt`Duplicate`,
         disabled: !props.browserAvailable || !menuPreviewTabId || !props.onDuplicateBrowser,
       });
       items.push({
@@ -1531,21 +1523,21 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     }
     items.push(
       selectedIds.includes(surface.id)
-        ? { id: "close-selected", label: gt("Close selected tabs") }
-        : { id: "close", label: gt("Close") },
+        ? { id: "close-selected", label: gt`Close selected tabs` }
+        : { id: "close", label: gt`Close` },
       {
         id: "close-others",
-        label: gt("Close others"),
+        label: gt`Close others`,
         disabled: props.surfaces.length <= 1,
       },
       {
         id: "close-to-right",
-        label: gt("Close to the right"),
+        label: gt`Close to the right`,
         disabled: surfaceIndex >= props.surfaces.length - 1,
       },
       {
         id: "close-all",
-        label: gt("Close all"),
+        label: gt`Close all`,
         disabled: props.surfaces.length === 0,
       },
     );
@@ -1687,15 +1679,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       workspaceFocusKey={`panel:${props.environmentId}:${props.activeSurfaceId ?? "empty"}`}
       workspaceLabel={
         focusedSurface
-          ? gt("Workspace panel: {title}", {
+          ? gt`Workspace panel: ${{
               title: surfaceTitle(
                 focusedSurface,
                 props.previewSessions,
                 props.terminalLabelsById,
                 messages,
               ),
-            })
-          : gt("Workspace panel")
+            }}`
+          : gt`Workspace panel`
       }
       mode={props.mode}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}
@@ -1801,7 +1793,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                     ref={addSurfaceTriggerRef}
                     render={
                       <Button
-                        aria-label={gt("Add panel surface")}
+                        aria-label={gt`Add panel surface`}
                         className="shrink-0"
                         size="icon-xs"
                         variant="ghost-muted"
@@ -1875,13 +1867,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             <div
               className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
               role="group"
-              aria-label={gt("Scroll panel tabs")}
+              aria-label={gt`Scroll panel tabs`}
             >
               <SharedTooltipTrigger
                 render={
                   <span className="inline-flex">
                     <Button
-                      aria-label={gt("Scroll tabs left")}
+                      aria-label={gt`Scroll tabs left`}
                       disabled={!tabScrollState.canScrollLeft}
                       onClick={() => scrollTabs(-1)}
                       size="icon-xs"
@@ -1901,7 +1893,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 render={
                   <span className="inline-flex">
                     <Button
-                      aria-label={gt("Scroll tabs right")}
+                      aria-label={gt`Scroll tabs right`}
                       disabled={!tabScrollState.canScrollRight}
                       onClick={() => scrollTabs(1)}
                       size="icon-xs"
@@ -1986,7 +1978,7 @@ function DeviceTabTooltip(props: {
       <span>{props.title}</span>
       {target ? (
         <span className="text-muted-foreground">
-          {host?.label ?? gt("Device host")} ·{" "}
+          {host?.label ?? gt`Device host`} ·{" "}
           {device?.version ?? (target.platform === "ios" ? "iOS" : "Android")}
         </span>
       ) : null}

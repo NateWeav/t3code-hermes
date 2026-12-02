@@ -59,7 +59,7 @@ function LinkedConversationPills(props: {
   };
   return (
     <ul
-      aria-label={gt("Linked Hermes conversations")}
+      aria-label={gt`Linked Hermes conversations`}
       className={cn(
         "flex flex-col",
         props.layout === "stack" ? "mt-2 gap-1.5" : "gap-1 border-border/65 p-2 not-first:border-t",
@@ -75,7 +75,7 @@ function LinkedConversationPills(props: {
             <button
               type="button"
               onClick={() => open(conversation, title)}
-              aria-label={gt("Open Hermes conversation {title}", { title })}
+              aria-label={gt`Open Hermes conversation ${{ title }}`}
               className={cn(
                 "flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none",
                 props.layout === "stack" && "dropdown-glass",

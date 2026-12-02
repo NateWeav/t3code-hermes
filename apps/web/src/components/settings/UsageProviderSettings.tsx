@@ -164,7 +164,7 @@ export function UsageProviderSettings({
         }
       >
         {hubs.length === 0 && httpSources.length === 0 ? (
-          <SettingsRow title={gt("No usage sources configured.")} />
+          <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           <>
             {hubs.map((hub) => (
@@ -173,9 +173,7 @@ export function UsageProviderSettings({
                 title={hub.label}
                 description={
                   <span className="break-all">
-                    {hub.enabled
-                      ? CLI_PROXY_NAME
-                      : gt("{name} · Disabled", { name: CLI_PROXY_NAME })}
+                    {hub.enabled ? CLI_PROXY_NAME : gt`${{ name: CLI_PROXY_NAME }} · Disabled`}
                     {hub.label !== hub.url ? ` · ${hub.url}` : ""}
                     {hub.missingFrom.length > 0
                       ? ` · Not saved on ${hub.missingFrom.map(({ label }) => label).join(", ")}. Add it again with its key.`
@@ -192,7 +190,7 @@ export function UsageProviderSettings({
               />
             ))}
             {httpSources.map(([id, source]) => {
-              const kindLabel = gt("HTTP quota source");
+              const kindLabel = gt`HTTP quota source`;
               const label = source.label?.trim() || source.url;
               return (
                 <SettingsRow
@@ -200,7 +198,7 @@ export function UsageProviderSettings({
                   title={label}
                   description={
                     <span className="break-all">
-                      {source.enabled ? kindLabel : gt("{name} · Disabled", { name: kindLabel })}
+                      {source.enabled ? kindLabel : gt`${{ name: kindLabel }} · Disabled`}
                       {label !== source.url ? ` · ${source.url}` : ""}
                     </span>
                   }

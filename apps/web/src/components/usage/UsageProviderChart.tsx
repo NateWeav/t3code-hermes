@@ -463,7 +463,7 @@ export function UsageProviderChart({
     resolution === "hour" && referenceTime !== undefined
       ? formatRelativeHourShort(period, referenceTime, timeZone, hour12, m, locale)
       : grain === "week"
-        ? gt("Week of {day}", { day: formatDayShort(period, locale) })
+        ? gt`Week of ${{ day: formatDayShort(period, locale) }}`
         : formatPeriod(period);
 
   return (
@@ -556,30 +556,30 @@ export function UsageProviderChart({
           <caption>
             {resolution === "hour"
               ? metric === "tokens"
-                ? gt("Hourly processed tokens by provider")
-                : gt("Hourly cost by provider")
+                ? gt`Hourly processed tokens by provider`
+                : gt`Hourly cost by provider`
               : grain === "month"
                 ? metric === "tokens"
-                  ? gt("Monthly processed tokens by provider")
-                  : gt("Monthly cost by provider")
+                  ? gt`Monthly processed tokens by provider`
+                  : gt`Monthly cost by provider`
                 : grain === "week"
                   ? metric === "tokens"
-                    ? gt("Weekly processed tokens by provider")
-                    : gt("Weekly cost by provider")
+                    ? gt`Weekly processed tokens by provider`
+                    : gt`Weekly cost by provider`
                   : metric === "tokens"
-                    ? gt("Daily processed tokens by provider")
-                    : gt("Daily cost by provider")}
+                    ? gt`Daily processed tokens by provider`
+                    : gt`Daily cost by provider`}
           </caption>
           <thead>
             <tr>
               <th scope="col">
                 {resolution === "hour"
-                  ? gt("Hour")
+                  ? gt`Hour`
                   : grain === "month"
-                    ? gt("Month")
+                    ? gt`Month`
                     : grain === "week"
-                      ? gt("Week")
-                      : gt("Day")}
+                      ? gt`Week`
+                      : gt`Day`}
               </th>
               {providers.map((provider) => (
                 <th key={provider} scope="col">

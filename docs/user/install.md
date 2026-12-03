@@ -32,7 +32,7 @@ If `t3-hermes` reports a server is already running, connect with `t3-hermes pair
 
 ### Intel Macs
 
-There is no standalone `t3-hermes` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
+There is no standalone `t3-hermes` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](https://github.com/NateWeav/t3code-hermes/blob/main/docs/operations/00_development.md#first-checkout)):
 
 ```bash
 git clone https://github.com/NateWeav/t3code-hermes

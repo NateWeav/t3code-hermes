@@ -411,6 +411,7 @@ const makeColdHermesSpawner = Effect.fn("makeColdHermesSpawner")(function* (stag
   const child = ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(1),
     exitCode: Deferred.await(exited),
+    exitStatus: Effect.map(Deferred.await(exited), (code) => ({ _tag: "Exited", code })),
     isRunning: Deferred.isDone(exited).pipe(Effect.map((done) => !done)),
     kill: () => Deferred.succeed(exited, ChildProcessSpawner.ExitCode(0)).pipe(Effect.asVoid),
     unref: Effect.succeed(Effect.void),

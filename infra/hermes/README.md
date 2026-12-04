@@ -154,6 +154,8 @@ upstream moved the delegation runtime to `agent/subagents/` (`4ae91d1a13`) and t
 relay to `tools/context.py` (`9c5fe135c6`), which now also carries the running call's id.
 Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with its test importing the process registry from
 `terminal_backends/` (`ea4f672368`), since Hermes's test suite refuses moved module names.
+Its `748600bffe` version (`main`, 2026-12-04) is the same change beside upstream's return-type
+annotation for `bound_tool_progress` in `tools/context.py` (`0229d11868`).
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -421,6 +423,9 @@ it also tells the live view when a held break ends a line; without that, a comma
 and then waits never streams it. Its `d2cf716470` version (`main`, 2026-12-04) is the same change after
 upstream built the output collector only once a spawn's exit fence is settled (`5b57cb7aac`) and moved
 the MCP form asker to `tools/mcp/elicitation.py` (`b0f050c201`).
+Its `748600bffe` version (`main`, 2026-12-04) is the same change after upstream dropped `Iterator`
+from `tools/context.py`'s imports (`0229d11868`): its live-output binder is annotated with
+`Generator`, as upstream's progress binder now is.
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch

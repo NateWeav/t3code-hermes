@@ -418,7 +418,9 @@ of `acp-editor-delegation` and `acp-editor-clarify`. Its `2a99d9c5d7` version (`
 closing-control-line cut (`64b8e502e0`, `44340e89a7`), so a masked sudo password is never streamed.
 That collector holds back each trailing line break in case the wrapper's control line follows it, so
 it also tells the live view when a held break ends a line; without that, a command that prints a line
-and then waits never streams it.
+and then waits never streams it. Its `d2cf716470` version (`main`, 2026-12-04) is the same change after
+upstream built the output collector only once a spawn's exit fence is settled (`5b57cb7aac`) and moved
+the MCP form asker to `tools/mcp/elicitation.py` (`b0f050c201`).
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch

@@ -199,7 +199,9 @@ version (`main`, 2026-12-01) is the same change after upstream split `tools/dele
 `agent/subagents/` (`4ae91d1a13`) and `tools/delegate_task_tool.py` (`8f1cc846c5`): the session's
 settings move to `agent/subagents/session_delegation.py`, and the model's `background` choice to
 `tools/delegate_task_tool.py`. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change in `tools/toolsets.py`, where
-upstream moved `toolsets.py` (`2c25d8f5e6`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+upstream moved `toolsets.py` (`2c25d8f5e6`). Its `0bdba42813` version (`main`, 2026-12-04) is
+the same change beside the `project_id` field upstream added to `session.create`'s parameters
+(`2824e62cc2`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -571,7 +573,8 @@ upstream's corrected `delegate_task` text (`8cccef5dea`). Its `c700d85c43` versi
 the snapshot re-baselined on upstream's schema-stated limits and defaults (`ff63c0c8fd`,
 `c5b7339ffa`). Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with its test importing the process
 registry from `terminal_backends/` (`ea4f672368`) and the snapshot re-baselined on upstream's current
-surfaces. Run the patch's
+surfaces. Its `0bdba42813` version (`main`, 2026-12-04) is the same change, with the snapshot
+re-baselined on upstream's desktop preview-pane prompt (`07a3fae04e`, `2a0aa64117`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -628,7 +631,10 @@ nothing for it.
 Verified against hermes-agent `c9b20d7bc08d` (`main`, 2026-11-13), alone and after the other
 patches. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change beside upstream's per-URL probe auth (`782dd9afd5`), and
 keys the remembered window on the account the probes send, as upstream now keys their own caches
-(`53c6c32fe7`). Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
+(`53c6c32fe7`). Its `0bdba42813` version (`main`, 2026-12-04) validates a persisted window with
+upstream's relocated `validate_cached_context_length` (`e9a35d70f1`), and never remembers an offline
+resolution (the idle context meter's, `model_metadata_http.offline`): it skips the probes, so storing
+it would hand the next turn a guess. An offline read still reuses a window a turn remembered. Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
 as for `acp-delegation-progress`.
 
 ## `acp-background-processes`

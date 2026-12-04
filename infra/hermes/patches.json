@@ -75,6 +75,11 @@
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
         {
+          "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
+          "hermesCommitDate": "2026-12-04T04:22:50Z",
+          "file": "acp-editor-delegation/0bdba4281351.patch"
+        },
+        {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-editor-delegation/2a99d9c5d743.patch"
@@ -421,6 +426,11 @@
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
         {
+          "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
+          "hermesCommitDate": "2026-12-04T04:22:50Z",
+          "file": "acp-subagent-model-continue/0bdba4281351.patch"
+        },
+        {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-subagent-model-continue/2a99d9c5d743.patch"
@@ -573,6 +583,11 @@
       "title": "Context length reuse",
       "neededFor": "Faster thread starts on a custom model endpoint that publishes no context length. Without it, Hermes asks the endpoint for the model's context window on every agent build, and a new thread waits for those requests, several seconds when the endpoint is slow to answer.",
       "versions": [
+        {
+          "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
+          "hermesCommitDate": "2026-12-04T04:22:50Z",
+          "file": "acp-context-length-reuse/0bdba4281351.patch"
+        },
         {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",

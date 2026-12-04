@@ -303,6 +303,7 @@ type WorkEntryRowProps = {
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
   if (item?.type === "notification" && item.source.kind === "hermes_chat") {
+    const ctx = use(TimelineRowCtx);
     return (
       <HermesChatCardRow
         threadRef={scopeThreadRef(ctx.activeThreadEnvironmentId, item.threadId)}

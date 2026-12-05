@@ -417,7 +417,17 @@ describe("resolveThreadListStatus", () => {
     lastError: null,
     updatedAt: "2026-03-09T10:00:00.000Z",
   };
-  const idle = { hasPendingApprovals: false, hasPendingUserInput: false, runtime: null };
+  const idle = {
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    runtime: null,
+    hasActionableProposedPlan: false,
+    interactionMode: "default" as const,
+    pendingBackgroundTasks: [],
+    pullRequests: [],
+    settledAt: null,
+    settledOverride: null,
+  };
 
   it("prioritizes awaiting input over a running runtime, below approval", () => {
     expect(
@@ -518,6 +528,12 @@ describe("resolveThreadListRowStatus", () => {
     hasPendingUserInput: false,
     runtime: failedRuntime,
     latestRun,
+    hasActionableProposedPlan: false,
+    interactionMode: "default" as const,
+    pendingBackgroundTasks: [],
+    pullRequests: [],
+    settledAt: null,
+    settledOverride: null,
   };
 
   it("settles a failure the user opened to ready, without showing Done", () => {

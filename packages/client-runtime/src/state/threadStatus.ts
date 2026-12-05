@@ -1,4 +1,8 @@
-import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
+import {
+  resolveThreadConnectionStatus,
+  threadIsMonitoring,
+  type EnvironmentThreadShell,
+} from "./models.ts";
 import { hasUnseenRunFailure } from "./threadSettled.ts";
 
 export type ThreadListStatus =
@@ -11,23 +15,29 @@ export type ThreadListStatus =
   | "preparing"
   | "working"
   | "waiting"
+  | "monitoring"
   | "failed"
   | "limited"
   | "ready";
 
 export type ThreadListStatusInput = Pick<
   EnvironmentThreadShell,
+  | "hasActionableProposedPlan"
   | "hasPendingApprovals"
   | "hasPendingUserInput"
   | "pendingSubagentRequest"
+  | "interactionMode"
+  | "pendingBackgroundTasks"
   | "pendingGuestMessageCount"
+  | "pullRequests"
   | "runtime"
+  | "settledAt"
+  | "settledOverride"
   | "blockedOnThreadWait"
   | "connectionPhase"
   | "remoteWorking"
-> & {
-  readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
-};
+> &
+  Partial<Pick<EnvironmentThreadShell, "hermesRun">>;
 
 export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
   readonly lastVisitedAt?: string | null | undefined;
@@ -74,6 +84,9 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
   ) {
     return "working";
   }
+  if (threadIsMonitoring(thread)) {
+    return "monitoring";
+  }
   if (thread.runtime?.status === "idle") {
     return "waiting";
   }
@@ -108,7 +121,12 @@ export function shouldRecedeThreadListRow(input: {
   ) {
     return false;
   }
-  if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {
+  if (
+    input.status === "preparing" ||
+    input.status === "working" ||
+    input.status === "waiting" ||
+    input.status === "monitoring"
+  ) {
     return true;
   }
   if (input.status === "ready" || input.status === "approval") {

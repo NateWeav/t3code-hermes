@@ -285,6 +285,10 @@ describe("resolveWindowTitleThreadStatus & shouldRecedeThreadListRow", () => {
       hasPendingApprovals: false,
       hasPendingUserInput: false,
       interactionMode: "default" as const,
+      pendingBackgroundTasks: [],
+      pullRequests: [],
+      settledAt: null,
+      settledOverride: null,
     };
     for (const status of ["interrupted", "cancelled"] as const) {
       const stopped = {

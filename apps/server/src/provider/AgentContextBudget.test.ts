@@ -22,6 +22,7 @@ import { HermesChatHubService } from "../hermes/HermesChatHubService.ts";
 import { HermesChatService } from "../hermes/HermesChatService.ts";
 import { PaperclipService } from "../integrations/paperclip/PaperclipService.ts";
 import { HostResources } from "../resourceTelemetry/HostResources.ts";
+import { McpSignIn } from "../mcpApps/McpSignIn.ts";
 import { TaskFolders } from "../workspace/TaskFolders.ts";
 import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -78,6 +79,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(HermesChatHubService)({}),
   Layer.mock(HermesChatService)({}),
   Layer.mock(HostResources)({}),
+  Layer.mock(McpSignIn)({}),
   Layer.mock(TaskFolders)({}),
   Layer.mock(WorkspaceFolders)({}),
   Layer.mock(IssueService)({}),

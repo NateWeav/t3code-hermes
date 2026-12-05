@@ -7487,11 +7487,8 @@
   "59e5d2811cc6d5c8": "Forçar parada",
   "88f29e56d5447e8d": "Parando...",
   "c153f5c952ec25fd": [["count"], " máquinas precisam de atenção"],
-  "3525064e6cf55976": ["A memória está deixando os agentes lentos em ", ["count"], " máquinas"],
   "a7bebb258ce00a08": [["count"], " máquinas estão quase sem espaço em disco"],
   "363c45212a7c270b": [["count"], " máquinas estão sobrecarregadas"],
-  "847ec2ad5b53f900": "A memória está deixando os agentes lentos",
-  "4da3405f90f44f9a": ["A memória está deixando os agentes lentos em ", ["name"]],
   "73c1c19ec2b2398d": "Quase sem espaço em disco",
   "ac73cf5a2fe2e009": [["name"], " está quase sem espaço em disco"],
   "d931ea4a823c5243": "Máquina sobrecarregada",
@@ -11326,11 +11323,6 @@
   "195408eb265c7db4": "Fechar arquivos",
   "5f0a36b3db7db055": "Abrir arquivos",
   "e24e37b097fc521a": ["Abrir no ", ["editor"]],
-  "d2332b6459392f0d": [
-    "Usando ",
-    ["usage"],
-    " enquanto a memória deixa os agentes lentos. Pará-lo ajuda os demais."
-  ],
   "1b5ae1eb8c0df5a5": [
     "Usando ",
     ["usage"],
@@ -12928,9 +12920,7 @@
   "dad6d03305812b15": "Esta conexão não pode trocar de branch.",
   "8efd8ed13f2c8ca8": "Não foi possível carregar os branches",
   "7d57a302bcf7ca5d": "Trocando…",
-  "ae9e5bc012cf5d72": "Adicionar projeto…",
   "ff8f9123d05a95f9": "Ainda lendo os branches do projeto.",
-  "e328d0571b97557b": "Cada um a partir do seu branch padrão",
   "265adff271fa10c4": "Conecte um ambiente em Configurações para iniciar uma thread.",
   "428b15e099f9b590": "Choose a project to start a new thread.",
   "10f33cd033e597a3": [["environment"], " ainda não tem projetos."],
@@ -13437,6 +13427,156 @@
       {
         "one": [["count"], " issue vinculada"],
         "other": [["count"], " issues vinculadas"]
+      }
+    ]
+  ],
+  "eafabd7f251f7a5b": [
+    "Novo dispositivo conectado a ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ambiente"],
+        "other": [["count"], " ambientes"]
+      }
+    ]
+  ],
+  "264a434905bff2fe": [
+    ["device"],
+    " se conectou pelo ",
+    ["product"],
+    ". Se não foi você, remova-o em Configurações → Acesso no T3 Code de cada computador."
+  ],
+  "6d9f3fb9c7f97392": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " dispositivo se conectou"],
+        "other": [["count"], " dispositivos se conectaram"]
+      }
+    ],
+    " pelo ",
+    ["product"],
+    ". Se não foi você, remova-os em Configurações → Acesso no T3 Code de cada computador."
+  ],
+  "dbf65348c52b51c2": [["count"], " máquinas estão com pouca memória"],
+  "a5f1381358ff85c4": "Pouca memória",
+  "17cd422cc04c96ad": [["name"], " está com pouca memória"],
+  "55393098bd856131": ["Próxima reconexão às ", ["time"]],
+  "784b49560c5d717d": "Ainda não há projetos",
+  "fb17f286078b53e1": "Nenhum projeto correspondente",
+  "494dc2579df043ac": "Tente outro nome de projeto ou caminho de workspace.",
+  "715bb3406a22f84d": "Cada repositório começa a partir do seu próprio branch padrão",
+  "7c8d8879807f87f4": "Mostrar menos",
+  "31339673e5f0d894": "Mostrar mais",
+  "0470729a34dd357e": [
+    "Usando ",
+    ["usage"],
+    " enquanto esta máquina está com pouca memória. Pará-lo ajuda os demais."
+  ],
+  "8c543c73a3b7c3f5": "Remover um servidor MCP",
+  "97c5edf5963a188d": "Listar servidores MCP",
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Verificou os servidores MCP ", ["count"], " vez"],
+        "other": ["Verificou os servidores MCP ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listou os servidores MCP",
+        "declined": "Listagem de servidores MCP recusada",
+        "failed": "Não foi possível listar os servidores MCP",
+        "inProgress": "Listando servidores MCP",
+        "other": "Listando servidores MCP",
+        "stopped": "Listagem de servidores MCP interrompida"
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Removeu ", ["count"], " servidor MCP"],
+        "other": ["Removeu ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "eb9a5eca00ab1289": "Configurar um servidor MCP",
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Configurou um servidor MCP",
+        "declined": "Configuração de servidor MCP recusada",
+        "failed": "Não foi possível configurar um servidor MCP",
+        "inProgress": "Configurando um servidor MCP",
+        "other": "Configurando um servidor MCP",
+        "stopped": "Configuração de servidor MCP interrompida"
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Configurou ", ["count"], " servidor MCP"],
+        "other": ["Configurou ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Removeu um servidor MCP",
+        "declined": "Remoção de servidor MCP recusada",
+        "failed": "Não foi possível remover um servidor MCP",
+        "inProgress": "Removendo um servidor MCP",
+        "other": "Removendo um servidor MCP",
+        "stopped": "Remoção de servidor MCP interrompida"
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou configurar ", ["count"], " servidor MCP"],
+        "other": ["Tentou configurar ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou remover ", ["count"], " servidor MCP"],
+        "other": ["Tentou remover ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou verificar os servidores MCP ", ["count"], " vez"],
+        "other": ["Tentou verificar os servidores MCP ", ["count"], " vezes"]
       }
     ]
   ]

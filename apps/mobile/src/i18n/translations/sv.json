@@ -7440,11 +7440,8 @@
   "59e5d2811cc6d5c8": "Tvångsstoppa",
   "88f29e56d5447e8d": "Stoppar...",
   "c153f5c952ec25fd": [["count"], " datorer behöver uppmärksamhet"],
-  "3525064e6cf55976": ["Minnet gör agenterna långsamma på ", ["count"], " datorer"],
   "a7bebb258ce00a08": [["count"], " datorer har nästan slut på diskutrymme"],
   "363c45212a7c270b": [["count"], " datorer är överbelastade"],
-  "847ec2ad5b53f900": "Minnet gör agenterna långsamma",
-  "4da3405f90f44f9a": ["Minnet gör agenterna långsamma på ", ["name"]],
   "73c1c19ec2b2398d": "Nästan slut på diskutrymme",
   "ac73cf5a2fe2e009": [["name"], " har nästan slut på diskutrymme"],
   "d931ea4a823c5243": "Datorn är överbelastad",
@@ -11230,11 +11227,6 @@
   "195408eb265c7db4": "Stäng filer",
   "5f0a36b3db7db055": "Öppna filer",
   "e24e37b097fc521a": ["Öppna i ", ["editor"]],
-  "d2332b6459392f0d": [
-    "Använder ",
-    ["usage"],
-    " medan minnet gör agenterna långsamma. Att stoppa den hjälper resten."
-  ],
   "1b5ae1eb8c0df5a5": [
     "Använder ",
     ["usage"],
@@ -12801,9 +12793,7 @@
   "dad6d03305812b15": "Den här anslutningen kan inte byta gren.",
   "8efd8ed13f2c8ca8": "Kunde inte läsa in grenar",
   "7d57a302bcf7ca5d": "Byter…",
-  "ae9e5bc012cf5d72": "Lägg till projekt…",
   "ff8f9123d05a95f9": "Läser fortfarande in projektets grenar.",
-  "e328d0571b97557b": "Var och en från sin standardgren",
   "265adff271fa10c4": "Anslut en miljö i Inställningar för att starta en tråd.",
   "428b15e099f9b590": "Choose a project to start a new thread.",
   "10f33cd033e597a3": [["environment"], " har inga projekt än."],
@@ -13307,6 +13297,156 @@
       {
         "one": [["count"], " länkat ärende"],
         "other": [["count"], " länkade ärenden"]
+      }
+    ]
+  ],
+  "eafabd7f251f7a5b": [
+    "Ny enhet inloggad på ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " miljö"],
+        "other": [["count"], " miljöer"]
+      }
+    ]
+  ],
+  "264a434905bff2fe": [
+    ["device"],
+    " anslöt via ",
+    ["product"],
+    ". Om det inte var du, ta bort den under Inställningar → Åtkomst i T3 Code på varje dator."
+  ],
+  "6d9f3fb9c7f97392": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " enhet"],
+        "other": [["count"], " enheter"]
+      }
+    ],
+    " anslöt via ",
+    ["product"],
+    ". Om det inte var du, ta bort dem under Inställningar → Åtkomst i T3 Code på varje dator."
+  ],
+  "dbf65348c52b51c2": [["count"], " datorer har ont om minne"],
+  "a5f1381358ff85c4": "Ont om minne",
+  "17cd422cc04c96ad": [["name"], " har ont om minne"],
+  "55393098bd856131": ["Nästa återanslutning kl. ", ["time"]],
+  "784b49560c5d717d": "Inga projekt ännu",
+  "fb17f286078b53e1": "Inga matchande projekt",
+  "494dc2579df043ac": "Prova ett annat projektnamn eller en annan sökväg till arbetsytan.",
+  "715bb3406a22f84d": "Varje repo utgår från sin egen standardgren",
+  "7c8d8879807f87f4": "Visa färre",
+  "31339673e5f0d894": "Visa fler",
+  "0470729a34dd357e": [
+    "Använder ",
+    ["usage"],
+    " medan den här datorn har ont om minne. Att stoppa agenten hjälper resten."
+  ],
+  "8c543c73a3b7c3f5": "Ta bort en MCP-server",
+  "97c5edf5963a188d": "Lista MCP-servrar",
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Kontrollerade MCP-servrar ", ["count"], " gång"],
+        "other": ["Kontrollerade MCP-servrar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listade MCP-servrar",
+        "declined": "Avböjde att lista MCP-servrar",
+        "failed": "Kunde inte lista MCP-servrar",
+        "inProgress": "Listar MCP-servrar",
+        "other": "Listar MCP-servrar",
+        "stopped": "Slutade lista MCP-servrar"
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tog bort ", ["count"], " MCP-server"],
+        "other": ["Tog bort ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "eb9a5eca00ab1289": "Konfigurera en MCP-server",
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Konfigurerade en MCP-server",
+        "declined": "Avböjde att konfigurera en MCP-server",
+        "failed": "Kunde inte konfigurera en MCP-server",
+        "inProgress": "Konfigurerar en MCP-server",
+        "other": "Konfigurerar en MCP-server",
+        "stopped": "Slutade konfigurera en MCP-server"
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Konfigurerade ", ["count"], " MCP-server"],
+        "other": ["Konfigurerade ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Tog bort en MCP-server",
+        "declined": "Avböjde att ta bort en MCP-server",
+        "failed": "Kunde inte ta bort en MCP-server",
+        "inProgress": "Tar bort en MCP-server",
+        "other": "Tar bort en MCP-server",
+        "stopped": "Slutade ta bort en MCP-server"
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte konfigurera ", ["count"], " MCP-server"],
+        "other": ["Försökte konfigurera ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte ta bort ", ["count"], " MCP-server"],
+        "other": ["Försökte ta bort ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte kontrollera MCP-servrar ", ["count"], " gång"],
+        "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
       }
     ]
   ]

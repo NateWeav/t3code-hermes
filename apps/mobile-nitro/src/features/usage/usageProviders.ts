@@ -1,6 +1,7 @@
 import type { UsageProviderKind } from "@t3tools/contracts";
 
 export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
+  "hermes",
   "codex",
   "claude",
   "grok",
@@ -19,6 +20,7 @@ export function usageProviderKind(driver: string): UsageProviderKind | null {
 export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  hermes: "Hermes",
   grok: "Grok Build",
   cursor: "Cursor",
   opencode: "OpenCode",

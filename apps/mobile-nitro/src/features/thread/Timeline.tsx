@@ -164,7 +164,9 @@ const ACTIVITY_SYMBOL: Record<ThreadFeedActivity["icon"], string> = {
 const SUMMARY_TOOL_SYMBOL = {
   browser: "safari",
   device: "iphone",
+  memory: "brain",
   "pull-request": "arrow.triangle.pull",
+  skill: "book",
   "t3-code": "sparkles",
 } as const;
 
@@ -194,6 +196,10 @@ function summarySymbol(kind: ToolGroupSummaryKind): string {
     case "file-search":
     case "code-search":
       return "magnifyingglass";
+    case "skill":
+      return "book";
+    case "memory":
+      return "brain";
     case "other":
       return "wrench";
     case "reasoning":

@@ -117,15 +117,7 @@ const foreground = await sharp({
 await write("apps/mobile/assets/android-icon-foreground.png", foreground);
 await write("apps/mobile/assets/android-icon-mark.png", foreground);
 await write("apps/mobile/assets/android-notification-icon.png", await png(mark, 96));
-for (const variant of ["dev", "nightly", "prod"]) {
+for (const variant of ["dev", "nightly", "prod"])
   await write(`apps/mobile/assets/android-icon-background-${variant}.png`, background);
-  await write(
-    `apps/mobile/assets/android-splash-icon-${variant}.png`,
-    await sharp(background)
-      .composite([{ input: foreground }])
-      .png()
-      .toBuffer(),
-  );
-}
 await write("apps/mobile/assets/widget/T3Mark.svg", mark);
 console.log(check ? "Hermes icons are current." : "Exported Hermes icons.");

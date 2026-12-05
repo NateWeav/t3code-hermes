@@ -63,7 +63,7 @@ Restart `vp run dev --share` and open its printed pairing URL once per browser p
 ## Checks
 
 - `vp run check:changed` — in this fork, runs the full CI workflow on GitHub instead of on your machine. It pushes a snapshot of the working tree, uncommitted and untracked files included, to a throwaway `ci-check/*` branch, dispatches CI there, prints each job's result and the failed job logs, and deletes the branch. Interrupting it cancels the run. It needs `gh` signed in to GitHub.
-- `vp run check:changed --local` — CI's fast checks for your branch (format, lint, knip, affected typechecks, nearby tests, and React Compiler coverage).
+- `vp run check:changed --local` — CI's fast checks for your branch (format, lint, knip, i18n catalogs, affected typechecks, nearby tests, and React Compiler coverage).
 - Focused iteration: `vp test run <files>`, `vp lint <files>`, `vp run --filter <pkg> typecheck`, `vp run knip:check`, `vp run lint:mobile`.
 - `apps/web` uses real Chromium (`*.browser.test.{ts,tsx}`) for DOM/React tests (no jsdom) and Node for `*.test.ts`.
 - Typechecking uses `effect-tsgo tsrs --noEmit` (`@effect/tsgo`), not `typescript` (except `apps/marketing` for Astro). On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.

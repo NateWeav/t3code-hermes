@@ -10354,7 +10354,6 @@
   "bf587ec07350b1ba": "Zawsze zezwalaj w tej sesji",
   "a33947f17a81a235": "Zatwierdź",
   "a8175464e9a87042": "Więcej opcji zatwierdzenia",
-  "7bae8ad099c8ab34": "Więcej",
   "6c11f1262e9345cf": "Pokaż pytanie i jego opcje",
   "8d81f55316b149aa": "Ukryj pytanie i jego opcje",
   "2b5e43938bc6c7cf": "Zamknij pytanie bez udzielania odpowiedzi",
@@ -23410,15 +23409,6 @@
     ]
   ],
   "19ace67a44293eba": "Użycie",
-  "5fce5b793c892c28": [
-    "Szacunek API wyklucza",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " rekordy bez ceny."
-  ],
   "6753deea17e91bf5": "Współdzielone użycie ChatGPT",
   "b3481abb98960bd9": "Sumy",
   "8a86175b5560c0b4": "Podział",
@@ -24167,5 +24157,108 @@
         "other": [["count"], " kolejnych czeka poza tym filtrem."]
       }
     ]
+  ],
+  "f9365a94ba556723": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["label"], ", ", ["count"], " warstwy stosu przez #", ["number"]],
+        "many": [["label"], ", ", ["count"], " warstw stosu przez #", ["number"]],
+        "one": [["label"], ", ", ["count"], " warstwa stosu przez #", ["number"]],
+        "other": [["label"], ", ", ["count"], " warstw stosu przez #", ["number"]]
+      }
+    ]
+  ],
+  "6e0ac92f285866e9": ["Niedostępne na tym serwerze: ", ["hint"]],
+  "a033a865a7861bfe": ["Uwierzytelniono jako ", ["account"], " · ", ["detail"]],
+  "c0012a8eed24d513": ["Uwierzytelniono jako ", ["account"]],
+  "2dd1b3ac133792fd": ["Uwierzytelniono · ", ["detail"]],
+  "c00323370f90cbca": ["Dostępne. ", ["hint"]],
+  "42ea98e35c9634c1": ["Każdy host ", ["provider"], " jest wyłączony."],
+  "b614bcadc63db44f": [
+    "Brak uwierzytelnienia na tym serwerze. Zaloguj się narzędziem ",
+    ["tool"],
+    " na hoście serwera albo zapisz tutaj token."
+  ],
+  "98ab3de98919a4ea": ["Nie udało się zweryfikować ", ["provider"], ". ", ["detail"]],
+  "7c3356f5c9b20257": "<1 min",
+  "be0b1613de92e6ea": [["count"], " min"],
+  "2623428ac6566efa": [["count"], " godz."],
+  "0494da6b334ce1dc": [["count"], " dni"],
+  "99176868269d7231": "Więcej",
+  "d45dc451f6f567a2": "Uporządkuj",
+  "768276567a03861e": "Dokończ",
+  "9d8419ae066f8832": "Zmień kolejność",
+  "a0e3354bdf2fe7d5": "Przypnij",
+  "08a29ac62ed7b44d": "Odepnij",
+  "912fa18b4e5bb780": "Cofnij dokończenie",
+  "1fd83569bffef27c": "Obudź",
+  "710b4429b8e77959": "Jesteś offline",
+  "73ae933280f91012": "Synchronizowanie wątków...",
+  "4b1d10bc052bf149": "Wczytywanie wątków...",
+  "b657e8b493467eb8": ["Łączenie ponownie z ", ["environment"]],
+  "d4efac8239be04b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ponowne łączenie ", ["count"], " środowiska"],
+        "other": ["Ponowne łączenie ", ["count"], " środowisk"]
+      }
+    ]
+  ],
+  "5bd53cc3c8ecec50": "Wczytywanie środowisk",
+  "06a6837ef2355d03": "Sprawdzanie zapisanych środowisk na tym urządzeniu.",
+  "476fd625ccf17b09": "Brak połączonych środowisk",
+  "e5739bec88e46560": "Dodaj środowisko, aby wczytać projekty i rozpocząć sesje kodowania.",
+  "a1b1ad7638c27b05": "Zapisane środowisko jest offline. Sprawdź adres URL albo uruchom środowisko, a następnie spróbuj ponownie.",
+  "4232ec1946495fe2": "Wczytywanie wątków",
+  "45309e4e87cd56db": "Łączenie ze środowiskiem",
+  "552e6bb504844616": "Wczytywanie projektów i wątków z zapisanego środowiska.",
+  "78ae0b1006dcefe8": "Nie znaleziono projektów",
+  "f5fc4bc69775b43d": "Połączone środowisko nie zgłosiło żadnych projektów.",
+  "2451a27fb2dd15e8": "Nie ma jeszcze wątków",
+  "7c2012f984145017": "Utwórz zadanie, aby rozpocząć nową sesję kodowania w jednym z Twoich połączonych projektów.",
+  "7e2c9d593ebbeb07": [["path"], " +", ["count"], " więcej"],
+  "812f4df4864ba0f4": "Polecenie",
+  "e2927f34730718d0": "Zażądano przerwania",
+  "dd4c9171aa1932db": "Kontekst przekazany",
+  "93518930036bf744": "Wątek sforkowany",
+  "680804065f42e3a9": "Utworzono wątek",
+  "804788512db53b4b": ["Podłącz ", ["target"]],
+  "91fd96002f12aebc": "Plan zaktualizowany",
+  "f43267cdde770d6a": "Wiadomość asystenta",
+  "9e04b82c3fc2dbe5": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " zmienione pliki"],
+        "many": [["count"], " zmienionych plików"],
+        "one": [["count"], " zmieniony plik"],
+        "other": [["count"], " zmienionych plików"]
+      }
+    ]
+  ],
+  "1b8bff3c6b607a41": [["completed"], "/", ["total"], " ukończonych"],
+  "91c3bfc16eff1f65": "Przeszukiwanie plików",
+  "1f04bb13e0cc55da": "Narzędzie",
+  "5ede12d8455e7071": "Wcześniejsza praca",
+  "cd4d7b3556bc9fdf": "Wklejony obraz nie został jeszcze w pełni skopiowany. Wklej go ponownie za chwilę.",
+  "36c7621ada1896ee": "Elementy nawigacji",
+  "6dc60d2bf74253b3": "Pokaż wszystkie elementy nawigacji",
+  "16e1ad980b8f2122": ["Pokaż ", ["entry"], " w nawigacji"],
+  "e164e8883d084536": "Wybierz linki widoczne na pasku bocznym. Ustawienia są zawsze widoczne. Zapisano na tym urządzeniu.",
+  "39194bef4bf64ce3": "ukryj pokaż pasek boczny karty pull requesty zgłoszenia użycie",
+  "ec7b0cdfbad3781b": "Ostatnie wyszukiwania",
+  "864ca44018ff0359": "Wyczyść historię wyszukiwania",
+  "735721dc1728e03f": [
+    "Szacunek API wyklucza ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " rekordy bez ceny."
   ]
 }

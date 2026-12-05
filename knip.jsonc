@@ -129,6 +129,10 @@
       // Knip's workspace analysis does not follow those package boundary imports.
       "ignoreIssues": { "src/state/hermesCronSeen.ts": ["exports"] },
     },
+    "apps/mobile-nitro": {
+      // A ui primitive the trial's thread and PR screens adopt next; nothing renders it yet.
+      "ignore": ["src/ui/EnvironmentConnectionNotice.tsx"],
+    },
     "apps/mobile": {
       // Expo loads plugins and the fingerprint config by string; Metro embeds the browser entry in the native WebView.
       "entry": [

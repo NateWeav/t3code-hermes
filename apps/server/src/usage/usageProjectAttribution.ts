@@ -35,6 +35,13 @@ export const readUsageProjectLookup = Effect.fn("UsageService.readProjectLookup"
       previous === undefined || previous === row.project_id ? row.project_id : null,
     );
   }
-  return (record: UsageRecord) =>
-    projects.get(`${record.provider}\u0000${record.sessionId}`) ?? undefined;
+  return {
+    projectForRecord: (record: UsageRecord) =>
+      projects.get(`${record.provider}\u0000${record.sessionId}`) ?? undefined,
+    // Cached per-file rollups hold project totals, so they are reused only while this matches.
+    version: [...projects]
+      .map(([key, projectId]) => `${key}\u0001${projectId ?? ""}`)
+      .toSorted()
+      .join("\u0002"),
+  };
 });

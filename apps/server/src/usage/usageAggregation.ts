@@ -65,16 +65,15 @@ interface MutableBucket {
   unpricedTokens: number;
   providerReportedRecords: number;
   sessions: Set<string>;
-  projects?: Map<
-    string,
-    {
-      projectId: string;
-      totalTokens: number;
-      costUsd: number;
-      records: number;
-      unpricedRecords: number;
-    }
-  >;
+  projects?: Map<string, ProjectTally>;
+}
+
+interface ProjectTally {
+  projectId: string;
+  totalTokens: number;
+  costUsd: number;
+  records: number;
+  unpricedRecords: number;
 }
 
 export interface AggregateOptions {
@@ -183,6 +182,7 @@ export interface PreAggregatedDayBucket {
   readonly unpricedTokens: number;
   readonly providerReportedRecords: number;
   readonly sessionIds: readonly string[];
+  readonly projects?: readonly Readonly<ProjectTally>[];
 }
 
 export interface PreAggregatedFileRollup {
@@ -193,7 +193,13 @@ export interface PreAggregatedFileRollup {
 
 export type PreAggregateOptions = Pick<
   AggregateOptions,
-  "timeZone" | "rates" | "priceOverrides" | "modelAliases" | "rateModel" | "modelFilter"
+  | "timeZone"
+  | "rates"
+  | "priceOverrides"
+  | "modelAliases"
+  | "rateModel"
+  | "modelFilter"
+  | "projectForRecord"
 >;
 
 /**
@@ -257,7 +263,8 @@ export function preAggregateFileRecords(
       };
       buckets.set(key, entry);
     }
-    accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
+    const priced = accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
+    accumulateProject(entry.bucket, options.projectForRecord?.(record), record, priced);
     if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
   }
   const result: PreAggregatedDayBucket[] = [];
@@ -278,6 +285,7 @@ export function preAggregateFileRecords(
       unpricedTokens: bucket.unpricedTokens,
       providerReportedRecords: bucket.providerReportedRecords,
       sessionIds: [...bucket.sessions],
+      ...(bucket.projects === undefined ? {} : { projects: [...bucket.projects.values()] }),
     });
   }
   return { buckets: result, rawDays: [...rawDays] };
@@ -330,6 +338,34 @@ function accumulateRecord(
   }
   if (priced.costSource === "providerReported") bucket.providerReportedRecords += 1;
   return priced;
+}
+
+function projectTally(bucket: MutableBucket, projectId: string): ProjectTally {
+  const projects = (bucket.projects ??= new Map());
+  let project = projects.get(projectId);
+  if (project === undefined) {
+    project = { projectId, totalTokens: 0, costUsd: 0, records: 0, unpricedRecords: 0 };
+    projects.set(projectId, project);
+  }
+  return project;
+}
+
+function accumulateProject(
+  bucket: MutableBucket,
+  projectId: string | undefined,
+  record: UsageRecord,
+  priced: ReturnType<typeof accumulateRecord>,
+) {
+  if (projectId === undefined) return;
+  const project = projectTally(bucket, projectId);
+  project.totalTokens +=
+    record.totals.uncachedInputTokens +
+    record.totals.cachedInputTokens +
+    record.totals.cacheCreationTokens +
+    record.totals.outputTokens;
+  project.costUsd += priced.costUsd;
+  project.records += 1;
+  if (priced.costSource === "unpriced") project.unpricedRecords += 1;
 }
 
 export interface AggregateResult {
@@ -519,6 +555,13 @@ export class UsageAggregator {
     bucket.unpricedTokens += entry.unpricedTokens;
     bucket.providerReportedRecords += entry.providerReportedRecords;
     for (const sessionId of entry.sessionIds) bucket.sessions.add(sessionId);
+    for (const added of entry.projects ?? []) {
+      const project = projectTally(bucket, added.projectId);
+      project.totalTokens += added.totalTokens;
+      project.costUsd += added.costUsd;
+      project.records += added.records;
+      project.unpricedRecords += added.unpricedRecords;
+    }
     return true;
   }
 
@@ -554,23 +597,7 @@ export class UsageAggregator {
       this.#options.rates,
       this.#options.priceOverrides,
     );
-    const projectId = this.#options.projectForRecord?.(record);
-    if (projectId !== undefined) {
-      const projects = (bucket.projects ??= new Map());
-      let project = projects.get(projectId);
-      if (project === undefined) {
-        project = { projectId, totalTokens: 0, costUsd: 0, records: 0, unpricedRecords: 0 };
-        projects.set(projectId, project);
-      }
-      project.totalTokens +=
-        record.totals.uncachedInputTokens +
-        record.totals.cachedInputTokens +
-        record.totals.cacheCreationTokens +
-        record.totals.outputTokens;
-      project.costUsd += priced.costUsd;
-      project.records += 1;
-      if (priced.costSource === "unpriced") project.unpricedRecords += 1;
-    }
+    accumulateProject(bucket, this.#options.projectForRecord?.(record), record, priced);
   }
 
   // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.

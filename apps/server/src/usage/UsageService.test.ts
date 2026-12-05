@@ -549,6 +549,44 @@ describe("UsageService", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("keeps a transcript's project when a repeat daily read reuses its rollup", () =>
+    Effect.gen(function* () {
+      const { transcript, settings, home } = yield* setup;
+      yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
+      const projectsOf = (summary: UsageSummary) =>
+        summary.buckets
+          .flatMap((bucket) => bucket.projects ?? [])
+          .map(({ projectId, records }) => ({ projectId, records }));
+      const [first, repeat, moved] = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const service = yield* UsageService.UsageService;
+        yield* sql`INSERT INTO orchestration_v2_projection_threads
+          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+          VALUES ('claude-thread', 'project-a', 'claude', 'claudeAgent', 'full-access', 'default', '', '', '{}')`;
+        yield* sql`INSERT INTO orchestration_v2_projection_provider_threads
+          (provider_thread_id, thread_id, provider, driver, status, updated_at, payload_json)
+          VALUES ('claude-thread', 'claude-thread', 'claudeAgent', 'claudeAgent', 'active', '',
+            ${JSON.stringify({ nativeThreadRef: { nativeId: "session-1" } })})`;
+        const first = yield* service.readSummary(WINDOW);
+        const repeat = yield* service.readSummary(WINDOW);
+        yield* sql`UPDATE orchestration_v2_projection_threads SET project_id = 'project-b'
+          WHERE thread_id = 'claude-thread'`;
+        return [first, repeat, yield* service.readSummary(WINDOW)] as const;
+      }).pipe(
+        Effect.provide(
+          UsageService.layer.pipe(
+            Layer.provideMerge(
+              layerService({ prefix: "usage-project-rollup-test", home, settings }),
+            ),
+          ),
+        ),
+      );
+      assert.deepStrictEqual(projectsOf(first), [{ projectId: "project-a", records: 1 }]);
+      assert.deepStrictEqual(projectsOf(repeat), [{ projectId: "project-a", records: 1 }]);
+      assert.deepStrictEqual(projectsOf(moved), [{ projectId: "project-b", records: 1 }]);
+    }).pipe(Effect.scoped),
+  );
+
   it.live("combines canonical Hermes usage with retained transcript totals", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;

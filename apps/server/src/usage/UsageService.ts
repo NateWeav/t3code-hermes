@@ -1966,7 +1966,7 @@ export const make = Effect.gen(function* () {
     const scanRates = rates;
     const scanRatesVersion = ratesVersion;
     const summaryPricing = pricing();
-    const projectForRecord = Option.isSome(sql)
+    const projectLookup = Option.isSome(sql)
       ? yield* readUsageProjectLookup().pipe(
           Effect.provideService(SqlClient.SqlClient, sql.value),
           Effect.catch((error) =>
@@ -1989,7 +1989,7 @@ export const make = Effect.gen(function* () {
       priceOverrides,
       modelAliases,
       rateModel: rateModelResolver,
-      ...(projectForRecord === undefined ? {} : { projectForRecord }),
+      ...(projectLookup === undefined ? {} : { projectForRecord: projectLookup.projectForRecord }),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
     });
 
@@ -2091,6 +2091,7 @@ export const make = Effect.gen(function* () {
           settings.usagePriceOverrides,
           settings.usageModelAliases,
           input.modelFilter ?? null,
+          projectLookup?.version ?? null,
         ])
       : "";
     const rollupDayFormatter = isDaily ? makeUsageDayFormatter(input.timeZone) : undefined;
@@ -2107,6 +2108,9 @@ export const make = Effect.gen(function* () {
           modelAliases,
           rateModel: rateModelResolver,
           ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
+          ...(projectLookup === undefined
+            ? {}
+            : { projectForRecord: projectLookup.projectForRecord }),
         },
         rollupDayFormatter,
       );

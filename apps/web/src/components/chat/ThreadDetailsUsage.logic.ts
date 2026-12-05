@@ -60,7 +60,7 @@ export function resolveThreadDetailsLimits(
   return hubPool(provider.driver, model, providers, hubs, now) ?? { kind: "instance", limits: own };
 }
 
-export function resolveThreadHttpQuotas(
+function resolveThreadHttpQuotas(
   providerInstanceId: ProviderInstanceId | null,
   sources: UsageLimitSourceSnapshots,
 ) {

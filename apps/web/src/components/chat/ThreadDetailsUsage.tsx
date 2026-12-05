@@ -99,6 +99,7 @@ export function ThreadDetailsUsage({
       headingId="thread-details-usage-heading"
       title={gt`Usage limits`}
       showHeading={false}
+      data-thread-details-compact-rows
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         {groups.map((group) => (
@@ -258,6 +259,7 @@ export function ThreadDetailsContext({
       headingId="thread-details-context-heading"
       title={gt`Context window`}
       showHeading={false}
+      data-thread-details-compact-rows
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         {usage !== null ? <ContextRow usage={usage} /> : null}

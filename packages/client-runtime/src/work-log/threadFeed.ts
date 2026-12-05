@@ -246,6 +246,8 @@ type ThreadFeedEntryContent =
       readonly summaryKind: ToolGroupSummaryKind;
       readonly toolSurface?: WorkLogPresentationEntry["toolSurface"];
       readonly toolIcon?: WorkLogPresentationEntry["toolIcon"];
+      /** The group's tool source, so a client can show an icon the provider didn't send. */
+      readonly toolSourceKey?: string;
       readonly summaryToolIcon?:
         | "browser"
         | "device"
@@ -2515,6 +2517,7 @@ function appendToolGroupRows(
     ),
     ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
     ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
+    ...(primarySourceKey ? { toolSourceKey: primarySourceKey } : {}),
     ...(summaryToolIcon ? { summaryToolIcon } : {}),
     ...(thought ? { thought } : {}),
     hasFailure: (() => {

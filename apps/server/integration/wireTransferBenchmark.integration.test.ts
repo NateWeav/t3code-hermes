@@ -129,6 +129,18 @@ import * as EventSink from "../src/orchestration-v2/EventSink.ts";
 import * as EventStore from "../src/orchestration-v2/EventStore.ts";
 import * as OrchestrationHttp from "../src/orchestration-v2/http.ts";
 import * as NativeChildWorkQuery from "../src/orchestration-v2/NativeChildWorkQuery.ts";
+import * as ThreadTokenUsageQuery from "../src/orchestration-v2/ThreadTokenUsageQuery.ts";
+import * as HermesChatHubService from "../src/hermes/HermesChatHubService.ts";
+import * as HermesChatService from "../src/hermes/HermesChatService.ts";
+import * as HermesCronService from "../src/hermes/HermesCronService.ts";
+import * as HermesKanbanService from "../src/hermes/HermesKanbanService.ts";
+import * as HermesMemoryService from "../src/hermes/HermesMemoryService.ts";
+import * as HermesPatchService from "../src/hermes/HermesPatchService.ts";
+import * as HermesRunService from "../src/hermes/HermesRunService.ts";
+import * as HermesSkillsService from "../src/hermes/HermesSkillsService.ts";
+import * as HindsightAgentMemory from "../src/integrations/hindsight/HindsightAgentMemory.ts";
+import * as HindsightService from "../src/integrations/hindsight/HindsightService.ts";
+import * as PaperclipService from "../src/integrations/paperclip/PaperclipService.ts";
 import * as Orchestrator from "../src/orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../src/orchestration-v2/ProjectStore.ts";
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
@@ -1331,6 +1343,19 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         }),
         Layer.mock(CheckpointDiffQuery.CheckpointDiffQuery)({}),
         Layer.mock(NativeChildWorkQuery.NativeChildWorkQuery)({}),
+        Layer.mock(ThreadTokenUsageQuery.ThreadTokenUsageQuery)({}),
+        // Ws.layer also serves the fork's Hermes RPCs.
+        Layer.mock(HermesChatHubService.HermesChatHubService)({}),
+        Layer.mock(HermesChatService.HermesChatService)({}),
+        Layer.mock(HermesCronService.HermesCronService)({}),
+        Layer.mock(HermesKanbanService.HermesKanbanService)({}),
+        Layer.mock(HermesMemoryService.HermesMemoryService)({}),
+        Layer.mock(HermesPatchService.HermesPatchService)({}),
+        Layer.mock(HermesRunService.HermesRunService)({}),
+        Layer.mock(HermesSkillsService.HermesSkillsService)({}),
+        Layer.mock(HindsightAgentMemory.HindsightAgentMemory)({}),
+        Layer.mock(HindsightService.HindsightService)({}),
+        Layer.mock(PaperclipService.PaperclipService)({}),
         Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
         Layer.mock(DeviceService.DeviceService)({}),
         Layer.mock(EnvironmentTheme.EnvironmentThemeService)({ streamChanges: Stream.never }),

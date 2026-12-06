@@ -2265,7 +2265,7 @@ it.effect(
             {},
             yield* ServerBrowser.ServerBrowser,
             () => Effect.void,
-            { secretReferences: true },
+            { secretReferences: true, hermesUsage: true },
           ).pipe(Layer.provide(configRpcServices)),
         ),
       );
@@ -3052,7 +3052,7 @@ it.effect(
             {},
             yield* ServerBrowser.ServerBrowser,
             () => Effect.void,
-            { secretReferences: true },
+            { secretReferences: true, hermesUsage: true },
           ).pipe(Layer.provide(configRpcServices)),
         ),
       );
@@ -3252,7 +3252,7 @@ it.effect(
               {},
               browser,
               () => Effect.void,
-              { secretReferences: true },
+              { secretReferences: true, hermesUsage: true },
             ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
           ),
         );
@@ -4986,7 +4986,7 @@ const omittableShellRpcs = CoreWsRpcGroup.omit(
     (
       tag,
     ): tag is Exclude<
-      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      RpcGroup.Rpcs<typeof CoreWsRpcGroup>["_tag"],
       (typeof omittableShellTags)[number]
     > => !(omittableShellTags as ReadonlyArray<string>).includes(tag),
   ),
@@ -5139,7 +5139,7 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
         {},
         yield* ServerBrowser.ServerBrowser,
         () => Effect.void,
-        { secretReferences: true },
+        { secretReferences: true, hermesUsage: true },
       ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
     ),
     Effect.provideService(RpcServer.Protocol, protocol),
@@ -5326,7 +5326,7 @@ const compactConfigRpcs = CoreWsRpcGroup.omit(
     (
       tag,
     ): tag is Exclude<
-      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      RpcGroup.Rpcs<typeof CoreWsRpcGroup>["_tag"],
       (typeof compactConfigTags)[number]
     > => !(compactConfigTags as ReadonlyArray<string>).includes(tag),
   ),
@@ -5578,7 +5578,7 @@ it.effect(
             {},
             yield* ServerBrowser.ServerBrowser,
             () => Effect.void,
-            { secretReferences: true },
+            { secretReferences: true, hermesUsage: true },
           ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
         ),
       );
@@ -5949,7 +5949,7 @@ it.effect(
             {},
             yield* ServerBrowser.ServerBrowser,
             () => Effect.void,
-            { secretReferences: true },
+            { secretReferences: true, hermesUsage: true },
           ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
         ),
       );
@@ -6111,7 +6111,7 @@ const txCleanupRpcs = CoreWsRpcGroup.omit(
     (
       tag,
     ): tag is Exclude<
-      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      RpcGroup.Rpcs<typeof CoreWsRpcGroup>["_tag"],
       (typeof txCleanupTags)[number]
     > => !(txCleanupTags as ReadonlyArray<string>).includes(tag),
   ),
@@ -6457,7 +6457,7 @@ it.effect(
             {},
             yield* ServerBrowser.ServerBrowser,
             () => Effect.void,
-            { secretReferences: true },
+            { secretReferences: true, hermesUsage: true },
           ).pipe(
             Layer.provide(services),
             Layer.merge(RpcAuthorization.layer([AuthOrchestrationReadScope])),
@@ -6788,7 +6788,7 @@ it.effect(
             {},
             yield* ServerBrowser.ServerBrowser,
             () => Effect.void,
-            { secretReferences: true },
+            { secretReferences: true, hermesUsage: true },
           ).pipe(
             Layer.provide(services),
             Layer.merge(RpcAuthorization.layer([AuthOrchestrationReadScope])),
@@ -6844,7 +6844,7 @@ const vcsRefreshStatusRpcs = CoreWsRpcGroup.omit(
     (
       tag,
     ): tag is Exclude<
-      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      RpcGroup.Rpcs<typeof CoreWsRpcGroup>["_tag"],
       typeof WS_METHODS.vcsRefreshStatus
     > => tag !== WS_METHODS.vcsRefreshStatus,
   ),
@@ -6908,7 +6908,7 @@ it.effect("vcs.refreshStatus omits the full status payload when omitResult is tr
           {},
           yield* ServerBrowser.ServerBrowser,
           () => Effect.void,
-          { secretReferences: true },
+          { secretReferences: true, hermesUsage: true },
         ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
       ),
     );

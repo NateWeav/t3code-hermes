@@ -29,6 +29,7 @@ import { threadTokenUsage } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -288,7 +289,8 @@ function ContextRow({ usage }: { readonly usage: ContextWindowSnapshot }) {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
-  const usedTokens = formatContextWindowTokens(usage.usedTokens);
+  const formattingLocale = useFormattingLocale();
+  const usedTokens = formatContextWindowTokens(usage.usedTokens, formattingLocale);
   return (
     <UsageRow
       label={gt({ context: "context window row label" })`Context`}
@@ -297,7 +299,9 @@ function ContextRow({ usage }: { readonly usage: ContextWindowSnapshot }) {
       tick={tick}
       muted
       value={
-        maxTokens !== null ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}` : usedTokens
+        maxTokens !== null
+          ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, formattingLocale)}`
+          : usedTokens
       }
       ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
       tooltip={
@@ -326,6 +330,7 @@ function ContextRow({ usage }: { readonly usage: ContextWindowSnapshot }) {
 function ThreadTokensRow({ usage }: { readonly usage: OrchestrationV2ThreadOwnTokenUsage }) {
   const gt = useGT();
   const locale = useLocale();
+  const formattingLocale = useFormattingLocale();
   const total = threadTotalTokens(usage);
   const count = (value: number) => value.toLocaleString(locale);
   return (
@@ -333,7 +338,7 @@ function ThreadTokensRow({ usage }: { readonly usage: OrchestrationV2ThreadOwnTo
       label={gt({ context: "tokens this thread used, row label" })`Tokens`}
       fill={null}
       tone={null}
-      value={total > 0 ? formatContextWindowTokens(total) : gt`Unavailable`}
+      value={total > 0 ? formatContextWindowTokens(total, formattingLocale) : gt`Unavailable`}
       ariaValue={gt`${{ total: count(total) }} tokens`}
       tooltip={
         <>
@@ -379,6 +384,7 @@ function SubagentTokensRow({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const formattingLocale = useFormattingLocale();
   const total = usage.totalTokens.toLocaleString(locale);
   const reported = usage.totalTokens > 0;
   return (
@@ -386,7 +392,9 @@ function SubagentTokensRow({
       label={gt({ context: "tokens this thread's subagents used, row label" })`Subagents`}
       fill={null}
       tone={null}
-      value={reported ? formatContextWindowTokens(usage.totalTokens) : gt`Unavailable`}
+      value={
+        reported ? formatContextWindowTokens(usage.totalTokens, formattingLocale) : gt`Unavailable`
+      }
       {...(reported ? { ariaValue: gt`${{ total }} tokens` } : {})}
       tooltip={
         <span className="text-foreground">

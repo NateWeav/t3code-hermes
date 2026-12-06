@@ -1,4 +1,6 @@
 {
+  "20bcb51b72f81d18": "Load anyway",
+  "ff043b6f11a3c75e": "This file is too large to preview.",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread on ", ["machine"]],
@@ -7216,11 +7218,6 @@
   "4999654db9f660b2": "Back to document",
   "5957c075ecbc3906": "Preview failed",
   "c93f1b3dfbe58a92": "Too large to browse here",
-  "c1d2d725cc63205d": [
-    "Browsing works up to ",
-    ["size"],
-    ". Save the ZIP to open it in another app."
-  ],
   "ea130b171ebcb8cd": "Download cancelled",
   "bde787813659d239": "The ZIP wasn't downloaded. Try again to list its files.",
   "b401dc3c2f7e61bb": "Couldn't download this ZIP",

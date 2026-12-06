@@ -3076,6 +3076,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             : Effect.void,
         undefined,
         undefined,
+        undefined,
         // Notifications dispatch in order, so the next one proves turn/started was handled.
         (method) =>
           method === "mcpServer/startupStatus/updated"

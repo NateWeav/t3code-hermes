@@ -426,6 +426,9 @@ the MCP form asker to `tools/mcp/elicitation.py` (`b0f050c201`).
 Its `748600bffe` version (`main`, 2026-12-04) is the same change after upstream dropped `Iterator`
 from `tools/context.py`'s imports (`0229d11868`): its live-output binder is annotated with
 `Generator`, as upstream's progress binder now is.
+Its `ba7b9d22ec` version (`main`, 2026-12-06) is the same change after upstream recorded the
+checkouts tools called from `execute_code` work in around each tool call (`2a48d4163c`), in the
+same `with` that binds the live-output sink.
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch

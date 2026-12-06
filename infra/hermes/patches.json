@@ -113,11 +113,6 @@
           "hermesCommit": "6b21d0564de0492e2ebd0d8f63fca86c03b5c892",
           "hermesCommitDate": "2026-11-06T19:53:45Z",
           "file": "acp-editor-delegation/6b21d0564de0.patch"
-        },
-        {
-          "hermesCommit": "ca4360692055bdb4df3a695c164646e528891da8",
-          "hermesCommitDate": "2026-11-06T04:01:15Z",
-          "file": "acp-editor-delegation/ca4360692055.patch"
         }
       ]
     },
@@ -249,16 +244,6 @@
           "hermesCommit": "981791d9d41fd2efde27f563873ce8c48ef1dac6",
           "hermesCommitDate": "2026-11-07T05:18:01Z",
           "file": "acp-editor-clarify/981791d9d41f.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-editor-clarify/90d6b98fd86d.patch"
-        },
-        {
-          "hermesCommit": "44ec783afd1193afb7576d9c01d7fe9d18c87339",
-          "hermesCommitDate": "2026-11-06T03:04:48Z",
-          "file": "acp-editor-clarify/44ec783afd11.patch"
         }
       ]
     },
@@ -267,6 +252,11 @@
       "title": "Live command output",
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
+        {
+          "hermesCommit": "ba7b9d22ec7bf4e98d2075f9c1bdd3ed85cde9ce",
+          "hermesCommitDate": "2026-12-06T07:46:12Z",
+          "file": "acp-terminal-output/ba7b9d22ec7b.patch"
+        },
         {
           "hermesCommit": "748600bffe26774373816926246710b2f2475cde",
           "hermesCommitDate": "2026-12-04T22:23:56Z",
@@ -306,16 +296,6 @@
           "hermesCommit": "778dc708c2374d29d61ae2c127ba8f647e3b3317",
           "hermesCommitDate": "2026-11-14T22:26:10Z",
           "file": "acp-terminal-output/778dc708c237.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-terminal-output/90d6b98fd86d.patch"
-        },
-        {
-          "hermesCommit": "53a6ced422214d07255302a5b900c313af3b677a",
-          "hermesCommitDate": "2026-11-06T03:28:41Z",
-          "file": "acp-terminal-output/53a6ced42221.patch"
         }
       ]
     },
@@ -328,11 +308,6 @@
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
           "file": "acp-active-steering/c700d85c4354.patch"
-        },
-        {
-          "hermesCommit": "ca4360692055bdb4df3a695c164646e528891da8",
-          "hermesCommitDate": "2026-11-06T04:01:15Z",
-          "file": "acp-active-steering/ca4360692055.patch"
         }
       ]
     },
@@ -345,16 +320,6 @@
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
           "file": "acp-unprompted-turns/c700d85c4354.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-unprompted-turns/90d6b98fd86d.patch"
-        },
-        {
-          "hermesCommit": "ca4360692055bdb4df3a695c164646e528891da8",
-          "hermesCommitDate": "2026-11-06T04:01:15Z",
-          "file": "acp-unprompted-turns/ca4360692055.patch"
         }
       ]
     },
@@ -407,16 +372,6 @@
           "hermesCommit": "981791d9d41fd2efde27f563873ce8c48ef1dac6",
           "hermesCommitDate": "2026-11-07T05:18:01Z",
           "file": "acp-command-approval/981791d9d41f.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-command-approval/90d6b98fd86d.patch"
-        },
-        {
-          "hermesCommit": "ca4360692055bdb4df3a695c164646e528891da8",
-          "hermesCommitDate": "2026-11-06T04:01:15Z",
-          "file": "acp-command-approval/ca4360692055.patch"
         }
       ]
     },
@@ -484,16 +439,6 @@
           "hermesCommit": "466591fe65d0257c96083df16fcd39636032304c",
           "hermesCommitDate": "2026-11-09T06:46:20Z",
           "file": "acp-subagent-model-continue/466591fe65d0.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-subagent-model-continue/90d6b98fd86d.patch"
-        },
-        {
-          "hermesCommit": "ca4360692055bdb4df3a695c164646e528891da8",
-          "hermesCommitDate": "2026-11-06T04:01:15Z",
-          "file": "acp-subagent-model-continue/ca4360692055.patch"
         }
       ]
     },
@@ -531,16 +476,6 @@
           "hermesCommit": "466591fe65d0257c96083df16fcd39636032304c",
           "hermesCommitDate": "2026-11-09T06:46:20Z",
           "file": "acp-subagent-approvals/466591fe65d0.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-subagent-approvals/90d6b98fd86d.patch"
-        },
-        {
-          "hermesCommit": "ca4360692055bdb4df3a695c164646e528891da8",
-          "hermesCommitDate": "2026-11-06T04:01:15Z",
-          "file": "acp-subagent-approvals/ca4360692055.patch"
         }
       ]
     },
@@ -570,11 +505,6 @@
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-model-picker-reuse/da9c2bd62fa5.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-model-picker-reuse/90d6b98fd86d.patch"
         }
       ]
     },
@@ -597,11 +527,6 @@
           "hermesCommit": "c9b20d7bc08dec1e10779a06d7d9073bc6e7e418",
           "hermesCommitDate": "2026-11-13T01:12:39Z",
           "file": "acp-context-length-reuse/c9b20d7bc08d.patch"
-        },
-        {
-          "hermesCommit": "90d6b98fd86d20981ee06ddd5b7d93e4320f26a4",
-          "hermesCommitDate": "2026-11-06T07:12:42Z",
-          "file": "acp-context-length-reuse/90d6b98fd86d.patch"
         }
       ]
     },

@@ -1,5 +1,5 @@
 diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
-index 1adcaed863..13391eeb11 100644
+index ca5d1edafa..06168089e7 100644
 --- a/acp_adapter/gateway_server.py
 +++ b/acp_adapter/gateway_server.py
 @@ -120,6 +120,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
@@ -114,76 +114,32 @@ index 0000000000..bae45a4086
 +            "terminal_id": key[1], "exit_code": exit_code if isinstance(exit_code, int) else None, "signal": None}}
 +        await agent._conn.session_update(session_id=editor_id, update=update)
 diff --git a/agent/tool_executor.py b/agent/tool_executor.py
-index 962ce4df09..5bc4f04a7c 100644
+index 2cc40e6eda..eaf3e09346 100644
 --- a/agent/tool_executor.py
 +++ b/agent/tool_executor.py
-@@ -741,9 +741,10 @@ def _dispatch_authorized_once(
+@@ -757,10 +757,11 @@ def _dispatch_authorized_once(
      from agent.terminal_approval_batch import prepare_current_terminal
      prepare_current_terminal(ref)
      _advance_start_order(lambda: _begin_tool_execution(agent, ref, display_index))
--    from agent.tool_progress_relay import bound_tool_progress
-+    from agent.tool_progress_relay import bound_tool_output, bound_tool_progress
+-    from tools.context import bound_tool_progress
++    from tools.context import bound_tool_output, bound_tool_progress
      from tools.connectors.data_use import collect_data_use
--    with bound_tool_progress(agent.tool_progress_callback, ref.name, ref.call_id), collect_data_use() as data_use:
+     from tools.mcp.elicitation import bound_form_asker
+-    with bound_tool_progress(agent.tool_progress_callback, ref.name, ref.call_id), collect_data_use() as data_use, \
 +    with bound_tool_progress(agent.tool_progress_callback, ref.name, ref.call_id), \
-+            bound_tool_output(agent.tool_progress_callback, ref.name, ref.call_id), collect_data_use() as data_use:
++            bound_tool_output(agent.tool_progress_callback, ref.name, ref.call_id), collect_data_use() as data_use, \
+             bound_form_asker(getattr(agent, "clarify_callback", None)), session_worktrees.recording_nested_calls(agent):
          try:
              return _run_with_activity_heartbeat(agent, ref.name, lambda: execute(ref.args))
-         finally:
-diff --git a/agent/tool_progress_relay.py b/agent/tool_progress_relay.py
-index 33bc6e39f8..03c63132d5 100644
---- a/agent/tool_progress_relay.py
-+++ b/agent/tool_progress_relay.py
-@@ -74,3 +74,40 @@ def tool_progress_payload(name: Optional[str], message: Optional[str], kwargs: d
-     return {"tool_id": str(kwargs.get("tool_call_id") or ""), "name": str(name or ""),
-             "progress": float(kwargs.get("progress") or 0.0), "total": kwargs.get("total"),
-             "percent": kwargs.get("percent"), "message": str(message) if message else None}
-+
-+
-+TOOL_OUTPUT_EVENT = "tool.output"
-+
-+OutputReporter = Callable[[str], None]
-+_output: contextvars.ContextVar[Optional[OutputReporter]] = contextvars.ContextVar("tool_output_reporter", default=None)
-+
-+
-+def _output_reporter(callback, tool_name: str, tool_call_id: str) -> OutputReporter:
-+    def report(text: str) -> None:
-+        try:
-+            callback(TOOL_OUTPUT_EVENT, tool_name, None, None, tool_call_id=tool_call_id, text=text)
-+        except Exception:  # health: allow BLE001 -- a UI sink failing must never fail the tool call
-+            logger.debug("tool.output callback failed for %s", tool_name, exc_info=True)
-+    return report
-+
-+
-+@contextlib.contextmanager
-+def bound_tool_output(callback, tool_name: str, tool_call_id: str) -> Iterator[None]:
-+    """Bind this call's live-output sink for the block (no-op when the agent has no progress callback).
-+    The tool decides what to send and how often: ``tools/environments/live_output.py`` for ``terminal``."""
-+    token = _output.set(_output_reporter(callback, tool_name, tool_call_id or "") if callback else None)
-+    try:
-+        yield
-+    finally:
-+        _output.reset(token)
-+
-+
-+def current_tool_output() -> Optional[OutputReporter]:
-+    """The running call's live-output sink (display only, never the model's result), or None."""
-+    return _output.get()
-+
-+
-+def tool_output_payload(name: Optional[str], kwargs: dict) -> dict:
-+    """The ``tool.output`` wire payload: the next piece of a running call's output, in order."""
-+    return {"tool_id": str(kwargs.get("tool_call_id") or ""), "name": str(name or ""),
-+            "text": str(kwargs.get("text") or "")}
 diff --git a/apps/shared/src/gateway-contract.generated.ts b/apps/shared/src/gateway-contract.generated.ts
-index 24680fc7a6..856a8039ce 100644
+index 526b81d498..4b83e11622 100644
 --- a/apps/shared/src/gateway-contract.generated.ts
 +++ b/apps/shared/src/gateway-contract.generated.ts
-@@ -5950,6 +5950,12 @@ export interface ToolProgressPayload {
+@@ -6337,6 +6337,12 @@ export interface ToolProgressPayload {
    percent?: number | null
    message?: string | null
  }
-+/** ``agent.tool_progress_relay.tool_output_payload`` — the next redacted piece of a running foreground ``terminal`` call's output (``tools/environments/live_output.py``), whole lines, at most four per second; display only, the call's result replaces it. */
++/** ``tools.context.tool_output_payload`` — the next redacted piece of a running foreground ``terminal`` call's output (``terminal_backends/live_output.py``), whole lines, at most four per second; display only, the call's result replaces it. */
 +export interface ToolOutputPayload {
 +  tool_id: string
 +  name: string
@@ -192,7 +148,7 @@ index 24680fc7a6..856a8039ce 100644
  /** ``tool_progress._normalize_todo_state`` — full task snapshot. */
  export interface TodoUpdatedPayload {
    todos: unknown[]
-@@ -7277,6 +7283,8 @@ export interface BackendGatewayEventMap {
+@@ -7750,6 +7756,8 @@ export interface BackendGatewayEventMap {
    'tool.complete': ToolCompletePayload
    /** The model is emitting a tool call's arguments. */
    'tool.generating': ToolGeneratingPayload
@@ -201,7 +157,7 @@ index 24680fc7a6..856a8039ce 100644
    /** Tool output was classified as risky (prompt-injection / secret findings). */
    'tool.output_risk': ToolOutputRiskPayload
    /** Live progress of a running tool call (MCP notifications/progress). */
-@@ -7366,6 +7374,7 @@ export const GATEWAY_EVENT_TYPES = [
+@@ -7841,6 +7849,7 @@ export const GATEWAY_EVENT_TYPES = [
    'todo.updated',
    'tool.complete',
    'tool.generating',
@@ -210,16 +166,16 @@ index 24680fc7a6..856a8039ce 100644
    'tool.progress',
    'tool.start',
 diff --git a/apps/shared/src/gateway-contract.openrpc.json b/apps/shared/src/gateway-contract.openrpc.json
-index ee6b03501e..ae9ef4be4c 100644
+index 91c989c7d7..d8b26e6d5d 100644
 --- a/apps/shared/src/gateway-contract.openrpc.json
 +++ b/apps/shared/src/gateway-contract.openrpc.json
-@@ -45145,6 +45145,31 @@
+@@ -48409,6 +48409,31 @@
          "title": "ToolLabelKind",
          "type": "string"
        },
 +      "ToolOutputPayload": {
 +        "additionalProperties": false,
-+        "description": "``agent.tool_progress_relay.tool_output_payload`` \u2014 the next redacted piece of a running\nforeground ``terminal`` call's output (``tools/environments/live_output.py``), whole lines, at\nmost four per second; display only, the call's result replaces it.",
++        "description": "``tools.context.tool_output_payload`` \u2014 the next redacted piece of a running\nforeground ``terminal`` call's output (``terminal_backends/live_output.py``), whole lines, at\nmost four per second; display only, the call's result replaces it.",
 +        "properties": {
 +          "tool_id": {
 +            "title": "Tool Id",
@@ -245,7 +201,7 @@ index ee6b03501e..ae9ef4be4c 100644
        "ToolOutputRiskPayload": {
          "additionalProperties": false,
          "description": "``tool_progress._progress_output_risk``.",
-@@ -50737,6 +50762,18 @@
+@@ -54329,6 +54354,18 @@
          }
        ]
      },
@@ -265,26 +221,237 @@ index ee6b03501e..ae9ef4be4c 100644
        "name": "tool.output_risk",
        "summary": "Tool output was classified as risky (prompt-injection / secret findings).",
 diff --git a/gateway/local_viewer_events.py b/gateway/local_viewer_events.py
-index d90daf24b6..6722caf233 100644
+index d518d31972..b2d5df8121 100644
 --- a/gateway/local_viewer_events.py
 +++ b/gateway/local_viewer_events.py
 @@ -142,6 +142,10 @@ def publish_progress(turn, event_type, name, preview, kwargs) -> None:
-         from agent.tool_progress_relay import tool_progress_payload
+         from tools.context import tool_progress_payload
          turn._publish_execution(event_type, tool_progress_payload(name, preview, kwargs))
          return
 +    if event_type == "tool.output":
-+        from agent.tool_progress_relay import tool_output_payload
++        from tools.context import tool_output_payload
 +        turn._publish_execution("tool.output", tool_output_payload(name, kwargs))
 +        return
      if event_type != "reasoning.available" and event_type not in _MOA_KEYS:
          return
      from gateway.session_cli_turn import classic_cli_turn
+diff --git a/terminal_backends/environment.py b/terminal_backends/environment.py
+index 79542529dc..da785ac44f 100644
+--- a/terminal_backends/environment.py
++++ b/terminal_backends/environment.py
+@@ -501,13 +501,16 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
+     def _wait_for_process(
+         self, proc: ProcessHandle, timeout: int = 120, *,
+         bounded_capture: bool = False, watch_interrupt_tid: int | None = None,
+-        output=None, yield_handler: Callable[[ProcessHandle, str, str], dict] | None = None) -> dict:
++        output=None, yield_handler: Callable[[ProcessHandle, str, str], dict] | None = None,
++        live_output=None) -> dict:
+         """Poll-based wait with interrupt checking and stdout draining (shared, not overridden).
+         ``yield_handler(proc, output_so_far, held_back)``: when the tool thread is asked to yield
+         (``tools.context.request_yield`` — a user message arrived mid-command), the drain
+         thread is stopped, the still-running process is handed to the handler and its dict
+         is returned as the result; the process is NOT killed. ``held_back`` is a secret's partial
+         prefix the snapshot left out: it seeds the next reader, never a result.
++        ``live_output`` (a ``LiveOutput`` fed by *output*'s tee) is flushed while the process runs
++        and once after it exits, for the running tool call's viewers.
+         ``bounded_capture=True`` (foreground terminal-tool path only) retains at most
+         ``tool_output.max_bytes`` in a head/tail window so a verbose subprocess cannot OOM the
+         process; the default keeps full fidelity for internal consumers. Fires the activity
+@@ -571,6 +574,8 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
+                     # The flag tells Hermes' own deadline apart from a command's own ``exit 124``.
+                     return {**self._finalize_wait_result(output, rendered, 124), "hermes_timed_out": True}
+                 touch_activity_if_due(_activity_state, "terminal command running")
++                if live_output is not None:
++                    live_output.flush()
+                 trace.heartbeat()
+                 time.sleep(_poll_sleep)
+                 if _poll_sleep < 0.2 and time.monotonic() >= _fast_until:
+@@ -590,6 +595,8 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
+             proc.stdout.close()
+         except Exception:
+             pass
++        if live_output is not None:
++            live_output.flush(final=True)
+         trace.natural_exit(proc.returncode)
+ 
+         # Join the stdin writer before reading its error list: a child that exits without
+@@ -744,6 +751,8 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
+         parent_activity_cb = get_activity_callback()
+         proc_holder: list = []
+         output_holder: list = []
++        from terminal_backends.live_output import live_output_for
++        live = live_output_for(command, (getattr(self, "_cwd_marker", ""), self._pipe_marker)) if bounded_capture else None
+ 
+         def _spawn_and_wait() -> dict:
+             if parent_activity_cb is not None:
+@@ -768,10 +777,13 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
+                     spawned, bounded_capture, control_marker=self._cwd_fallback_marker if allow_cwd_fallback else "",
+                     trailing_markers=(self._pipe_marker, self._cwd_marker), watch=_SUDO_WATCH)
+                 output_holder.append(output)
++                if live is not None:
++                    output.tee = live.feed
+                 return self._wait_for_process(
+                     spawned, timeout=effective_timeout, bounded_capture=bounded_capture,
+                     watch_interrupt_tid=parent_tid, output=output,
+-                    **({"yield_handler": yield_handler} if yield_handler is not None else {}))
++                    **({"yield_handler": yield_handler} if yield_handler is not None else {}),
++                    **({"live_output": live} if live is not None else {}))
+             finally:
+                 _unregister_foreground_spawn(spawned)
+ 
+diff --git a/terminal_backends/environment_output.py b/terminal_backends/environment_output.py
+index 6c2339e949..2129fe0431 100644
+--- a/terminal_backends/environment_output.py
++++ b/terminal_backends/environment_output.py
+@@ -46,6 +46,9 @@ class _BoundedOutputCollector:
+ 
+     # Hard ceiling on spill file size; protects disk from runaway output.
+     _SPILL_CAP_CHARS = 5_000_000
++    # Sees every stored chunk (control lines cut, exact secrets masked) before retention, and
++    # ``line_end=True`` once what it saw ends where a held-back line break starts (``LiveOutput.feed``).
++    tee: Callable[..., None] | None = None
+ 
+     # Longest control line held back (a path); past it the prefix is plain output.
+     _CONTROL_SCAN_CHARS = 4096
+@@ -183,6 +186,9 @@ class _BoundedOutputCollector:
+         if cut:
+             self._fed_chars += cut
+             self._store_locked(self._scrubber.feed(raw[:cut]))
++        # A held trail starts with the line break a closing control line would follow.
++        if self.tee is not None and self._trail and not self._scrubber.held_back():
++            self.tee("", line_end=True)
+ 
+     # Longest open line kept for the watch; sudo's own lines are far shorter.
+     _WATCH_LINE_CHARS = 4096
+@@ -268,6 +274,8 @@ class _BoundedOutputCollector:
+     def _store_locked(self, text: str) -> None:
+         if not text:
+             return
++        if self.tee is not None:
++            self.tee(text)
+         text_len = len(text)
+         # Spill tee activates at the first overflow, then mirrors every chunk.
+         if self._spill_path is not None and (
+diff --git a/terminal_backends/live_output.py b/terminal_backends/live_output.py
+new file mode 100644
+index 0000000000..07451f071b
+--- /dev/null
++++ b/terminal_backends/live_output.py
+@@ -0,0 +1,108 @@
++"""A foreground command's output while it runs, for the viewers of its ``terminal`` call.
++
++Display only: the model still gets ``finalize_foreground_result``'s output, which also replaces what the
++viewer was shown when the call completes. Each batch gets the same secret redaction as that result, holds
++whole lines (``\\n`` or ``\\r``), and goes out at most every ``_FLUSH_INTERVAL_S``.
++"""
++
++from __future__ import annotations
++
++import threading
++import time
++from typing import Callable, Iterable, Optional
++
++_FLUSH_INTERVAL_S = 0.25
++# A flood keeps only its newest lines per batch: viewers show a tail, and every batch lands in the
++# session's bounded replay ring.
++_MAX_BATCH_CHARS = 8 * 1024
++# A private key spans lines, so a batch boundary could split it past the redaction pattern. Every
++# private-key header holds this (PEM, OpenSSH, ``PGP PRIVATE KEY BLOCK``); a false match only ends the live view.
++_KEY_MARKER = "PRIVATE KEY"
++
++
++class LiveOutput:
++    def __init__(self, emit: Callable[[str], None], command: str, markers: Iterable[str]):
++        self._emit = emit
++        self._command = command
++        # The shell wrapper's cwd/pipe-status lines, printed after the command; the result strips them.
++        self._markers = tuple(marker for marker in markers if marker)
++        self._lock = threading.Lock()
++        self._chunks: list[str] = []
++        self._chars = 0
++        self._scan_tail = ""
++        self._last = 0.0
++        self._done = False
++        self._line_end = False
++
++    def feed(self, text: str, *, line_end: bool = False) -> None:
++        """The drain thread's next decoded chunk; ``line_end``: what arrived so far ends a line whose
++        break the collector holds back (it may start the wrapper's closing control line)."""
++        with self._lock:
++            if self._done:
++                return
++            if line_end or not text:
++                self._line_end = self._line_end or line_end
++                return
++            self._line_end = False
++            scanned = self._scan_tail + text
++            if _KEY_MARKER in scanned:
++                self._stop()
++                return
++            self._scan_tail = scanned[-len(_KEY_MARKER):]
++            self._chunks.append(text)
++            self._chars += len(text)
++            while self._chars > 4 * _MAX_BATCH_CHARS and len(self._chunks) > 1:
++                self._chars -= len(self._chunks.pop(0))
++
++    def flush(self, *, final: bool = False) -> None:
++        """Send what arrived since the last batch; ``final`` once the process has exited."""
++        now = time.monotonic()
++        with self._lock:
++            if self._done or not self._chunks or (not final and now - self._last < _FLUSH_INTERVAL_S):
++                return
++            text = "".join(self._chunks)
++            cut = min((at for marker in self._markers if (at := text.find(marker)) != -1), default=-1)
++            if cut != -1:
++                # The wrapper starts each marker line with its own newline.
++                text = text[:cut].removesuffix("\n")
++                self._stop()
++            elif final:
++                self._stop()
++            elif self._line_end:
++                self._chunks, self._chars = [], 0
++            else:
++                # Hold the last line break back with the partial line after it: it may be the wrapper's.
++                end = max(text.rfind("\n"), text.rfind("\r"))
++                if end <= 0:
++                    return
++                self._chunks, self._chars = [text[end:]], len(text) - end
++                text = text[:end]
++            self._last = now
++        if len(text) > _MAX_BATCH_CHARS:
++            text = text[-_MAX_BATCH_CHARS:]
++            text = text[max(text.find("\n"), 0):]
++        if text:
++            self._emit(_redacted(text, self._command))
++
++    def _stop(self) -> None:
++        self._done = True
++        self._chunks, self._chars = [], 0
++
++
++def _redacted(text: str, command: str) -> str:
++    """The result's redaction (``finalize_foreground_result``), keeping colour unless an escape
++    sequence split a secret the plain text shows."""
++    from agent.redact import redact_terminal_output
++    from utils.text import strip_ansi
++    shown = redact_terminal_output(text, command)
++    if "\x1b" not in text:
++        return shown
++    plain = redact_terminal_output(strip_ansi(text), command)
++    return shown if strip_ansi(shown) == plain else plain
++
++
++def live_output_for(command: str, markers: Iterable[str]) -> Optional[LiveOutput]:
++    """A ``LiveOutput`` for the running tool call's viewers, or None when nothing listens."""
++    from tools.context import current_tool_output
++    emit = current_tool_output()
++    return None if emit is None else LiveOutput(emit, command, markers)
 diff --git a/tests/acp_adapter/test_gateway_terminal_output.py b/tests/acp_adapter/test_gateway_terminal_output.py
 new file mode 100644
-index 0000000000..4d967f85f0
+index 0000000000..23ef810487
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_terminal_output.py
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,169 @@
 +"""A foreground ``terminal`` command's output reaches an editor while it runs.
 +
 +The real terminal tool runs a real shell command through the local backend; its live output goes
@@ -302,12 +469,14 @@ index 0000000000..4d967f85f0
 +
 +import tools.terminal_tool as terminal_tool_module
 +from acp_adapter.gateway_server import GatewayACPAgent
-+from agent.tool_progress_relay import bound_tool_output
 +from gateway.config import Platform
 +from gateway.run_turn_runner import TurnRunner
-+from tools.ansi_strip import strip_ansi
-+from tools.environments.live_output import LiveOutput
-+from tools.environments.local import LocalEnvironment
++from utils.text import strip_ansi
++from tools.context import bound_tool_output
++from terminal_backends.environment_output import _BoundedOutputCollector
++from terminal_backends.environment_session_env import _cwd_fallback_marker
++from terminal_backends.live_output import LiveOutput
++from terminal_backends.local import LocalEnvironment
 +
 +TOKEN = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 +
@@ -440,209 +609,77 @@ index 0000000000..4d967f85f0
 +    live.feed(f"{rest}after\n")
 +    live.flush(final=True)
 +    assert sent == ["before"]
-diff --git a/tools/environments/base.py b/tools/environments/base.py
-index bcb2ba0ae8..dfdf6cf699 100644
---- a/tools/environments/base.py
-+++ b/tools/environments/base.py
-@@ -508,12 +508,15 @@ class BaseEnvironment(ABC):
-     def _wait_for_process(
-         self, proc: ProcessHandle, timeout: int = 120, *,
-         bounded_capture: bool = False, watch_interrupt_tid: int | None = None,
--        output=None, yield_handler: Callable[[ProcessHandle, str], dict] | None = None) -> dict:
-+        output=None, yield_handler: Callable[[ProcessHandle, str], dict] | None = None,
-+        live_output=None) -> dict:
-         """Poll-based wait with interrupt checking and stdout draining (shared, not overridden).
-         ``yield_handler(proc, output_so_far)``: when the tool thread is asked to yield
-         (``tools.interrupt.request_yield`` — a user message arrived mid-command), the drain
-         thread is stopped, the still-running process is handed to the handler and its dict
-         is returned as the result; the process is NOT killed.
-+        ``live_output`` (a ``LiveOutput`` fed by *output*'s tee) is flushed while the process runs
-+        and once after it exits, for the running tool call's viewers.
-         ``bounded_capture=True`` (foreground terminal-tool path only) retains at most
-         ``tool_output.max_bytes`` in a head/tail window so a verbose subprocess cannot OOM the
-         process; the default keeps full fidelity for internal consumers. Fires the activity
-@@ -575,6 +578,8 @@ class BaseEnvironment(ABC):
-                     # The flag tells Hermes' own deadline apart from a command's own ``exit 124``.
-                     return {**self._finalize_wait_result(output, rendered, 124), "hermes_timed_out": True}
-                 touch_activity_if_due(_activity_state, "terminal command running")
-+                if live_output is not None:
-+                    live_output.flush()
-                 trace.heartbeat()
-                 time.sleep(_poll_sleep)
-                 if _poll_sleep < 0.2:
-@@ -594,6 +599,8 @@ class BaseEnvironment(ABC):
-             proc.stdout.close()
-         except Exception:
-             pass
-+        if live_output is not None:
-+            live_output.flush(final=True)
-         trace.natural_exit(proc.returncode)
++
++
++def test_the_sandbox_cwd_fallback_notice_is_never_streamed():
++    """A sandbox prints its cwd-fallback line ahead of the command's output; the collector cuts it."""
++    sent, marker = [], _cwd_fallback_marker("s")
++    live = LiveOutput(sent.append, "pwd", ())
++    output = _BoundedOutputCollector(1000, control_marker=marker)
++    output.tee = live.feed
++    for chunk in (f"\n{marker[:9]}", f"{marker[9:]}/srv{marker}\n", "/srv\n"):
++        output.append(chunk)
++    live.flush(final=True)
++    assert sent == ["/srv\n"] and output.control_value == "/srv"
+diff --git a/tools/context.py b/tools/context.py
+index 3678e88627..10f821d4d3 100644
+--- a/tools/context.py
++++ b/tools/context.py
+@@ -523,6 +523,43 @@ def tool_progress_payload(name: Optional[str], message: Optional[str], kwargs: d
+             "percent": kwargs.get("percent"), "message": str(message) if message else None}
  
-         # Join the stdin writer before reading its error list: a child that exits without
-@@ -716,6 +723,8 @@ class BaseEnvironment(ABC):
-         parent_activity_cb = get_activity_callback()
-         proc_holder: list = []
-         output_holder: list = []
-+        from tools.environments.live_output import live_output_for
-+        live = live_output_for(command, (getattr(self, "_cwd_marker", ""), self._pipe_marker)) if bounded_capture else None
  
-         def _spawn_and_wait() -> dict:
-             if parent_activity_cb is not None:
-@@ -732,11 +741,14 @@ class BaseEnvironment(ABC):
-                 self._force_kill_process(spawned)
-             output = _new_output_collector(spawned, bounded_capture)
-             output_holder.append(output)
-+            if live is not None:
-+                output.tee = live.feed
-             try:
-                 return self._wait_for_process(
-                     spawned, timeout=effective_timeout, bounded_capture=bounded_capture,
-                     watch_interrupt_tid=parent_tid, output=output,
--                    **({"yield_handler": yield_handler} if yield_handler is not None else {}))
-+                    **({"yield_handler": yield_handler} if yield_handler is not None else {}),
-+                    **({"live_output": live} if live is not None else {}))
-             finally:
-                 with _live_foreground_cond:
-                     _live_foreground.pop(id(spawned), None)
-diff --git a/tools/environments/base_output.py b/tools/environments/base_output.py
-index 7c7c5db8c2..3c5f0a4bae 100644
---- a/tools/environments/base_output.py
-+++ b/tools/environments/base_output.py
-@@ -33,6 +33,8 @@ class _BoundedOutputCollector:
++TOOL_OUTPUT_EVENT = "tool.output"
++
++OutputReporter = Callable[[str], None]
++_output: contextvars.ContextVar[Optional[OutputReporter]] = contextvars.ContextVar("tool_output_reporter", default=None)
++
++
++def _output_reporter(callback, tool_name: str, tool_call_id: str) -> OutputReporter:
++    def report(text: str) -> None:
++        try:
++            callback(TOOL_OUTPUT_EVENT, tool_name, None, None, tool_call_id=tool_call_id, text=text)
++        except Exception:  # health: allow BLE001 -- a UI sink failing must never fail the tool call
++            logger.debug("tool.output callback failed for %s", tool_name, exc_info=True)
++    return report
++
++
++@contextlib.contextmanager
++def bound_tool_output(callback, tool_name: str, tool_call_id: str) -> Generator[None, None, None]:
++    """Bind this call's live-output sink for the block (no-op when the agent has no progress callback).
++    The tool decides what to send and how often: ``terminal_backends/live_output.py`` for ``terminal``."""
++    token = _output.set(_output_reporter(callback, tool_name, tool_call_id or "") if callback else None)
++    try:
++        yield
++    finally:
++        _output.reset(token)
++
++
++def current_tool_output() -> Optional[OutputReporter]:
++    """The running call's live-output sink (display only, never the model's result), or None."""
++    return _output.get()
++
++
++def tool_output_payload(name: Optional[str], kwargs: dict) -> dict:
++    """The ``tool.output`` wire payload: the next piece of a running call's output, in order."""
++    return {"tool_id": str(kwargs.get("tool_call_id") or ""), "name": str(name or ""),
++            "text": str(kwargs.get("text") or "")}
++
++
+ # --- Call identity ---
  
-     # Hard ceiling on spill file size; protects disk from runaway output.
-     _SPILL_CAP_CHARS = 5_000_000
-+    # Sees every chunk before retention (``LiveOutput.feed``); never changes what is retained.
-+    tee: Callable[[str], None] | None = None
- 
-     def __init__(self, max_chars: int, spill_path: Path | None = None):
-         self.max_chars = max(1, int(max_chars))
-@@ -101,6 +103,8 @@ class _BoundedOutputCollector:
-     def append(self, text: str) -> None:
-         if not text:
-             return
-+        if self.tee is not None:
-+            self.tee(text)
-         with self._lock:
-             text_len = len(text)
-             # Spill tee activates at the first overflow, then mirrors every chunk.
-diff --git a/tools/environments/live_output.py b/tools/environments/live_output.py
-new file mode 100644
-index 0000000000..2ae4de0425
---- /dev/null
-+++ b/tools/environments/live_output.py
-@@ -0,0 +1,100 @@
-+"""A foreground command's output while it runs, for the viewers of its ``terminal`` call.
-+
-+Display only: the model still gets ``finalize_foreground_result``'s output, which also replaces what the
-+viewer was shown when the call completes. Each batch gets the same secret redaction as that result, holds
-+whole lines (``\\n`` or ``\\r``), and goes out at most every ``_FLUSH_INTERVAL_S``.
-+"""
-+
-+from __future__ import annotations
-+
-+import threading
-+import time
-+from typing import Callable, Iterable, Optional
-+
-+_FLUSH_INTERVAL_S = 0.25
-+# A flood keeps only its newest lines per batch: viewers show a tail, and every batch lands in the
-+# session's bounded replay ring.
-+_MAX_BATCH_CHARS = 8 * 1024
-+# A private key spans lines, so a batch boundary could split it past the redaction pattern. Every
-+# private-key header holds this (PEM, OpenSSH, ``PGP PRIVATE KEY BLOCK``); a false match only ends the live view.
-+_KEY_MARKER = "PRIVATE KEY"
-+
-+
-+class LiveOutput:
-+    def __init__(self, emit: Callable[[str], None], command: str, markers: Iterable[str]):
-+        self._emit = emit
-+        self._command = command
-+        # The shell wrapper's cwd/pipe-status lines, printed after the command; the result strips them.
-+        self._markers = tuple(marker for marker in markers if marker)
-+        self._lock = threading.Lock()
-+        self._chunks: list[str] = []
-+        self._chars = 0
-+        self._scan_tail = ""
-+        self._last = 0.0
-+        self._done = False
-+
-+    def feed(self, text: str) -> None:
-+        """The drain thread's next decoded chunk."""
-+        with self._lock:
-+            if self._done:
-+                return
-+            scanned = self._scan_tail + text
-+            if _KEY_MARKER in scanned:
-+                self._stop()
-+                return
-+            self._scan_tail = scanned[-len(_KEY_MARKER):]
-+            self._chunks.append(text)
-+            self._chars += len(text)
-+            while self._chars > 4 * _MAX_BATCH_CHARS and len(self._chunks) > 1:
-+                self._chars -= len(self._chunks.pop(0))
-+
-+    def flush(self, *, final: bool = False) -> None:
-+        """Send what arrived since the last batch; ``final`` once the process has exited."""
-+        now = time.monotonic()
-+        with self._lock:
-+            if self._done or not self._chunks or (not final and now - self._last < _FLUSH_INTERVAL_S):
-+                return
-+            text = "".join(self._chunks)
-+            cut = min((at for marker in self._markers if (at := text.find(marker)) != -1), default=-1)
-+            if cut != -1:
-+                # The wrapper starts each marker line with its own newline.
-+                text = text[:cut].removesuffix("\n")
-+                self._stop()
-+            elif final:
-+                self._stop()
-+            else:
-+                # Hold the last line break back with the partial line after it: it may be the wrapper's.
-+                end = max(text.rfind("\n"), text.rfind("\r"))
-+                if end <= 0:
-+                    return
-+                self._chunks, self._chars = [text[end:]], len(text) - end
-+                text = text[:end]
-+            self._last = now
-+        if len(text) > _MAX_BATCH_CHARS:
-+            text = text[-_MAX_BATCH_CHARS:]
-+            text = text[max(text.find("\n"), 0):]
-+        if text:
-+            self._emit(_redacted(text, self._command))
-+
-+    def _stop(self) -> None:
-+        self._done = True
-+        self._chunks, self._chars = [], 0
-+
-+
-+def _redacted(text: str, command: str) -> str:
-+    """The result's redaction (``finalize_foreground_result``), keeping colour unless an escape
-+    sequence split a secret the plain text shows."""
-+    from agent.redact import redact_terminal_output
-+    from tools.ansi_strip import strip_ansi
-+    shown = redact_terminal_output(text, command)
-+    if "\x1b" not in text:
-+        return shown
-+    plain = redact_terminal_output(strip_ansi(text), command)
-+    return shown if strip_ansi(shown) == plain else plain
-+
-+
-+def live_output_for(command: str, markers: Iterable[str]) -> Optional[LiveOutput]:
-+    """A ``LiveOutput`` for the running tool call's viewers, or None when nothing listens."""
-+    from agent.tool_progress_relay import current_tool_output
-+    emit = current_tool_output()
-+    return None if emit is None else LiveOutput(emit, command, markers)
+ class CallHookKwargs(TypedDict):
 diff --git a/tui_gateway/contracts/events.py b/tui_gateway/contracts/events.py
-index 4fc6964c1f..d143632d38 100644
+index 4ab65f166a..74c8f3aa6f 100644
 --- a/tui_gateway/contracts/events.py
 +++ b/tui_gateway/contracts/events.py
-@@ -470,6 +470,19 @@ class ToolProgressPayload(Payload):
+@@ -499,6 +499,19 @@ class ToolProgressPayload(Payload):
  event("tool.progress", ToolProgressPayload, doc="Live progress of a running tool call (MCP notifications/progress).")
  
  
 +class ToolOutputPayload(Payload):
-+    """``agent.tool_progress_relay.tool_output_payload`` — the next redacted piece of a running
-+    foreground ``terminal`` call's output (``tools/environments/live_output.py``), whole lines, at
++    """``tools.context.tool_output_payload`` — the next redacted piece of a running
++    foreground ``terminal`` call's output (``terminal_backends/live_output.py``), whole lines, at
 +    most four per second; display only, the call's result replaces it."""
 +
 +    tool_id: str

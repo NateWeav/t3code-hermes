@@ -241,5 +241,9 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
   if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  // Fork: the CLI is `t3-hermes`; the list keeps upstream's `t3` paths so syncs merge cleanly.
+  if (subject === "t3-hermes" || subject.startsWith("t3-hermes ")) {
+    if (T3_CLI_COMMANDS.includes(`t3${subject.slice("t3-hermes".length)}`)) return subject;
+  }
   return resolveT3ToolName(subject, toolNames) ?? "general";
 };

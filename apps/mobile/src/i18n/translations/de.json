@@ -10037,7 +10037,6 @@
   "ce2136b36f87b655": "Verbinde diese Umgebung, um ihre Einstellungen zu ändern.",
   "982f001ae8ae0e6c": "Dynamische Workflows zur mobilen App hinzufügen",
   "13bd2f6aaa42b18b": "Studio-Mac",
-  "0a1c9427cbd01f9d": "Kurze Frage zur Seitenleiste",
   "a8c4fb20a2f35c12": "Den unzuverlässigen Deploy-Check reparieren",
   "a13bc493a12e15a3": "Vorschau",
   "1b3952af39e1aec8": "Anordnung",
@@ -11704,7 +11703,6 @@
   "e7de49df44a55333": "Verwerfen",
   "4eee0e126aaba815": "Aufgeweckt-Hinweis schließen",
   "3b5b5a99c61ce092": "Aufgeweckt",
-  "eb9aaa1c6dc69dd7": [["label"], " (", ["count"], ")"],
   "2901319785f41e37": [["title"], " verwerfen"],
   "70989c70aca57392": "Nicht gesendet",
   "6ca37631ec036fbf": "Öffnet den Entwurf im Eingabefeld für neue Aufgaben. Nach links wischen zum Verwerfen.",
@@ -13626,5 +13624,11 @@
         "other": ["Versucht, MCP-Server ", ["count"], "-mal zu prüfen"]
       }
     ]
-  ]
+  ],
+  "206e7ded56e57bd0": "In Fotos gesichert",
+  "3ddbe29369a0f958": "Video ist zu groß, um es als Datei zu teilen",
+  "83eb023509d8d7e6": "Videos über 50 MB können nicht direkt geteilt werden. Sichere es stattdessen in Fotos oder teile einen temporären Link (Empfänger müssen diesen Server erreichen können).",
+  "9c628cb3fde9da73": "Videos über 50 MB können nicht direkt geteilt werden. Speichere es stattdessen auf deinem Gerät oder teile einen temporären Link (Empfänger müssen diesen Server erreichen können).",
+  "c8e72948aaef7156": "Gesichert",
+  "d7607321ec3bd1a8": "Sichern"
 }

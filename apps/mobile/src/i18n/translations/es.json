@@ -10023,7 +10023,6 @@
   "ce2136b36f87b655": "Conecta este entorno para cambiar sus ajustes.",
   "982f001ae8ae0e6c": "Añadir flujos de trabajo dinámicos a la app móvil",
   "13bd2f6aaa42b18b": "Mac del estudio",
-  "0a1c9427cbd01f9d": "Pregunta rápida sobre la barra lateral",
   "a8c4fb20a2f35c12": "Arreglar la comprobación de despliegue inestable",
   "a13bc493a12e15a3": "Vista previa",
   "1b3952af39e1aec8": "Disposición",
@@ -11662,7 +11661,6 @@
   "e7de49df44a55333": "Descartar",
   "4eee0e126aaba815": "Descartar notificación de reactivación",
   "3b5b5a99c61ce092": "Reactivado",
-  "eb9aaa1c6dc69dd7": [["label"], " (", ["count"], ")"],
   "2901319785f41e37": ["Descartar ", ["title"]],
   "70989c70aca57392": "Sin enviar",
   "6ca37631ec036fbf": "Abre el borrador en el cuadro de mensaje de la tarea nueva. Desliza a la izquierda para descartarlo.",
@@ -13588,5 +13586,11 @@
         "other": ["Intentó revisar los servidores MCP ", ["count"], " veces"]
       }
     ]
-  ]
+  ],
+  "206e7ded56e57bd0": "Guardado en Fotos",
+  "3ddbe29369a0f958": "El video es demasiado grande para compartirlo como archivo",
+  "83eb023509d8d7e6": "Los videos de más de 50 MB no se pueden compartir directamente. Guárdalo en Fotos o comparte un enlace temporal (los destinatarios deben poder acceder a este servidor).",
+  "9c628cb3fde9da73": "Los videos de más de 50 MB no se pueden compartir directamente. Guárdalo en tu dispositivo o comparte un enlace temporal (los destinatarios deben poder acceder a este servidor).",
+  "c8e72948aaef7156": "Guardado",
+  "d7607321ec3bd1a8": "Guardar"
 }

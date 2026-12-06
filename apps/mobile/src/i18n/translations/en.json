@@ -9845,7 +9845,6 @@
   "ce2136b36f87b655": "Connect this environment to change its settings.",
   "982f001ae8ae0e6c": "Add dynamic workflows to mobile",
   "13bd2f6aaa42b18b": "Studio Mac",
-  "0a1c9427cbd01f9d": "Quick question about the sidebar",
   "a8c4fb20a2f35c12": "Fix the flaky deploy check",
   "a13bc493a12e15a3": "Preview",
   "1b3952af39e1aec8": "Layout",
@@ -11466,7 +11465,6 @@
   "e7de49df44a55333": "Discard",
   "4eee0e126aaba815": "Dismiss Woke notification",
   "3b5b5a99c61ce092": "Woke",
-  "eb9aaa1c6dc69dd7": [["label"], " (", ["count"], ")"],
   "2901319785f41e37": ["Discard ", ["title"]],
   "70989c70aca57392": "Unsent",
   "6ca37631ec036fbf": "Opens the draft in the new task composer. Swipe left to discard.",
@@ -13373,5 +13371,11 @@
         "other": ["Tried to check MCP servers ", ["count"], " times"]
       }
     ]
-  ]
+  ],
+  "206e7ded56e57bd0": "Saved to Photos",
+  "3ddbe29369a0f958": "Video is too large to share as a file",
+  "83eb023509d8d7e6": "Videos over 50 MB cannot be shared directly. Save it to Photos instead, or share a temporary link (recipients must be able to reach this server).",
+  "9c628cb3fde9da73": "Videos over 50 MB cannot be shared directly. Save it to your device instead, or share a temporary link (recipients must be able to reach this server).",
+  "c8e72948aaef7156": "Saved",
+  "d7607321ec3bd1a8": "Save"
 }

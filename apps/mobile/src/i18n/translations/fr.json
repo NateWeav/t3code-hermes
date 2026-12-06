@@ -10068,7 +10068,6 @@
   "ce2136b36f87b655": "Connectez cet environnement pour modifier ses paramètres.",
   "982f001ae8ae0e6c": "Ajouter des workflows dynamiques à l’app mobile",
   "13bd2f6aaa42b18b": "Mac du studio",
-  "0a1c9427cbd01f9d": "Petite question sur la barre latérale",
   "a8c4fb20a2f35c12": "Corriger la vérification de déploiement instable",
   "a13bc493a12e15a3": "Aperçu",
   "1b3952af39e1aec8": "Disposition",
@@ -11711,7 +11710,6 @@
   "e7de49df44a55333": "Abandonner",
   "4eee0e126aaba815": "Ignorer la notification Réveillé",
   "3b5b5a99c61ce092": "Réveillé",
-  "eb9aaa1c6dc69dd7": [["label"], " (", ["count"], ")"],
   "2901319785f41e37": ["Supprimer ", ["title"]],
   "70989c70aca57392": "Non envoyées",
   "6ca37631ec036fbf": "Ouvre le brouillon dans la zone de saisie de nouvelle tâche. Balayez vers la gauche pour le supprimer.",
@@ -13633,5 +13631,11 @@
         "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
       }
     ]
-  ]
+  ],
+  "206e7ded56e57bd0": "Enregistré dans Photos",
+  "3ddbe29369a0f958": "La vidéo est trop volumineuse pour être partagée en tant que fichier",
+  "83eb023509d8d7e6": "Les vidéos de plus de 50 Mo ne peuvent pas être partagées directement. Enregistrez-la dans Photos ou partagez un lien temporaire (les destinataires doivent pouvoir accéder à ce serveur).",
+  "9c628cb3fde9da73": "Les vidéos de plus de 50 Mo ne peuvent pas être partagées directement. Enregistrez-la sur votre appareil ou partagez un lien temporaire (les destinataires doivent pouvoir accéder à ce serveur).",
+  "c8e72948aaef7156": "Enregistré",
+  "d7607321ec3bd1a8": "Enregistrer"
 }

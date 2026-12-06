@@ -9937,7 +9937,6 @@
   "ce2136b36f87b655": "Anslut den här miljön för att ändra dess inställningar.",
   "982f001ae8ae0e6c": "Lägg till dynamiska arbetsflöden i mobilappen",
   "13bd2f6aaa42b18b": "Studio-Mac",
-  "0a1c9427cbd01f9d": "Snabb fråga om sidofältet",
   "a8c4fb20a2f35c12": "Fixa den instabila deploy-kontrollen",
   "a13bc493a12e15a3": "Förhandsvisning",
   "1b3952af39e1aec8": "Layout",
@@ -11564,7 +11563,6 @@
   "e7de49df44a55333": "Kasta",
   "4eee0e126aaba815": "Stäng aviseringen Väckt",
   "3b5b5a99c61ce092": "Väckt",
-  "eb9aaa1c6dc69dd7": [["label"], " (", ["count"], ")"],
   "2901319785f41e37": ["Kasta ", ["title"]],
   "70989c70aca57392": "Ej skickade",
   "6ca37631ec036fbf": "Öppnar utkastet i inmatningsfältet för ny uppgift. Svep åt vänster för att kasta.",
@@ -13446,5 +13444,11 @@
         "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
       }
     ]
-  ]
+  ],
+  "206e7ded56e57bd0": "Sparat i Bilder",
+  "3ddbe29369a0f958": "Videon är för stor för att delas som fil",
+  "83eb023509d8d7e6": "Videor över 50 MB kan inte delas direkt. Spara den i Bilder i stället eller dela en tillfällig länk (mottagarna måste kunna nå den här servern).",
+  "9c628cb3fde9da73": "Videor över 50 MB kan inte delas direkt. Spara den på enheten i stället eller dela en tillfällig länk (mottagarna måste kunna nå den här servern).",
+  "c8e72948aaef7156": "Sparad",
+  "d7607321ec3bd1a8": "Spara"
 }

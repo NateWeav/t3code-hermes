@@ -2,6 +2,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 
 import { formatContextWindowTokens } from "~/lib/contextWindow";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -70,6 +71,7 @@ const CHART_INSET = 3;
 /** Live rate, chart, and the turn so far. */
 function RunThroughputSection({ threadRef }: { threadRef: ScopedThreadRef }) {
   const throughput = useRunThroughput(threadRef);
+  const formattingLocale = useFormattingLocale();
   if (!throughput) return null;
   const line = chartLine(throughput.history);
   const rows = [
@@ -77,7 +79,9 @@ function RunThroughputSection({ threadRef }: { threadRef: ScopedThreadRef }) {
     ["Peak", formatRate(throughput.peakTokensPerSecond)],
     [
       "Output tokens",
-      throughput.outputTokens > 0 ? formatContextWindowTokens(throughput.outputTokens) : "-",
+      throughput.outputTokens > 0
+        ? formatContextWindowTokens(throughput.outputTokens, formattingLocale)
+        : "-",
     ],
     // Only providers that mark their responses report it.
     ...(throughput.timeToFirstTokenMs === undefined

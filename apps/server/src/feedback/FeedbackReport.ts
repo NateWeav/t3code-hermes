@@ -148,6 +148,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 auth session list",
   "t3 auth session revoke",
   "t3 environment",
+  "t3 environment name",
   "t3 environment link",
   "t3 environment list",
   "t3 environment unlink",
@@ -207,6 +208,9 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 connect login",
   "t3 connect logout",
   "t3 connect publish",
+  "t3 connect request",
+  "t3 connect request status",
+  "t3 connect request cancel",
   "t3 connect status",
   "t3 connect unlink",
 ];
@@ -237,5 +241,9 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
   if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  // Fork: the CLI is `t3-hermes`; the list keeps upstream's `t3` paths so syncs merge cleanly.
+  if (subject === "t3-hermes" || subject.startsWith("t3-hermes ")) {
+    if (T3_CLI_COMMANDS.includes(`t3${subject.slice("t3-hermes".length)}`)) return subject;
+  }
   return resolveT3ToolName(subject, toolNames) ?? "general";
 };

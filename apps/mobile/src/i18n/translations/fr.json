@@ -1,4 +1,6 @@
 {
+  "20bcb51b72f81d18": "Charger quand même",
+  "ff043b6f11a3c75e": "Ce fichier est trop volumineux pour être prévisualisé.",
   "58340a699c9ec941": "Discussion annexe",
   "ee478f4526b4ca8f": "Fil",
   "e059497cb4d3306a": ["Fil sur ", ["machine"]],
@@ -7410,11 +7412,6 @@
   "4999654db9f660b2": "Retour au document",
   "5957c075ecbc3906": "Échec de l’aperçu",
   "c93f1b3dfbe58a92": "Trop volumineux pour être parcouru ici",
-  "c1d2d725cc63205d": [
-    "Le parcours fonctionne jusqu’à ",
-    ["size"],
-    ". Enregistrez le ZIP pour l’ouvrir dans une autre app."
-  ],
   "ea130b171ebcb8cd": "Téléchargement annulé",
   "bde787813659d239": "Le ZIP n’a pas été téléchargé. Réessayez pour lister ses fichiers.",
   "b401dc3c2f7e61bb": "Impossible de télécharger ce ZIP",

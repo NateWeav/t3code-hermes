@@ -10014,7 +10014,6 @@
   "ce2136b36f87b655": "Conecte este ambiente para alterar as configurações dele.",
   "982f001ae8ae0e6c": "Adicionar fluxos de trabalho dinâmicos ao app móvel",
   "13bd2f6aaa42b18b": "Mac do estúdio",
-  "0a1c9427cbd01f9d": "Pergunta rápida sobre a barra lateral",
   "a8c4fb20a2f35c12": "Corrigir a verificação de deploy instável",
   "a13bc493a12e15a3": "Prévia",
   "1b3952af39e1aec8": "Disposição",
@@ -11663,7 +11662,6 @@
   "e7de49df44a55333": "Descartar",
   "4eee0e126aaba815": "Dispensar notificação de despertar",
   "3b5b5a99c61ce092": "Despertou",
-  "eb9aaa1c6dc69dd7": [["label"], " (", ["count"], ")"],
   "2901319785f41e37": ["Descartar ", ["title"]],
   "70989c70aca57392": "Não enviadas",
   "6ca37631ec036fbf": "Abre o rascunho no editor de nova tarefa. Deslize para a esquerda para descartar.",
@@ -13576,5 +13574,11 @@
         "other": ["Tentou verificar os servidores MCP ", ["count"], " vezes"]
       }
     ]
-  ]
+  ],
+  "206e7ded56e57bd0": "Salvo em Fotos",
+  "3ddbe29369a0f958": "O vídeo é grande demais para compartilhar como arquivo",
+  "83eb023509d8d7e6": "Vídeos com mais de 50 MB não podem ser compartilhados diretamente. Salve em Fotos ou compartilhe um link temporário (os destinatários precisam conseguir acessar este servidor).",
+  "9c628cb3fde9da73": "Vídeos com mais de 50 MB não podem ser compartilhados diretamente. Salve no dispositivo ou compartilhe um link temporário (os destinatários precisam conseguir acessar este servidor).",
+  "c8e72948aaef7156": "Salvo",
+  "d7607321ec3bd1a8": "Salvar"
 }

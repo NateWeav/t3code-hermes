@@ -181,7 +181,8 @@ describe("searchSettings", () => {
       )
       .map((item) => item.id);
 
-    expect(blockedInAllScope).toEqual(["worktree-fast-checkout"]);
+    // Fork: "Tell agents your device" hides in All environments unless every machine supports it.
+    expect(blockedInAllScope).toEqual(["worktree-fast-checkout", "message-sent-from-device"]);
   });
 
   it("opens commit and pull request writing targets from project and checkout scopes", () => {

@@ -241,6 +241,10 @@ is the same on newer `main` and that patch's `ff2591a04602` version. Its `c700d8
 (`main`, 2026-12-01) is the same on upstream's `agent/subagents/child_run.py` (`4ae91d1a13`) and that
 patch's `c700d85c43` version. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same in `approval/gateway_wait.py`, where
 upstream moved the approval gate (`074383f218`), on the `2a99d9c5d7` versions of the patches before it.
+Its `c6cb6ebd52` version (`main`, 2026-12-07) is the same change after upstream raised every gateway
+approval card through `GatewayACPAgent._ask_card`, which closes the card when the prompt settles
+elsewhere (`48e5655532`): the subagent `_meta` now passes through that helper to
+`request_permission`.
 
 ## `acp-fast-mode`
 

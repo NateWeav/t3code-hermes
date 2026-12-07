@@ -392,10 +392,6 @@
       "types": "./src/state/deviceHubAccess.ts",
       "default": "./src/state/deviceHubAccess.ts"
     },
-    "./state/thread-move": {
-      "types": "./src/state/threadMove.ts",
-      "default": "./src/state/threadMove.ts"
-    },
     "./state/previewTunnel": {
       "types": "./src/state/previewTunnel.ts",
       "default": "./src/state/previewTunnel.ts"

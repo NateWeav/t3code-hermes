@@ -114,6 +114,7 @@ export function startThreadNotifications(
   // Unseen background alerts, badged whether or not the OS notification was allowed.
   const pending = new Map<string, PendingAttention>();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
+  let notificationSequence = 0;
 
   // The opt-in Tab status dots setting colors the badge by the most severe pending alert.
   let statusDots = getClientSettings().tabStatusDots;
@@ -288,13 +289,16 @@ export function startThreadNotifications(
       onAttention(environmentId, tag, badgeKind, null, thread);
       return;
     }
+    const windows = isWindowsPlatform(navigator.platform);
     try {
       const notification = new Notification(title, {
         body: thread.title,
-        tag,
+        // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
+        // onAttention closes the thread's previous one instead.
+        tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
         silent: true,
         // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && isWindowsPlatform(navigator.platform),
+        requireInteraction: kind === "completion" && windows,
       });
       onAttention(environmentId, tag, badgeKind, notification, thread);
       notification.addEventListener("click", () => {

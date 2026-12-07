@@ -68,6 +68,8 @@ interface PendingAttention {
   readonly threadId?: ThreadId;
   readonly kind: AttentionKind;
   readonly notification: Notification | null;
+  /** The thread's last visit when alerted; unset for alerts with no thread. */
+  readonly visitedAtMs?: number;
 }
 
 /** Records an alert the user has not seen yet because the window was in the background. */
@@ -126,21 +128,32 @@ export function startThreadNotifications(
     }
     setNotificationBadge(pending.size, { kind, blink });
   };
+  const visitedAtMs = (thread: EnvironmentThreadShell) =>
+    thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
   const onAttention = (
     environmentId: EnvironmentId,
     tag: string,
     kind: AttentionKind,
     notification: Notification | null,
-    threadId?: ThreadId,
+    thread?: EnvironmentThreadShell,
   ) => {
     pending.get(tag)?.notification?.close();
     pending.set(tag, {
       environmentId,
-      ...(threadId === undefined ? {} : { threadId }),
+      ...(thread === undefined ? {} : { threadId: thread.id, visitedAtMs: visitedAtMs(thread) }),
       kind,
       notification,
     });
     syncBadge(kind !== "completion");
+  };
+  // Visits are only recorded while a window is focused, so a later visit means another client read it.
+  const closeVisitedPending = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
+    const tag = threadNotificationTag(environmentId, thread.id);
+    const entry = pending.get(tag);
+    if (entry?.visitedAtMs === undefined || !(visitedAtMs(thread) > entry.visitedAtMs)) return;
+    entry.notification?.close();
+    pending.delete(tag);
+    syncBadge();
   };
   // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
   const openToasts = new Map<string, Array<ToastId>>();
@@ -272,7 +285,7 @@ export function startThreadNotifications(
       typeof Notification === "undefined" ||
       Notification.permission !== "granted"
     ) {
-      onAttention(environmentId, tag, badgeKind, null, thread.id);
+      onAttention(environmentId, tag, badgeKind, null, thread);
       return;
     }
     try {
@@ -283,7 +296,7 @@ export function startThreadNotifications(
         // Windows drops clicks after a toast moves into Notification Center.
         requireInteraction: kind === "completion" && isWindowsPlatform(navigator.platform),
       });
-      onAttention(environmentId, tag, badgeKind, notification, thread.id);
+      onAttention(environmentId, tag, badgeKind, notification, thread);
       notification.addEventListener("click", () => {
         notification.close();
         window.focus();
@@ -295,7 +308,7 @@ export function startThreadNotifications(
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
-      onAttention(environmentId, tag, badgeKind, null, thread.id);
+      onAttention(environmentId, tag, badgeKind, null, thread);
     }
   };
 
@@ -369,6 +382,7 @@ export function startThreadNotifications(
       };
       next.set(thread.id, state);
       changed.push([prior, state]);
+      closeVisitedPending(environmentId, thread);
     }
     entry.reconnecting = false;
     entry.previous = next;

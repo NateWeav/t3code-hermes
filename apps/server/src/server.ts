@@ -118,11 +118,6 @@ import * as HandoffImport from "./peer/handoff/HandoffImport.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
-import * as ThreadMoveService from "./threadMove/ThreadMoveService.ts";
-import * as ThreadMoveHttp from "./threadMove/http.ts";
-import * as WorkspaceTransfer from "./threadMove/WorkspaceTransfer.ts";
-import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
-import * as Scheduler from "./scheduling/Scheduler.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
@@ -1066,7 +1061,6 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerAssetRoute,
     ServerHttp.layerAttachmentUploadRoute,
     GuestHttp.layer,
-    ThreadMoveHttp.layer,
     LinkThreadHttp.layer,
     LinkUsageHttp.layer,
     DeviceHubProxy.layer,
@@ -1105,16 +1099,6 @@ const layerMakeRoutes = Layer.mergeAll(
 ).pipe(
   Layer.provide(
     PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
-  ),
-  Layer.provide(
-    ThreadMoveService.layer.pipe(
-      Layer.provide(Scheduler.layer),
-      Layer.provide(HostResources.layer),
-      Layer.provide(WorkspaceTransfer.layer),
-      Layer.provide(ProjectionStoreV2.layer),
-      Layer.provide(ThreadCommandExecutor.layer),
-      Layer.provide(RuntimeLayer.layerEventSink),
-    ),
   ),
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),

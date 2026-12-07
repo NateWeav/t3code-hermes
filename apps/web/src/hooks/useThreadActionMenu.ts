@@ -1,7 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
-import { openThreadMoveDialog } from "../components/chat/threadMoveDialogState";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
   type AtomCommandResult,
@@ -156,7 +155,6 @@ export function useThreadActionMenu(input: {
       supports,
       snoozePresets,
       canShareWithGuest,
-      canMove: thread.lineage?.relationshipToParent !== "subagent" && thread.hermesRun == null,
       canMoveWorkspace:
         thread.lineage.relationshipToParent !== "subagent" &&
         threadCanStartHandoff(thread.handoff) &&
@@ -281,9 +279,6 @@ export function useThreadActionMenu(input: {
         }
         case "mark-unread":
           markThreadUnread(threadRef);
-          return;
-        case "move-thread":
-          openThreadMoveDialog(threadRef);
           return;
         case "move-workspace":
           openThreadWorkspaceDialog(threadRef, "project");

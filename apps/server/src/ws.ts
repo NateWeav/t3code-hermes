@@ -2,7 +2,6 @@ import {
   AgentToolsListError,
   GitCommandError,
   OrchestrationDispatchCommandError,
-  ThreadMoveError,
 } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
@@ -22,7 +21,6 @@ import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
-import * as ThreadMoveService from "./threadMove/ThreadMoveService.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
@@ -2192,7 +2190,6 @@ export const layerWsRpc = (
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
-      const threadMoves = yield* Effect.serviceOption(ThreadMoveService.ThreadMoveService);
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
       const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
@@ -3634,21 +3631,6 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetStorageCleanupReport]: () => storageCleanup.reports,
         [WS_METHODS.serverGetDatabaseStorage]: () => databaseStorage.status,
         [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
-        [WS_METHODS.threadMove]: (input) =>
-          Option.match(threadMoves, {
-            onNone: () => Effect.fail(new ThreadMoveError({ reason: "unsupported" })),
-            onSome: (service) => service.move(input),
-          }),
-        [WS_METHODS.threadMoveCancel]: ({ threadId }) =>
-          Option.match(threadMoves, {
-            onNone: () => Effect.fail(new ThreadMoveError({ reason: "unsupported" })),
-            onSome: (service) => service.cancel(threadId),
-          }),
-        [WS_METHODS.threadMoveModels]: ({ destinationEnvironmentId }) =>
-          Option.match(threadMoves, {
-            onNone: () => Effect.fail(new ThreadMoveError({ reason: "unsupported" })),
-            onSome: (service) => service.models(destinationEnvironmentId),
-          }),
         [WS_METHODS.peerLinksList]: (_input) =>
           peerLinks.list.pipe(Effect.map((links) => ({ links }))),
         [WS_METHODS.peerLinksNames]: (_input) =>
@@ -4871,7 +4853,6 @@ export const layer = Layer.unwrap(
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
-    const threadMoves = yield* Effect.serviceOption(ThreadMoveService.ThreadMoveService);
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -4987,16 +4968,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
-              // One step for both: past 20 steps `pipe` loses the handler requirement types.
-              Layer.provide(
-                Layer.merge(
-                  Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff),
-                  Option.match(threadMoves, {
-                    onNone: () => Layer.empty,
-                    onSome: (moves) => Layer.succeed(ThreadMoveService.ThreadMoveService, moves),
-                  }),
-                ),
-              ),
+              Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

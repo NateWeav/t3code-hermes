@@ -118,7 +118,9 @@ workspace browser. The patch exposes it as config and keeps ACP tools at the rem
 `da9c2bd62f` version (`main`, 2026-11-18) is the same change, with its test reading the session's
 policy row through upstream's `policy_key` test helper now that the old session store is gone
 (`be3d6affc8`). Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change in `terminal_backends/`, where upstream
-moved the terminal backends (`b85ac0f579`).
+moved the terminal backends (`b85ac0f579`). Its `9dcc0aec47` version (`main`, 2026-12-08) is the
+same change after upstream made the SSH backend drop a silent peer (`d2ecc0d4e7`) and kill timed-out
+commands on the host (`d64bf48142`).
 
 After applying the patch, stop that home's gateway (`HERMES_HOME=<home> hermes gateway stop`) so the
 next `hermes acp` starts one with the patched code, and restart the T3 Code server. Terminal changes
@@ -203,7 +205,10 @@ settings move to `agent/subagents/session_delegation.py`, and the model's `backg
 `tools/delegate_task_tool.py`. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change in `tools/toolsets.py`, where
 upstream moved `toolsets.py` (`2c25d8f5e6`). Its `0bdba42813` version (`main`, 2026-12-04) is
 the same change beside the `project_id` field upstream added to `session.create`'s parameters
-(`2824e62cc2`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+(`2824e62cc2`). Its `9dcc0aec47` version (`main`, 2026-12-08) is the same change after upstream
+built agents for a session with the user's computer (`72e16ec21f`): the session's delegation scope
+joins `user_device_build_scope` around the agent build, and the session's `delegate_task` schema
+is applied after the `device` parameter. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -381,7 +386,9 @@ its `981791d9d4` version (`main`, 2026-11-07) is the same again on current `main
 its `a15b971039` version (`main`, 2026-11-24) adds the capability after upstream's
 `client-identity-v1` and `client-activity-v1` (`dcc20cede9`); its `c700d85c43` version (`main`,
 2026-12-01) is the same change on `acp-editor-delegation`'s `c700d85c43` version; its `2a99d9c5d7`
-version (`main`, 2026-12-02) is the same on that patch's `2a99d9c5d7` version.
+version (`main`, 2026-12-02) is the same on that patch's `2a99d9c5d7` version; its `9dcc0aec47`
+version (`main`, 2026-12-08) is the same on that patch's `9dcc0aec47` version, after upstream closed
+an editor's approval card when the prompt settles elsewhere (`48e5655532`).
 Restart the Hermes gateway after applying it: the gateway decides the session's tools.
 Run the patch's `tests/acp_adapter/test_gateway_editor_clarify_toolset.py` in a scratch checkout,
 as for `acp-delegation-progress`.
@@ -433,6 +440,9 @@ from `tools/context.py`'s imports (`0229d11868`): its live-output binder is anno
 Its `ba7b9d22ec` version (`main`, 2026-12-06) is the same change after upstream recorded the
 checkouts tools called from `execute_code` work in around each tool call (`2a48d4163c`), in the
 same `with` that binds the live-output sink.
+Its `9dcc0aec47` version (`main`, 2026-12-08) is the same change after upstream fired `on_tool_start`
+just before that `with` (`2b76d088da`), and stacks on the `9dcc0aec47` versions of
+`acp-editor-delegation` and `acp-editor-clarify`.
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch
@@ -529,7 +539,10 @@ a detached fork (background review, side question, plugin fork) would ask a huma
 by Hermes's own rule instead of having each denied; its `c700d85c43` version (`main`, 2026-12-01) is
 the same again on the `c700d85c43` versions of the patches it builds on; its `2a99d9c5d7` version
 (`main`, 2026-12-02) is the same again in `approval/gate.py` and `approval/context.py`, where upstream
-moved the approval gate (`074383f218`).
+moved the approval gate (`074383f218`); its `9dcc0aec47` version (`main`, 2026-12-08) is the same
+again on the `9dcc0aec47` versions of the patches it builds on, after upstream ran `device="user"`
+tool calls on the user's computer (`7887037d80`) and closed an editor's approval card when the prompt
+settles elsewhere (`48e5655532`).
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.

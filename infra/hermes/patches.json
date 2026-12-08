@@ -6,6 +6,11 @@
       "neededFor": "Hermes homes whose config runs tools on an SSH host without copying credentials, skills, or cache to it.",
       "versions": [
         {
+          "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
+          "hermesCommitDate": "2026-12-08T10:14:17Z",
+          "file": "acp-central-ssh-execution/9dcc0aec470f.patch"
+        },
+        {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-central-ssh-execution/2a99d9c5d743.patch"
@@ -69,6 +74,11 @@
       "title": "Subagents in the turn",
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
+        {
+          "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
+          "hermesCommitDate": "2026-12-08T10:14:17Z",
+          "file": "acp-editor-delegation/9dcc0aec470f.patch"
+        },
         {
           "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
           "hermesCommitDate": "2026-12-04T04:22:50Z",
@@ -201,6 +211,11 @@
       "neededFor": "Hermes asking you a clarifying question with choices you can pick from. Without it, Hermes's T3 sessions have no clarify tool, so it asks in its reply and you answer with a new message.",
       "versions": [
         {
+          "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
+          "hermesCommitDate": "2026-12-08T10:14:17Z",
+          "file": "acp-editor-clarify/9dcc0aec470f.patch"
+        },
+        {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-editor-clarify/2a99d9c5d743.patch"
@@ -232,6 +247,11 @@
       "title": "Live command output",
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
+        {
+          "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
+          "hermesCommitDate": "2026-12-08T10:14:17Z",
+          "file": "acp-terminal-output/9dcc0aec470f.patch"
+        },
         {
           "hermesCommit": "ba7b9d22ec7bf4e98d2075f9c1bdd3ed85cde9ce",
           "hermesCommitDate": "2026-12-06T07:46:12Z",
@@ -308,6 +328,11 @@
       "title": "Command approvals",
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
+        {
+          "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
+          "hermesCommitDate": "2026-12-08T10:14:17Z",
+          "file": "acp-command-approval/9dcc0aec470f.patch"
+        },
         {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",

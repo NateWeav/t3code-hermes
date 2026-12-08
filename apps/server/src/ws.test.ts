@@ -2399,7 +2399,7 @@ it.effect("a scratch folder whose Git check recovers after the snapshot reaches 
           {},
           yield* ServerBrowser.ServerBrowser,
           () => Effect.void,
-          { secretReferences: true },
+          { secretReferences: true, hermesUsage: true },
         ).pipe(Layer.provide(configRpcServices)),
       ),
     );

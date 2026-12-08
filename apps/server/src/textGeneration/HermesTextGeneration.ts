@@ -66,9 +66,10 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
             }),
         });
 
-        return yield* runtime.prompt({
-          prompt: [{ type: "text", text: prompt }],
-        });
+        // Hermes startup can take as long as the answer on a loaded machine; only the answer is timed.
+        return yield* runtime
+          .prompt({ prompt: [{ type: "text", text: prompt }] })
+          .pipe(TextGenerationOperations.timeoutResponse(request));
       }).pipe(
         Effect.timeoutOption(HERMES_TIMEOUT_MS),
         Effect.flatMap(
@@ -124,5 +125,6 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
   return TextGenerationOperations.fromRunner(
     "HermesTextGeneration",
     TextGenerationOperations.withoutInvestigation("Hermes", runHermesJson),
+    { timesResponse: true },
   );
 });

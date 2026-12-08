@@ -30,6 +30,7 @@ const withMockHermes = <A, E, R>(
   run: (
     textGeneration: Effect.Success<ReturnType<typeof makeHermesTextGeneration>>,
   ) => Effect.Effect<A, E, R>,
+  env: Record<string, string> = {},
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -50,6 +51,7 @@ const withMockHermes = <A, E, R>(
       HERMES_HOME: dir,
       T3_ACP_REQUEST_LOG_PATH: requestLogPath,
       T3_ACP_PROMPT_RESPONSE_TEXT: reply,
+      ...env,
     });
     const result = yield* run(textGeneration);
     const prompts = (yield* fileSystem.readFileString(requestLogPath))
@@ -138,5 +140,30 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
         }),
       );
     });
+
+    it.live("times only Hermes's answer, not its startup, against a response timeout", () =>
+      Effect.gen(function* () {
+        const generateBranchName = (env: Record<string, string>) =>
+          withMockHermes(
+            JSON.stringify({ branch: "add-contributing-guide" }),
+            (textGeneration) =>
+              textGeneration.generateBranchName({
+                cwd: process.cwd(),
+                message: "Add a CONTRIBUTING.md that explains how to run the tests",
+                modelSelection,
+                responseTimeout: "1 second",
+              }),
+            env,
+          );
+
+        const slowStartup = yield* generateBranchName({ T3_ACP_INITIALIZE_DELAY_MS: "1500" });
+        assert.strictEqual(slowStartup.result.branch, "add-contributing-guide");
+
+        const slowAnswer = yield* generateBranchName({ T3_ACP_HANG_PROMPT_FOREVER: "1" }).pipe(
+          Effect.flip,
+        );
+        assert.deepInclude(slowAnswer, { detail: "Timed out after 1 second." });
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
   },
 );

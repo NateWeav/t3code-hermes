@@ -111,7 +111,7 @@ index 4c2ec479e9..55e95cc832 100644
      # it does not embed the same pixels a second time into the same request (#76411).
      with native_turn_images(user_message):
 diff --git a/agent/interrupt_control.py b/agent/interrupt_control.py
-index 17bcae77f8..304c4668db 100644
+index 17bcae77f8..8519814a96 100644
 --- a/agent/interrupt_control.py
 +++ b/agent/interrupt_control.py
 @@ -136,6 +136,18 @@ def _steer_fates(agent) -> dict:
@@ -133,16 +133,17 @@ index 17bcae77f8..304c4668db 100644
  def requeue_drained_steer(agent, steer_text: str) -> None:
      """Put drained steer text back (nothing took it). When it is the last drain's text, its parts go back
      with their tickets, so a transfer in it reads unconsumed again."""
-@@ -365,6 +377,8 @@ class InterruptControlMixin:
+@@ -364,6 +376,9 @@ class InterruptControlMixin:
+             # Inside the lock: a later Stop re-signals the tool threads only after this clear.
              _clear_interrupt_signals(self)
              if user_stop:
-                 _drop_pending_steers(self)
++                # Close intake before the drop: a steer racing the Stop is dropped with it or refused.
 +                with _ic_lock(self, "_pending_steer_lock"):
-+                    self._steer_intake_closed = True  # as the leftover drain closes it: the turn is over
++                    self._steer_intake_closed = True
+                 _drop_pending_steers(self)
          return leftover
  
-     def steer(self, text: str, *, ticket=None) -> bool:
-@@ -375,6 +389,8 @@ class InterruptControlMixin:
+@@ -375,6 +390,8 @@ class InterruptControlMixin:
              return False
          cleaned = text.strip()
          with _ic_lock(self, "_pending_steer_lock"):
@@ -151,7 +152,7 @@ index 17bcae77f8..304c4668db 100644
              _set_steer_parts(self, _steer_parts(self) + [(ticket, cleaned)])
          # The turn no longer ran on its own (first-task-done detection reads this off the result).
          self._turn_user_intervened = True
-@@ -458,22 +474,31 @@ class InterruptControlMixin:
+@@ -458,22 +475,31 @@ class InterruptControlMixin:
      def _drain_pending_steer(self) -> Optional[str]:
          """Return the pending steer text (if any) and clear the slot; None when nothing is pending."""
          with _ic_lock(self, "_pending_steer_lock"):

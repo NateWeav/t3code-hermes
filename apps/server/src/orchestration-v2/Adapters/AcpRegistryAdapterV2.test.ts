@@ -1658,8 +1658,8 @@ describe("AcpRegistryAdapterV2", () => {
                     state: {
                       interactionMode: "default",
                       hasT3Mcp: false,
-                      browserTools: false,
                       hasDeviceTools: false,
+                      hasBrowserTools: false,
                       backgroundWait: false,
                     },
                   })

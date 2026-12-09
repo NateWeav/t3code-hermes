@@ -470,12 +470,16 @@ the turn starts becomes an ordinary queued prompt.
 T3 Code steers a patched Hermes natively and sends a refused steer as the next turn; without the
 patch it keeps interrupt-and-restart steering. Verified against hermes-agent `ca43606920` (`main`,
 2026-11-06), alone and after the other patches. Its `c700d85c43` version (`main`, 2026-12-01) is the
-same change beside the per-turn tool tally upstream now resets as a turn starts (`ef485b15ce`). Restart the Hermes gateway after applying it: the
+same change beside the per-turn tool tally upstream now resets as a turn starts (`ef485b15ce`). Its
+`828504a251` version (`main`, 2026-12-09) also closes steer intake when the user's Stop ends the
+turn, since upstream's Stop now drops the leftover steer without the drain that closed it
+(`1e801ff623`), and updates upstream's steer tests that expect a text-only turn to hand its steer
+back. Restart the Hermes gateway after applying it: the
 gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is
-refused. Run it with `tests/agent/test_steer.py` in a scratch checkout, as for
-`acp-delegation-progress`.
+refused. Run it with `tests/agent/test_steer.py`, `tests/agent/test_steer_stop_finalizer.py` and
+`tests/agent/test_steer_replay_prefix.py` in a scratch checkout, as for `acp-delegation-progress`.
 
 ## `acp-unprompted-turns`
 

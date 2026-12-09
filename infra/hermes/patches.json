@@ -519,6 +519,11 @@
       "neededFor": "Faster thread starts on a custom model endpoint that publishes no context length. Without it, Hermes asks the endpoint for the model's context window on every agent build, and a new thread waits for those requests, several seconds when the endpoint is slow to answer.",
       "versions": [
         {
+          "hermesCommit": "98dab3df4529f7da30e57fbebdc1688ac8edcea8",
+          "hermesCommitDate": "2026-12-08T23:28:22Z",
+          "file": "acp-context-length-reuse/98dab3df4529.patch"
+        },
+        {
           "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
           "hermesCommitDate": "2026-12-04T04:22:50Z",
           "file": "acp-context-length-reuse/0bdba4281351.patch"

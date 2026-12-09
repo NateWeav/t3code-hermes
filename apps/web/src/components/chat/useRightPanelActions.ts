@@ -75,6 +75,7 @@ interface RightPanelActionsInput {
   readonly paperclipSurfaceAvailable: boolean;
   readonly hermesChatSurfaceAvailable: boolean;
   readonly hermesKanbanSurfaceAvailable: boolean;
+  readonly subagentsSurfaceAvailable: boolean;
   readonly gitCwd: string | null;
   readonly activeProjectCwd: string | null;
   readonly onDiffPanelOpen: (() => void) | undefined;
@@ -117,6 +118,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     paperclipSurfaceAvailable,
     hermesChatSurfaceAvailable,
     hermesKanbanSurfaceAvailable,
+    subagentsSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
     onDiffPanelOpen,
@@ -196,6 +198,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "hermes-kanban");
   };
   const addHermesKanbanSurfaceStable = useStableCallback(addHermesKanbanSurface);
+  const addSubagentsSurface = () => {
+    if (!activeThreadRef || !subagentsSurfaceAvailable) return;
+    useRightPanelStore.getState().open(activeThreadRef, "subagents");
+  };
+  const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
@@ -394,6 +401,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addPaperclipSurfaceStable,
     addHermesChatSurfaceStable,
     addHermesKanbanSurfaceStable,
+    addSubagentsSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,

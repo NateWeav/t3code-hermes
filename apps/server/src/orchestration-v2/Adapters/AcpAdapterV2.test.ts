@@ -6450,7 +6450,7 @@ describe("AcpAdapterV2", () => {
           ...("commandField" in testCase
             ? {
                 approvalPresentation: antigravityApprovalPresentation,
-                normalizeToolCall: normalizeAntigravityToolCall,
+                normalizeToolCall: (toolCall) => normalizeAntigravityToolCall(toolCall),
               }
             : {}),
           makeRuntime: (input) =>

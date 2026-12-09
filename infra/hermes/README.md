@@ -661,7 +661,10 @@ keys the remembered window on the account the probes send, as upstream now keys 
 (`53c6c32fe7`). Its `0bdba42813` version (`main`, 2026-12-04) validates a persisted window with
 upstream's relocated `validate_cached_context_length` (`e9a35d70f1`), and never remembers an offline
 resolution (the idle context meter's, `model_metadata_http.offline`): it skips the probes, so storing
-it would hand the next turn a guess. An offline read still reuses a window a turn remembered. Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
+it would hand the next turn a guess. An offline read still reuses a window a turn remembered. Its
+`98dab3df45` version (`main`, 2026-12-08) also keeps a remembered catalog name match a guess: upstream
+now records such a match as unconfirmed so it is never saved as the endpoint's window (`6ef8804be7`,
+`400d4920ca`), and the memo replays that mark, as it replays a default's, on each reuse. Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
 as for `acp-delegation-progress`.
 
 ## `acp-background-processes`

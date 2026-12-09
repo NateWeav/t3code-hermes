@@ -610,6 +610,13 @@ const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows machine environment host icon")],
   },
+  {
+    id: "thread-popout-windows",
+    title: msg("Thread pop-out windows"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta popout pop out detach floating standalone thread window")],
+    desktopOnly: true,
+  },
 
   {
     id: "tool-call-visibility",

@@ -2762,6 +2762,7 @@
   "52b4d993806cfd39": ["This browser cannot decode ", ["codec"], "."],
   "76db937530aeb1a3": ["Video decoder: ", ["message"]],
   "9689a1f05388dacc": "This browser cannot play this device's WebRTC stream.",
+  "fb333d76045b519b": "This device is no longer available. Open it again to continue.",
   "a39d28427152ff07": "This Device Hub does not provide fixed Duo display feeds.",
   "f87190afbed03e8a": "Device stream stopped receiving video. Reconnecting…",
   "734a300760368b8c": ["This browser cannot decode this device's ", ["codec"], " stream."],
@@ -10610,6 +10611,7 @@
   "247271111f0b1553": ["Sign in to ", ["server"]],
   "22061afc7cad5f74": "Address of the page your browser opened",
   "08ace06c89b1257e": "Finish sign-in",
+  "702686f194689cec": "Don't ask again",
   "8aecbd38f1facf71": "Approve access in your browser. It then opens a page that may not load: copy that page's address and paste it here.",
   "84b2622c626d0b01": "Subagent work",
   "91d4bb5c268624f3": "Refresh",
@@ -10842,7 +10844,6 @@
   "721cb639ea5ceb9c": "Provider-managed agent. Its work appears in the transcript.",
   "80c7d5ba3fa1bc47": "Opens this agent's thread",
   "1d6d80b2f96bbc4e": ["Opens a read-only view of this agent's thread on ", ["label"]],
-  "4c0433f2ec281a32": "No agents in this turn.",
   "f633934087f0e639": "Pinned",
   "ea787f86d6102a07": "Active",
   "0cf13c0cce4c25bc": "Snoozed",
@@ -13090,7 +13091,6 @@
   "dbee4a379a014b98": "Fill in the pending answers",
   "c6fddc4b4b84daae": "This connection cannot submit answers.",
   "f164c9289b344ca4": ["on ", ["label"]],
-  "db457aeeb32629cc": "No agents in this turn.",
   "d5fc26bc0e251a53": "Nothing running in the background.",
   "28c84c847635a0eb": "Send it to one person. It works once and expires in 24 hours.",
   "f44720e2f763e775": "The guest sees the thread as you do, including command output and the agent's reasoning. Each message they send waits for you.",
@@ -13833,5 +13833,6 @@
   "58e50732a57c3e94": "Removed when you sign out of T3 Connect or switch accounts.",
   "5a6ecd53c23f1ef1": [["address"], " · paired directly"],
   "d26940b4c84bc412": "Could not pair directly",
-  "cf60d69dc03bf548": "This route changed or was removed while pairing."
+  "cf60d69dc03bf548": "This route changed or was removed while pairing.",
+  "20102b1884591f73": "No agents yet"
 }

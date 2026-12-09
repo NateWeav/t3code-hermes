@@ -2813,6 +2813,7 @@
   "52b4d993806cfd39": ["Den här webbläsaren kan inte avkoda ", ["codec"], "."],
   "76db937530aeb1a3": ["Videoavkodare: ", ["message"]],
   "9689a1f05388dacc": "Den här webbläsaren kan inte spela upp enhetens WebRTC-ström.",
+  "fb333d76045b519b": "Den här enheten är inte längre tillgänglig. Öppna den igen för att fortsätta.",
   "a39d28427152ff07": "Den här Device Hub tillhandahåller inga fasta skärmflöden för Duo.",
   "f87190afbed03e8a": "Enhetsströmmen slutade ta emot video. Återansluter…",
   "734a300760368b8c": ["Den här webbläsaren kan inte avkoda enhetens ", ["codec"], "-ström."],
@@ -10704,6 +10705,7 @@
   "247271111f0b1553": ["Logga in på ", ["server"]],
   "22061afc7cad5f74": "Adressen till sidan som webbläsaren öppnade",
   "08ace06c89b1257e": "Slutför inloggningen",
+  "702686f194689cec": "Fråga inte igen",
   "8aecbd38f1facf71": "Godkänn åtkomsten i webbläsaren. Den öppnar sedan en sida som kanske inte laddas: kopiera sidans adress och klistra in den här.",
   "84b2622c626d0b01": "Subagentarbete",
   "91d4bb5c268624f3": "Uppdatera",
@@ -10940,7 +10942,6 @@
   "721cb639ea5ceb9c": "Leverantörshanterad agent. Dess arbete visas i transkriptet.",
   "80c7d5ba3fa1bc47": "Öppnar agentens tråd",
   "1d6d80b2f96bbc4e": ["Öppnar en skrivskyddad vy av den här agentens tråd på ", ["label"]],
-  "4c0433f2ec281a32": "Inga agenter i den här omgången.",
   "f633934087f0e639": "Fästa",
   "ea787f86d6102a07": "Aktiva",
   "0cf13c0cce4c25bc": "Snoozade",
@@ -13163,7 +13164,6 @@
   "dbee4a379a014b98": "Fyll i de väntande svaren",
   "c6fddc4b4b84daae": "Den här anslutningen kan inte skicka svar.",
   "f164c9289b344ca4": ["på ", ["label"]],
-  "db457aeeb32629cc": "Inga agenter i den här omgången.",
   "d5fc26bc0e251a53": "Inget körs i bakgrunden.",
   "28c84c847635a0eb": "Skicka den till en person. Länken kan användas en gång och går ut om 24 timmar.",
   "f44720e2f763e775": "Gästen ser tråden på samma sätt som du, inklusive kommandoutdata och agentens resonemang. Varje meddelande som gästen skickar väntar på att du hanterar det.",
@@ -13898,5 +13898,6 @@
   "58e50732a57c3e94": "Tas bort när du loggar ut från T3 Connect eller byter konto.",
   "5a6ecd53c23f1ef1": [["address"], " · parkopplad direkt"],
   "d26940b4c84bc412": "Det gick inte att parkoppla direkt",
-  "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen."
+  "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen.",
+  "20102b1884591f73": "Inga agenter än"
 }

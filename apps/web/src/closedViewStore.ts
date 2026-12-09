@@ -67,6 +67,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
     case "pull-requests":
     case "paperclip":
     case "hermes-kanban":
+    case "subagents":
       return surface.id === surface.kind;
     case "hermes-chat":
       return (

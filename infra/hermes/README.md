@@ -120,7 +120,10 @@ policy row through upstream's `policy_key` test helper now that the old session 
 (`be3d6affc8`). Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change in `terminal_backends/`, where upstream
 moved the terminal backends (`b85ac0f579`). Its `9dcc0aec47` version (`main`, 2026-12-08) is the
 same change after upstream made the SSH backend drop a silent peer (`d2ecc0d4e7`) and kill timed-out
-commands on the host (`d64bf48142`).
+commands on the host (`d64bf48142`). Its `db9f3792a8` version (`main`, 2026-12-10) is the same change after
+upstream unified the CLI, gateway, TUI and profile-scope `terminal.*` bridges on one map in
+`hermes_cli/terminal_env.py` (`52dc8158ca`): `ssh_sync_files` joins that map, and its test asserts it
+there instead of in each surface's former copy.
 
 After applying the patch, stop that home's gateway (`HERMES_HOME=<home> hermes gateway stop`) so the
 next `hermes acp` starts one with the patched code, and restart the T3 Code server. Terminal changes
@@ -605,7 +608,9 @@ the snapshot re-baselined on upstream's schema-stated limits and defaults (`ff63
 `c5b7339ffa`). Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with its test importing the process
 registry from `terminal_backends/` (`ea4f672368`) and the snapshot re-baselined on upstream's current
 surfaces. Its `0bdba42813` version (`main`, 2026-12-04) is the same change, with the snapshot
-re-baselined on upstream's desktop preview-pane prompt (`07a3fae04e`, `2a0aa64117`). Run the patch's
+re-baselined on upstream's desktop preview-pane prompt (`07a3fae04e`, `2a0aa64117`). Its `db9f3792a8`
+version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined on upstream's
+`manage_connections` schema (`322b7d71e5`, `a5de1ff79a`, `a3dd43eddb`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

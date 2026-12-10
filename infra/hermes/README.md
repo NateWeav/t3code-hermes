@@ -477,7 +477,8 @@ same change beside the per-turn tool tally upstream now resets as a turn starts 
 `828504a251` version (`main`, 2026-12-09) also closes steer intake when the user's Stop ends the
 turn, since upstream's Stop now drops the leftover steer without the drain that closed it
 (`1e801ff623`), and updates upstream's steer tests that expect a text-only turn to hand its steer
-back. Restart the Hermes gateway after applying it: the
+back. Its `84dbce9988` version (`main`, 2026-12-10) is the same change beside the voice-review
+effort upstream now clears as a turn starts (`62f6ce09dd`). Restart the Hermes gateway after applying it: the
 gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is

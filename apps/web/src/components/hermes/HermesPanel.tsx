@@ -104,9 +104,10 @@ export function HermesPanel({ target = EMPTY_HERMES_SEARCH }: { readonly target?
                     : "Unavailable device"
                 }
                 value={environmentId ?? ""}
-                options={deviceOptions.map((option) =>
-                  environmentScopeOption(option, deviceOptions),
-                )}
+                optionValues={deviceOptions.map((option) => option.environmentId)}
+                getOptions={() =>
+                  deviceOptions.map((option) => environmentScopeOption(option, deviceOptions))
+                }
                 allOption={null}
                 searchLabel="Search devices"
                 onChange={(next) => {

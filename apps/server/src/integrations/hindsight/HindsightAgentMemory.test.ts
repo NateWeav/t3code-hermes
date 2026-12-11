@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the fake installer writes agent config synchronously.
+// oxlint-disable effecttsgo/node-builtin-import -- the fake installer writes agent config synchronously.
 /**
  * Agent memory runs Hindsight's installer against real files in a temp home, with the installer
  * itself faked: it writes the same `coding-agents` hook markers the real one does, so detection is

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Display-only relative ages for board and card rows.
+// oxlint-disable effecttsgo/global-date -- Display-only relative ages for board and card rows.
 /**
  * Presentation for the read-only Hermes Kanban surface: board order, the column model, milestone
  * progress, and labels. No atoms; clients query `hermesKanbanListBoards`/`GetBoard`/`GetTask`.

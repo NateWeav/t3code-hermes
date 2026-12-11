@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Resolves Hermes home paths from the environment.
 // Pure path and home-directory resolution, shared with tests; file reads go through Effect's FileSystem.
 /**
  * Hermes's own Hindsight connection, resolved in its order: `$HERMES_HOME/hindsight/config.json`,

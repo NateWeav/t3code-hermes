@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - An eval script, not server code.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- An eval script, not server code.
 /**
  * Scores how close the Hermes provider is to Claude and Codex; flags are in README.md.
  *   pnpm provider-parity --out runs/<name> [--baseline runs/<prev>] [--live] [--stack] [--field]

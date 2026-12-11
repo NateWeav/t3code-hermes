@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Reads Hermes's config file synchronously.
 /**
  * Which reasoning-effort levels a Hermes model supports, from Hermes's own `models_dev_cache.json`,
  * with ported `hermes-webui` ceilings and GLM-4.7 forced thinking. Returns `null` (no selector)

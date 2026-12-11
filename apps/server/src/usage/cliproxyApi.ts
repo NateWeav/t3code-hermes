@@ -571,6 +571,9 @@ export const makeCliproxyApi = Effect.gen(function* () {
         return yield* managementRefusal(response.status, Option.getOrUndefined(refusal)?.error);
       }
       return yield* response.json.pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning("The hub's management response was not JSON.", { cause }),
+        ),
         Effect.mapError(
           () =>
             new UsageLimitSourceError({

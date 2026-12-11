@@ -1,5 +1,4 @@
 // Fixtures write a real Hermes state.db through node:sqlite, as Hermes itself would.
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Hermes `state.db` DDL from Hermes Agent 0.21.0 (`hermes_state_common.py`, schema 30), verbatim.
  * Update it from the new source when an upgrade changes a column the run reader uses.

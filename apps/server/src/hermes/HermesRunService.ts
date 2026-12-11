@@ -210,12 +210,13 @@ const make = Effect.gen(function* () {
   const settledRoots = new Set<string>();
 
   // A missing or unreadable file means nothing is switched on, the quiet side.
-  yield* Effect.gen(function* () {
+  const restoreEnabledSources = Effect.gen(function* () {
     const raw = yield* fs.readFileString(statePath).pipe(Effect.orElseSucceed(() => ""));
     if (!raw.trim()) return;
     const decoded = yield* decodePersistedState(raw).pipe(Effect.option);
     if (Option.isSome(decoded)) yield* Ref.set(enabledRef, decoded.value.sources);
   });
+  yield* restoreEnabledSources;
 
   const readText = (filePath: string) =>
     fs.readFileString(filePath).pipe(Effect.orElseSucceed(() => null as string | null));

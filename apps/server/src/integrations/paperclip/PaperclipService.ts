@@ -167,6 +167,9 @@ export const make = Effect.gen(function* () {
     }
     return yield* http.json.pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(schema)),
+      Effect.tapError((cause) =>
+        Effect.logWarning("Paperclip answered in an unexpected shape.", { cause }),
+      ),
       Effect.mapError(
         () =>
           new PaperclipRequestError({

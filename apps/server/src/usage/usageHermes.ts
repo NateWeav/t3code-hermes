@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 /** Reads canonical Hermes Agent usage totals from `state.db`. */
 import * as NodeSqlite from "node:sqlite";
 

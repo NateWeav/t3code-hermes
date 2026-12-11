@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Display-only relative ages and clock labels for transcript rows.
+// oxlint-disable effecttsgo/global-date -- Display-only relative ages and clock labels for transcript rows.
 /**
  * Presentation for the read-only Hermes conversation surface: titles, platform labels, and
  * transcript bubble grouping. No atoms; clients query `hermesChatList`/`hermesChatTranscript`

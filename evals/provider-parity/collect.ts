@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off globalFetch:off - An eval script driving child processes and a local server.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date, effecttsgo/global-fetch -- An eval script driving child processes and a local server.
 /**
  * Everything the eval runs or reads: the fixture inventory, Hermes replays, live recorder runs,
  * the stack suite against a fresh server, and the developer's field history.

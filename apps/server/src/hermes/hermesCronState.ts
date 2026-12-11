@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Reads Hermes's SQLite state and home paths synchronously.
 /**
  * Readers for Hermes Agent's `cron/jobs.json` and `cron/executions.db`. Read directly because
  * `hermes cron` has no JSON output (as of 0.20.2). Defensive: malformed records are skipped.

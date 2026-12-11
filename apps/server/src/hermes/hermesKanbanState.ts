@@ -1,5 +1,5 @@
 // Hermes's kanban.db files are read with node:sqlite's synchronous read-only API, like state.db.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Resolves Hermes's board paths synchronously.
 /**
  * Readers for Hermes Kanban boards: `default` at `<root>/kanban.db`, the rest at
  * `kanban/boards/<slug>/kanban.db`, a board only while its `board.json` exists (Hermes's rule).

@@ -1272,7 +1272,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       const updates = events.flatMap((event) =>
         event.type === "subagent.updated" ? [event.subagent] : [],
       );
-      assert.deepEqual([...new Set(updates.map((subagent) => subagent.id))].length, 1);
+      assert.deepEqual(new Set(updates.map((subagent) => subagent.id)).size, 1);
       const statuses = updates.map((subagent) => subagent.status);
       const firstCompleted = statuses.indexOf("completed");
       assert.isAtLeast(firstCompleted, 0);

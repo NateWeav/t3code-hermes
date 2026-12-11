@@ -1,6 +1,6 @@
 // Node builtins are required here: Effect FileSystem has no O_NOFOLLOW open, lstat, or inode
 // identity, which the store-boundary checks below depend on.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Checks skill paths with lstat and realpath, which the Effect FileSystem lacks.
 /** Hermes 0.21 skill files. Bounded, read-only; never follow links into other stores. */
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";

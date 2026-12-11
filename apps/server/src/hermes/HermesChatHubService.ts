@@ -241,7 +241,7 @@ const make = Effect.gen(function* () {
   let unreadCounter = 0;
 
   // A missing or unreadable file means no links, the quiet side.
-  yield* Effect.gen(function* () {
+  const restorePersistedLinks = Effect.gen(function* () {
     const raw = yield* fs.readFileString(statePath).pipe(Effect.orElseSucceed(() => ""));
     if (!raw.trim()) return;
     const decoded = yield* decodePersistedState(raw).pipe(Effect.option);
@@ -261,6 +261,7 @@ const make = Effect.gen(function* () {
       detachedLinks.set(linkKey(detached.threadId, sessionKey), detached);
     }
   });
+  yield* restorePersistedLinks;
 
   /** Session key → ISO last-seen time. Only the user's own reading lands here. */
   const seen = parseHermesChatSeen(

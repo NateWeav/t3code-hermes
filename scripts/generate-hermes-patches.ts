@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a synchronous codegen step with no Effect runtime to host.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- a synchronous codegen step with no Effect runtime to host.
 // Embeds infra/hermes (patches.json and every patch version it lists) into the
 // server so every build (npm, single executable, desktop) can apply them
 // without shipping loose files.

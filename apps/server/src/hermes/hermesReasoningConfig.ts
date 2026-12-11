@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Reads Hermes's config file synchronously.
 /**
  * Reads and writes reasoning effort in Hermes's own `config.yaml`, shared with the `hermes` CLI.
  * The per-model `agent.reasoning_overrides` entry is written so other models keep the user's

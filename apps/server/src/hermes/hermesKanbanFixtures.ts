@@ -1,5 +1,5 @@
 // Test fixtures write throwaway Hermes Kanban homes with node:sqlite.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Test fixtures write files and databases with Node APIs directly.
 /**
  * Hermes Kanban homes for tests: the columns T3 reads from `hermes_cli/kanban_db.py`'s schema,
  * laid out the way Hermes stores boards on disk.

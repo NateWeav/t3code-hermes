@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - stands up a fake gateway control socket.
+// oxlint-disable effecttsgo/node-builtin-import -- stands up a fake gateway control socket.
 /**
  * A stand-in for a running Hermes gateway: `gateway.pid` plus a control
  * socket answering `identify` the way `gateway/control_socket.py` does. It

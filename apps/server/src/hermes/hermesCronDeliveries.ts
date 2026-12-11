@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 // Synchronous read-only node:sqlite access to Hermes-owned stores, as in usageHermes.ts.
 import * as NodeSqlite from "node:sqlite";
 

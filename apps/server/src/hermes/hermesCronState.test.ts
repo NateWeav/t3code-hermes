@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Test fixtures write files and databases with Node APIs directly.
 /**
  * These tests are the tripwire for a Hermes upgrade.
  * The run-ledger cases build a real SQLite database from the DDL Hermes itself executes, and the

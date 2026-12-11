@@ -17,6 +17,7 @@ import {
   UsageSummary,
   type UsageSummaryInput,
   UsageReadError,
+  managedCapabilityDenial,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
@@ -322,6 +323,8 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
   const settingsService = yield* ServerSettings.ServerSettingsService;
+  const linksDisabled =
+    managedCapabilityDenial(settingsService.managedPolicy, "linkedEnvironments") !== undefined;
   const httpClient = yield* HttpClient.HttpClient;
   const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
@@ -1537,10 +1540,8 @@ export const make = Effect.gen(function* () {
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
-    // Copies exist for linked environments, so they are reported only while linking is on.
-    const mirrors = (
-      settings.linkedEnvironmentsEnabled ? readUsageMirrors(config.stateDir) : Effect.succeed([])
-    ).pipe(
+    // Copies exist for linked environments, so they are reported only while no policy turns links off.
+    const mirrors = (linksDisabled ? Effect.succeed([]) : readUsageMirrors(config.stateDir)).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );

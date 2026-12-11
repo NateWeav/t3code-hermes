@@ -116,7 +116,7 @@ export const make = Effect.gen(function* () {
   });
 
   const syncAll = Effect.gen(function* () {
-    if (!(yield* links.enabled)) return;
+    if (links.disabled !== undefined) return;
     yield* forgetUnlinked;
     yield* Effect.forEach(
       yield* links.names,

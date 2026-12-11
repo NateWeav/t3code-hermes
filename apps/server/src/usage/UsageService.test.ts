@@ -251,6 +251,7 @@ const layerService = (input: {
   readonly platform?: NodeJS.Platform;
   readonly hostname?: string;
   readonly secretStore?: Partial<ServerSecretStore.ServerSecretStore["Service"]>;
+  readonly managedPolicy?: Parameters<typeof ServerSettings.layerTest>[1];
 }) =>
   layerCursorUsageAccounts(CursorAccountReader.layer).pipe(
     Layer.provideMerge(AntigravityUsage.layer),
@@ -271,7 +272,9 @@ const layerService = (input: {
     Layer.provideMerge(Layer.succeed(HostProcess.Platform, input.platform ?? "linux")),
     Layer.provideMerge(Layer.succeed(HostProcess.Hostname, input.hostname ?? "usage-test-host")),
     Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, input.home)),
-    Layer.provideMerge(ServerSettings.layerTest(grantUsageAccess(input.settings))),
+    Layer.provideMerge(
+      ServerSettings.layerTest(grantUsageAccess(input.settings), input.managedPolicy),
+    ),
     Layer.provideMerge(
       Layer.succeed(
         HttpClient.HttpClient,
@@ -831,10 +834,7 @@ describe("UsageService", () => {
         [["msg_1:req_1", "msg_2:req_2"]],
       );
 
-      const holding = (
-        linkedEnvironmentsEnabled: boolean,
-        environmentIds = ["environment-desktop"],
-      ) =>
+      const holding = (linksAllowed: boolean, environmentIds = ["environment-desktop"]) =>
         Effect.gen(function* () {
           const { stateDir } = yield* ServerConfig.ServerConfig;
           const mirrorsDir = NodePath.join(stateDir, "usage-mirrors");
@@ -864,10 +864,19 @@ describe("UsageService", () => {
           Effect.scoped,
           Effect.provide(
             layerService({
-              prefix: `usage-mirror-${linkedEnvironmentsEnabled}-${environmentIds.length}`,
+              prefix: `usage-mirror-${linksAllowed}-${environmentIds.length}`,
               hostname: "hub",
               home: hub.home,
-              settings: { ...hub.settings, linkedEnvironmentsEnabled },
+              settings: hub.settings,
+              ...(linksAllowed
+                ? {}
+                : {
+                    managedPolicy: {
+                      organization: "Example Corp",
+                      lockedSettings: [],
+                      limits: { linkedEnvironments: false },
+                    },
+                  }),
             }),
           ),
         );

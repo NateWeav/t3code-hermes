@@ -9415,17 +9415,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ],
       );
       assert.equal(notices[0]?.id, notices[1]?.id);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Layer.mergeAll(
-          NodeServices.layer,
-          NodeCrypto.layer,
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-        ),
-      ),
-    ),
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect("shows a hook-dropped Claude prompt once and skips info-level lines", () =>

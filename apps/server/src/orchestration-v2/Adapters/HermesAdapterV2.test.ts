@@ -67,12 +67,10 @@ import {
 } from "./HermesAdapterV2.ts";
 
 const testLayer = Layer.mergeAll(
-  NodeServices.layer,
-  NodeCrypto.layer,
   IdAllocator.layer,
   McpProviderSessions.layer,
-  TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
-);
+  TestProviderHost.layer(),
+).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 const windowsHost = HostProcess.Platform.defaultValue() === "win32";
 const decodeHermesSettings = Schema.decodeSync(HermesSettings);
 const hermesSettings = (binaryPath: string) => decodeHermesSettings({ binaryPath });

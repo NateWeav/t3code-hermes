@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Resolves the benchmark home and Hermes version once at startup.
+// oxlint-disable effecttsgo/node-builtin-import -- Resolves the benchmark home and Hermes version once at startup.
 /**
  * Records a Hermes ACP replay transcript through the real orchestrator and HermesAdapterV2 against
  * a benchmark Hermes home (evals/provider-parity/README.md), e.g. from apps/server:
@@ -633,11 +633,9 @@ const recordScenario = Effect.fn("recordHermesScenario")(function* (fixtureName:
     return { ...result, commandOutput: yield* commandOutput.snapshot };
   }).pipe(
     Effect.provide(
-      ProviderReplayHarness.layerWithRegistry(
-        scenario,
-        layerRegistry,
-        settingsVariant.runContinuationWorker === true ? { runContinuationWorker: true } : {},
-      ),
+      ProviderReplayHarness.layerWithRegistry(scenario, layerRegistry, {
+        settings: ProviderReplayHarness.enabledInstanceSettings(settingsVariant),
+      }),
     ),
     provideDeterministicTestRuntime,
     Effect.scoped,

@@ -40,6 +40,8 @@ Download the installer for your OS from
 Windows, Linux AppImage, or `.deb`. The app bundles its own server and updates itself from this
 fork's releases.
 
+If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+
 ### Command line
 
 ```bash

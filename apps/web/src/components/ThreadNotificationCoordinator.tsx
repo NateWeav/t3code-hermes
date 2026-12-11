@@ -53,6 +53,14 @@ import {
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  buildSidebarProjectSnapshots,
+  resolveSidebarProjectScope,
+} from "../sidebarProjectGrouping";
+import { useUiStateStore } from "../uiStateStore";
+import { environmentProjects } from "../state/projects";
+import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
@@ -116,6 +124,9 @@ export function startThreadNotifications(
   const pending = new Map<string, PendingAttention>();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
+  let scopedProjectKeys: ReadonlySet<string> | null = null;
+  const inProjectScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
+    scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`);
 
   // The opt-in Tab status dots setting colors the badge by the most severe pending alert.
   let statusDots = getClientSettings().tabStatusDots;
@@ -189,7 +200,15 @@ export function startThreadNotifications(
     const live = registry.get(environmentThreadShells.anyEnvironmentHidingAtom)
       ? new Set(registry.get(environmentThreadShells.threadRefsAtom).map(threadKey))
       : null;
-    const shouldClose = (key: string) => hidden.has(key) || (live !== null && !live.has(key));
+    const shouldClose = (key: string) => {
+      const ref = parseThreadKey(key);
+      const state = watched.get(ref.environmentId)?.previous.get(ref.threadId);
+      return (
+        hidden.has(key) ||
+        (live !== null && !live.has(key)) ||
+        (scopedProjectKeys !== null && (!state || !inProjectScope(ref.environmentId, state.thread)))
+      );
+    };
     closeToasts(shouldClose);
     const count = pending.size;
     for (const [tag, entry] of pending) {
@@ -214,6 +233,7 @@ export function startThreadNotifications(
   ) => {
     const { thread, status } = state;
     if (
+      !inProjectScope(environmentId, thread) ||
       registry
         .get(environmentThreadShells.hiddenThreadKeysAtom)
         .has(threadKey({ environmentId, threadId: thread.id }))
@@ -405,7 +425,8 @@ export function startThreadNotifications(
       entry.gate.observe(state.thread.id, prior, state, {
         // Hermes Tasks already announces mirrored cron runs, so treat them like archived threads.
         archived: state.thread.archivedAt !== null || isHermesTasksAnnouncedTurn(state.raw),
-        quiet: state.raw.latestRunStopRequested === true,
+        quiet:
+          state.raw.latestRunStopRequested === true || !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
@@ -525,7 +546,32 @@ export function startThreadNotifications(
     if (pending.size > 0) syncBadge();
   };
 
+  const syncProjectScope = () => {
+    const settings = selectProjectGroupingSettings(getClientSettings());
+    const groups = buildSidebarProjectSnapshots({
+      projects: registry.get(environmentProjects.projectsAtom),
+      settings,
+      groupScratchProjects: true,
+      primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
+      resolveEnvironmentLabel: () => null,
+    });
+    const scope = resolveSidebarProjectScope({
+      groups,
+      keys: useUiStateStore.getState().sidebarProjectScopeKeys,
+      settings,
+    });
+    scopedProjectKeys = scope.scopedProjectKeys;
+    closeHiddenPending();
+  };
+  const unsubscribeProjectScope = useUiStateStore.subscribe((state, previous) => {
+    if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) syncProjectScope();
+  });
+  const unsubscribeProjects = [
+    registry.subscribe(environmentProjects.projectsAtom, syncProjectScope),
+    registry.subscribe(primaryEnvironmentIdAtom, syncProjectScope),
+  ];
   const onSettings = () => {
+    syncProjectScope();
     applyMode();
     applyStatusDots();
     syncEnvironments();
@@ -550,6 +596,8 @@ export function startThreadNotifications(
   return () => {
     if (activeAttention === onAttention) activeAttention = null;
     unsubscribeSettings();
+    unsubscribeProjectScope();
+    for (const unsubscribe of unsubscribeProjects) unsubscribe();
     unsubscribeEnvironmentIds();
     for (const unsubscribe of unsubscribeHidden) unsubscribe();
     unsubscribeRoute();

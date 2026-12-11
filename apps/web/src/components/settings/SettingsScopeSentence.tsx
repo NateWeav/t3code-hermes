@@ -70,6 +70,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   // Access picks its environment on the page itself.
   "/settings/access",
   "/settings/about",
+  "/settings/open-source-licenses",
 ]);
 
 /** Pages about whole machines, where a project choice means nothing: only the machine picker shows. */
@@ -267,7 +268,9 @@ export function ScopeMenu({
     <Trigger
       aria-label={`${ariaLabel}: ${label}`}
       render={<Button variant="outline" size="sm" />}
-      className="min-w-0 max-w-[min(100%,18rem)]"
+      // A percentage max-width is ignored when sizing the wrapping group, so the group would
+      // reserve the full label width. A fixed cap plus shrink keeps narrow rows inside the page.
+      className="min-w-0 max-w-72 shrink"
     >
       {icon}
       <span className="min-w-0 truncate">{label}</span>

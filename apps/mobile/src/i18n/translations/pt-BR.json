@@ -11788,7 +11788,6 @@
   "31bba4f1e8eedc76": "Sincronizando mensagens…",
   "df4264a13829e7f0": "Carregando mensagens…",
   "99176868269d7231": "Mais",
-  "d45dc451f6f567a2": "Organizar",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -14179,5 +14178,7 @@
   "8b02d3cdb4d6ac64": "Inicie o T3 Code lá e reconecte para vincular sem um código de pareamento.",
   "c582e63ceef6b938": "Script de verificação (opcional)",
   "88ce790ab2ad728f": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
-  "b751a2090c6d9411": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0."
+  "b751a2090c6d9411": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
+  "41c31c6ea26aba37": "Organizar",
+  "cdba86ce40c29852": "Transferir"
 }

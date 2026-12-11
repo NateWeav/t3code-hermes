@@ -11689,7 +11689,6 @@
   "31bba4f1e8eedc76": "Synkroniserar meddelanden…",
   "df4264a13829e7f0": "Läser in meddelanden…",
   "99176868269d7231": "Mer",
-  "d45dc451f6f567a2": "Ordna",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -14041,5 +14040,7 @@
   "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
   "c582e63ceef6b938": "Kontrollskript (valfritt)",
   "88ce790ab2ad728f": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
-  "b751a2090c6d9411": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0."
+  "b751a2090c6d9411": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
+  "41c31c6ea26aba37": "Organisera",
+  "cdba86ce40c29852": "Lämna över"
 }

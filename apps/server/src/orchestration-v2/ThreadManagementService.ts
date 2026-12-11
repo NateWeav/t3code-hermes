@@ -112,6 +112,7 @@ export function withCreationProvenance(
       const { sentFrom: _sentFrom, ...rest } = command;
       return { ...rest, ...provenance };
     }
+    case "runtime-request.respond":
     case "thread.fork":
     case "thread.merge_back":
     case "delegated_task.request":

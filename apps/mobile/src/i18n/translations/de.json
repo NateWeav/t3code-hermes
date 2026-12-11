@@ -3456,6 +3456,11 @@
   ],
   "37c2334897cd002b": ["Phase ", ["number"]],
   "9549028c19657d3b": "Workflow",
+  "875130258f1dc96e": [
+    "„",
+    ["name"],
+    "“ konnte nicht hochgeladen werden. Prüfe die Verbindung und versuche es erneut."
+  ],
   "8d8b53f61fcb4f53": [
     [
       "count",
@@ -5542,6 +5547,7 @@
   "69643c4709fff61e": [["hours"], " Std. ", ["minutes"], " Min. ", ["seconds"], " s"],
   "49be54dbb30869ff": [["hours"], " Std. ", ["seconds"], " s"],
   "a0617ef433010e57": "PR",
+  "c58b93a7d1fc5b54": "Issue",
   "419f0d628cf40808": "Branch",
   "ade9e61c4ba82bd0": "Projekt",
   "bbb46141e6b2842e": "ID oder Link",
@@ -10089,20 +10095,30 @@
     " gesendet. Du kannst jederzeit zurück zu „Dieses Gerät“ wechseln."
   ],
   "1409add0e5c69e07": "Umgebung verwenden",
-  "4c038f36c3acf7ca": ["Methode auf ", ["environment"]],
   "f524249a7d244eac": "Transkribieren auf",
   "b9ae8ebd3b9b0fa2": "Audio bleibt auf diesem Gerät und wird hier transkribiert.",
   "c632156df451dfc8": "Zuvor ausgewählte Umgebung",
   "cf7b299d62d7e728": "Nicht mehr gekoppelt",
   "52b49895273b823e": "Mikrofonzugriff",
   "71ed2e273170fb9a": "Mikrofonzugriff erlauben",
+  "caba0d2991f8a230": "Erweitert",
+  "9915f362476c5c3d": ["Bereit auf ", ["environment"]],
+  "44393bcb4395f090": ["Empfohlen für ", ["language"], " · ", ["size"]],
+  "245c4473a9c5c88f": "Modelle",
+  "bc80ec6e30170e5f": "Transkription auf dem Gerät",
+  "5d91deb6e6c5cb88": "Bereit",
+  "b4239818d2052662": "Auf diesem Gerät nicht verfügbar",
+  "e88db7d860006478": "Modelle, Cloud-Anbieter und Mikrofone",
+  "514df1d43762b1f4": "Wähle unter „Transkribieren auf“ eine Umgebung, um ihre Modelle und ihren Cloud-Anbieter zu verwalten.",
+  "5e35e364facce359": "Mikrofone",
+  "19263db00cd9f2e1": "Modelle, Cloud-Anbieter, Mikrofone und Vorlesen",
+  "488fc9e2bd5323f0": [["model"], " herunterladen"],
   "73e8f5b4ef64f915": "Erlaube den Mikrofonzugriff, um aufzunehmen und deine Mikrofone zu sehen.",
   "1af77ca9175754fc": [
     "Schalte den Mikrofonzugriff für ",
     ["product"],
     " in den Einstellungen ein, um die Spracheingabe zu nutzen."
   ],
-  "8826d571202a4a94": "Bevorzugte Reihenfolge",
   "e24e7413a7f190ff": "Die Spracheingabe verwendet das erste verbundene Mikrofon in dieser Liste. Ein kabelgebundenes oder Bluetooth-Mikrofon wird beim ersten Diktieren mit ihm namentlich hinzugefügt; bis dahin fällt es unter „Sonstige“. Wische auf einem benannten Mikrofon nach links, um es zu vergessen. Android verwendet eventuell trotzdem ein anderes Mikrofon, wenn das bevorzugte nicht geroutet werden kann.",
   "a8d3f1c412a28aa6": "Die Spracheingabe verwendet das erste verbundene Mikrofon in dieser Liste. Ein kabelgebundenes oder Bluetooth-Mikrofon wird beim ersten Diktieren mit ihm namentlich hinzugefügt; bis dahin fällt es unter „Sonstige“. Wische auf einem benannten Mikrofon nach links, um es zu vergessen.",
   "149b7764c5cbf7b3": [["title"], ", ", ["kind"], ", ", ["position"], " von ", ["count"]],
@@ -12237,6 +12253,7 @@
   "e530f384a0d19632": "Diktieren abbrechen",
   "f03e8cc5b9869a42": "Diktieren beenden",
   "27462e1470f4846e": "Spracheingabe wird vorbereitet",
+  "af3f008d527296eb": "Spracheingabe stoppen",
   "90a904efa41ed1d8": "Mikrofoneinstellungen öffnen",
   "7b24d6356be51736": "Diktieren starten",
   "acceb71163899fef": "Entwurf",
@@ -14217,5 +14234,8 @@
   "a225a064cdcfc41a": [["target"], " hat dieses Gerät noch nicht genehmigt."],
   "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
   "308d0f4d21435be5": [["target"], " ist in T3 Code nicht online."],
-  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen."
+  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
+  "c582e63ceef6b938": "Gate-Skript (optional)",
+  "88ce790ab2ad728f": "Läuft vor jedem geplanten Lauf. Der Agent startet nur, wenn es mit 0 endet.",
+  "b751a2090c6d9411": "Läuft vor jedem geplanten Lauf. Der Agent startet nur, wenn es mit 0 endet."
 }

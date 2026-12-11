@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds fixture Hermes homes synchronously.
+// oxlint-disable effecttsgo/node-builtin-import -- builds fixture Hermes homes synchronously.
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";

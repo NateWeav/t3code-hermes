@@ -1,5 +1,4 @@
 // Hermes's state.db is read with node:sqlite's synchronous read-only API, like the run readers.
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Readers for Hermes gateway conversations. A conversation is every session stamped with its
  * `session_key` plus their compression descendants, which carry only `parent_session_id`. Read-only

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Calendar arithmetic on YYYY-MM-DD strings in UTC; no wall-clock reads.
+// oxlint-disable effecttsgo/global-date -- Calendar arithmetic on YYYY-MM-DD strings in UTC; no wall-clock reads.
 import type { UsageProviderKind } from "@t3tools/contracts";
 
 import { enumerateDays, USAGE_ALL_TIME_SINCE_DAY } from "./usageFormat.ts";

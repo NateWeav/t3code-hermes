@@ -1,5 +1,5 @@
 // The links file is read with node:fs's synchronous API, like the state readers.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Bounded synchronous reads of Hermes's hub files.
 /**
  * Pure pieces of Hermes conversation hubs: matching conversations to hub channels, resolving links,
  * and tailing the gateway's `<hermesHome>/t3-hub-links.jsonl`. The tailer keeps its own byte offset

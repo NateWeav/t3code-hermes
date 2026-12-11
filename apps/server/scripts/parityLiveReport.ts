@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - Recorder reports are wall-clock by design.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- Recorder reports are wall-clock by design.
 /**
  * Wall-clock timings for a live recorder run, read from adapter events so every
  * provider is measured the same way. Recorders pass `--report <file>`; the

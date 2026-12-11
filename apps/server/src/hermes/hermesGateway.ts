@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Hermes's control socket is a unix socket; Effect has no client for one.
+// oxlint-disable effecttsgo/node-builtin-import -- Hermes's control socket is a unix socket; Effect has no client for one.
 /**
  * Reads the gateway serving a Hermes home to tell whether it predates a patch. An `identify` answer
  * on its control socket proves liveness; `gateway.pid`'s mtime is its start time. Verified against

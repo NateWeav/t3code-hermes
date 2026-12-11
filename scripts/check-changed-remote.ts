@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- A CLI script with no Effect runtime to host.
 // Fork: check:changed runs CI on GitHub so agents stop stacking knip, tsc and vitest on small
 // machines. It pushes the working tree, uncommitted and untracked files included, to a throwaway
 // ci-check/* branch, dispatches CI there, prints failed job logs, and deletes the branch.

@@ -199,6 +199,8 @@ export function ComposerPermissionsSection(props: {
 
 export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(props: {
   children?: React.ReactNode;
+  speechAction?: React.ReactNode;
+  speechNotice?: React.ReactNode;
   compact: boolean;
   canOperateThread: boolean;
   /** The thread whose running turn's output rate to show; null while no turn runs. */
@@ -243,6 +245,8 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         <RunThroughputChip threadRef={props.runningThreadRef} />
       ) : null}
       <ComposerPrimaryActions
+        speechAction={props.speechAction}
+        speechNotice={props.speechNotice}
         compact={props.compact}
         canOperateThread={props.canOperateThread}
         pendingAction={props.pendingAction}

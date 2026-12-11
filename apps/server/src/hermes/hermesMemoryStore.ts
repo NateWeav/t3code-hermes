@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Bounded descriptor reads and the Python writer child need direct Node APIs.
+// oxlint-disable effecttsgo/node-builtin-import -- Bounded descriptor reads and the Python writer child need direct Node APIs.
 import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -56,6 +56,7 @@ function isMissing(error: unknown): boolean {
 /** Reads through one descriptor into a bounded buffer, so a concurrent swap to a
  * FIFO, symlink, or oversized file can neither block nor buffer past the limit. */
 async function readBytes(file: string): Promise<Buffer | null> {
+  // oxlint-disable-next-line typescript/no-useless-default-assignment -- Windows omits these flags at runtime despite the typings.
   const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = NodeFS.constants;
   let handle: NodeFSP.FileHandle;
   try {

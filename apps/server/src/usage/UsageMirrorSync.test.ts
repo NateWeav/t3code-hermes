@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the suite reads the copies the service
+// oxlint-disable effecttsgo/node-builtin-import -- the suite reads the copies the service
 // wrote, outside its Effect FileSystem.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

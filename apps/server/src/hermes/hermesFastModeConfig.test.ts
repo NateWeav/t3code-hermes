@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - stands up throwaway HTTP servers for endpoint detection.
+// oxlint-disable effecttsgo/node-builtin-import -- stands up throwaway HTTP servers for endpoint detection.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 

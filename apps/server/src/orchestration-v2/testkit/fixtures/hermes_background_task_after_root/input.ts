@@ -22,6 +22,7 @@ export function hermesBackgroundTaskAfterRootInput(): OrchestratorFixtureInput {
         label: HERMES_FIRST_UNPROMPTED_TURN_LABEL,
         targetRunIndex: 1,
       },
+      { type: "finish_held_run", targetRunIndex: 2, status: "completed" },
     ],
   };
 }

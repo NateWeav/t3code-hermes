@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - zlib has no Effect counterpart.
 import * as NodeUtil from "node:util";
 import * as NodeZlib from "node:zlib";
 

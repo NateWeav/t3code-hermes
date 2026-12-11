@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fs.watch directory watches have no Effect platform equivalent.
+// oxlint-disable effecttsgo/node-builtin-import -- fs.watch directory watches have no Effect platform equivalent.
 import * as NodeFS from "node:fs";
 import * as NodeUtil from "node:util";
 import * as NodePath from "node:path";

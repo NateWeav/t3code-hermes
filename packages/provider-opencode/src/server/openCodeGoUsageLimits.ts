@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Resolves OpenCode's data paths from the environment.
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 

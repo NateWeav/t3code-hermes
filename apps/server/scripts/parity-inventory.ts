@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A one-shot script that prints fixture facts.
+// oxlint-disable effecttsgo/node-builtin-import -- A one-shot script that prints fixture facts.
 /**
  * Prints the replay-fixture facts the provider-parity eval scores against, as JSON: every
  * scenario's variants with assertion identity, and each compared provider's declared capabilities.

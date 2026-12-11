@@ -208,7 +208,7 @@ export const make = Effect.gen(function* () {
 
   // A missing or unreadable mute file means "nothing muted", which is the safe
   // direction: a user hears about a run they muted rather than missing one.
-  yield* Effect.gen(function* () {
+  const restoreMuteState = Effect.gen(function* () {
     const exists = yield* fs.exists(muteStatePath).pipe(Effect.orElseSucceed(() => false));
     if (!exists) return;
     const raw = yield* fs.readFileString(muteStatePath).pipe(Effect.orElseSucceed(() => ""));
@@ -218,6 +218,7 @@ export const make = Effect.gen(function* () {
       yield* Ref.set(mutedRef, new Set(decoded.value.mutedJobIds));
     }
   });
+  yield* restoreMuteState;
 
   const persistMuteState = (mutedJobIds: ReadonlySet<string>) =>
     writeFileStringAtomically({

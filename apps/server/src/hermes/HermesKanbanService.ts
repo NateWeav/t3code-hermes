@@ -140,11 +140,12 @@ const make = Effect.gen(function* () {
   const preferencesMutex = yield* Semaphore.make(1);
 
   // A missing or unreadable file means no preferences: every board renders as Hermes has it.
-  yield* Effect.gen(function* () {
+  const restorePreferences = Effect.gen(function* () {
     const raw = yield* fs.readFileString(preferencesPath).pipe(Effect.orElseSucceed(() => ""));
     if (raw.trim().length === 0) return;
     yield* Ref.set(preferencesRef, parseHermesKanbanPreferences(raw));
   });
+  yield* restorePreferences;
 
   // Boards live in the root Hermes home, shared by every profile.
   const kanbanHome = Effect.gen(function* () {

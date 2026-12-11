@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/crypto-random-uuid -- Test fixtures write files and databases with Node APIs directly.
 // Test/demo fixture outside Effect: it writes real SQLite files synchronously, stamps
 // wall-clock intervals the next live poll will observe, and needs unique row ids.
 /** Synthetic Hermes 0.21.0 state for tests and local notification demonstrations. */

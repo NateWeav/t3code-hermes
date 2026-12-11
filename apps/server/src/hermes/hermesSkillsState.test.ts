@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Test fixtures write files and databases with Node APIs directly.
 /**
  * Pinned Hermes 0.21.0 samples (2026-09-29). SKILL.md files and selected sidecar
  * rows are copied from a real installation; no credentials or private endpoints.

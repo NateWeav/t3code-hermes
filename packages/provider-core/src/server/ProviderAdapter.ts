@@ -242,6 +242,7 @@ export const ProviderAdapterV2Event = Schema.Union([
     tokens: NonNegativeInt,
     durationMs: NonNegativeInt,
   }),
+  /** Ends a root turn. The server ends its stored provider turn too; no terminal provider_turn.updated is needed. */
   Schema.Struct({
     type: Schema.Literal("turn.terminal"),
     driver: ProviderDriverKind,

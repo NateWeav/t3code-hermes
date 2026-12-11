@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Display-only relative ages and locale date labels for UI rows.
+// oxlint-disable effecttsgo/global-date -- Display-only relative ages and locale date labels for UI rows.
 /**
  * Presentation for the read-only Paperclip surface: connection copy, status labels, and the
  * reporting tree. No atoms; clients query `paperclipOverview` themselves.

@@ -18,8 +18,9 @@ export function assertHermesBackgroundTaskAfterRootOutput(
   assertBaseProjection({
     result,
     transcript,
-    runCount: 1,
-    runStatuses: ["completed"],
+    // The gateway's late reply opens a wake run.
+    runCount: 2,
+    runStatuses: ["completed", "completed"],
   });
 
   const projection = projectionFor(result, transcript.scenario);
@@ -82,7 +83,7 @@ export function assertHermesBackgroundTaskAfterRootOutput(
     projection.turnItems.flatMap((item) =>
       item.type === "assistant_message" ? [item.text.trim()] : [],
     ),
-    ["L2_STARTED"],
+    ["L2_STARTED", "L2_WAKE: L2_BG_DONE"],
   );
 
   const shell = result.shellSnapshot.threads.find((thread) => thread.id === projection.thread.id);

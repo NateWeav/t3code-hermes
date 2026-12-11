@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Test fixtures write files and databases with Node APIs directly.
 /**
  * Pins what a Hermes upgrade can quietly break: the levels a model is offered (from
  * `models_dev_cache.json`) and what a write does to `config.yaml`. Ceiling and forced-thinking

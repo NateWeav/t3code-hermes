@@ -1,5 +1,4 @@
 // Hermes's state.db is read with node:sqlite's synchronous read-only API, like the cron ledger.
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Readers for Hermes background runs: webhook and cron sessions in the profile's `state.db`, with
  * sources from `config.yaml`, `webhook_subscriptions.json`, and `cron/jobs.json`. Read-only and

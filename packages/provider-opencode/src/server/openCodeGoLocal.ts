@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Reads OpenCode's SQLite database through node:sqlite.
 import * as NodeFS from "node:fs";
 import * as NodeSqlite from "node:sqlite";
 

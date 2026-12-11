@@ -1562,7 +1562,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Check nightly order
-        if: needs.preflight.outputs.release_channel == 'nightly'
+        if: steps.vercel.outputs.configured == 'true' && needs.preflight.outputs.release_channel == 'nightly'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
@@ -1893,7 +1893,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Check nightly order
-        if: needs.preflight.outputs.release_channel == 'nightly'
+        if: steps.discord.outputs.configured == 'true' && needs.preflight.outputs.release_channel == 'nightly'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}

@@ -3390,6 +3390,11 @@
   ],
   "37c2334897cd002b": ["Fas ", ["number"]],
   "9549028c19657d3b": "Arbetsflöde",
+  "875130258f1dc96e": [
+    "Det gick inte att ladda upp ”",
+    ["name"],
+    "”. Kontrollera anslutningen och försök igen."
+  ],
   "8d8b53f61fcb4f53": [
     [
       "count",
@@ -5452,6 +5457,7 @@
   "69643c4709fff61e": [["hours"], " h ", ["minutes"], " min ", ["seconds"], " s"],
   "49be54dbb30869ff": [["hours"], " h ", ["seconds"], " s"],
   "a0617ef433010e57": "PR",
+  "c58b93a7d1fc5b54": "Ärende",
   "419f0d628cf40808": "Gren",
   "ade9e61c4ba82bd0": "Projekt",
   "bbb46141e6b2842e": "ID eller länk",
@@ -9989,20 +9995,30 @@
     " för transkribering. Du kan byta tillbaka till Den här enheten när som helst."
   ],
   "1409add0e5c69e07": "Använd miljö",
-  "4c038f36c3acf7ca": ["Metod på ", ["environment"]],
   "f524249a7d244eac": "Transkribera på",
   "b9ae8ebd3b9b0fa2": "Ljudet stannar på den här enheten och transkriberas här.",
   "c632156df451dfc8": "Tidigare vald miljö",
   "cf7b299d62d7e728": "Inte längre parkopplad",
   "52b49895273b823e": "Mikrofonåtkomst",
   "71ed2e273170fb9a": "Tillåt mikrofonåtkomst",
+  "caba0d2991f8a230": "Avancerat",
+  "9915f362476c5c3d": ["Redo på ", ["environment"]],
+  "44393bcb4395f090": ["Rekommenderas för ", ["language"], " · ", ["size"]],
+  "245c4473a9c5c88f": "Modeller",
+  "bc80ec6e30170e5f": "Transkribering på enheten",
+  "5d91deb6e6c5cb88": "Redo",
+  "b4239818d2052662": "Inte tillgängligt på den här enheten",
+  "e88db7d860006478": "Modeller, molnleverantörer och mikrofoner",
+  "514df1d43762b1f4": "Välj en miljö under Transkribera på för att hantera dess modeller och molnleverantör.",
+  "5e35e364facce359": "Mikrofoner",
+  "19263db00cd9f2e1": "Modeller, molnleverantörer, mikrofoner och uppläsning",
+  "488fc9e2bd5323f0": ["Ladda ned ", ["model"]],
   "73e8f5b4ef64f915": "Tillåt mikrofonåtkomst för att spela in och se dina mikrofoner.",
   "1af77ca9175754fc": [
     "Slå på mikrofonåtkomst för ",
     ["product"],
     " i Inställningar för att använda röstinmatning."
   ],
-  "8826d571202a4a94": "Föredragen ordning",
   "e24e7413a7f190ff": "Röstinmatning använder den första anslutna mikrofonen i listan. En trådbunden mikrofon eller Bluetooth-mikrofon läggs till med namn första gången du dikterar med den ansluten; fram till dess hamnar den under Annan. Svep åt vänster på en namngiven mikrofon för att glömma den. Android kan ändå använda en annan mikrofon om den föredragna inte kan dirigeras.",
   "a8d3f1c412a28aa6": "Röstinmatning använder den första anslutna mikrofonen i listan. En trådbunden mikrofon eller Bluetooth-mikrofon läggs till med namn första gången du dikterar med den ansluten; fram till dess hamnar den under Annan. Svep åt vänster på en namngiven mikrofon för att glömma den.",
   "149b7764c5cbf7b3": [["title"], ", ", ["kind"], ", ", ["position"], " av ", ["count"]],
@@ -12072,6 +12088,7 @@
   "e530f384a0d19632": "Avbryt diktering",
   "f03e8cc5b9869a42": "Avsluta diktering",
   "27462e1470f4846e": "Förbereder röstinmatning",
+  "af3f008d527296eb": "Stoppa röstinmatning",
   "90a904efa41ed1d8": "Öppna mikrofoninställningar",
   "7b24d6356be51736": "Starta diktering",
   "acceb71163899fef": "Utkast",
@@ -14021,5 +14038,8 @@
   "a225a064cdcfc41a": [["target"], " har inte godkänt den här enheten än."],
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
-  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod."
+  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "c582e63ceef6b938": "Kontrollskript (valfritt)",
+  "88ce790ab2ad728f": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
+  "b751a2090c6d9411": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0."
 }

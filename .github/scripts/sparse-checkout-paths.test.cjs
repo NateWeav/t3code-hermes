@@ -37,7 +37,7 @@ function sparseJobs(workflow, tracked) {
       for (const line of block.replace(listed, "").split("\n")) {
         const text = line.trim();
         // Comments and messages name files for people, not for the step to read.
-        if (/^(#|echo\b|printf\b)/.test(text)) continue;
+        if (/^(#|echo\b|printf\b|core\.(debug|info|notice|warning|error)\()/.test(text)) continue;
         for (const token of text.match(/[\w.@/-]+/g) ?? []) {
           const file = token.replace(/^\.?\//, "");
           if (tracked.has(file)) files.add(file);

@@ -27,7 +27,6 @@ import { HermesDriver } from "./HermesDriver.ts";
 const testDeps = ServerConfig.layerTest(process.cwd(), {
   prefix: "t3-hermes-driver-update-",
 }).pipe(
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   Layer.provideMerge(IdAllocator.layer),
   Layer.provideMerge(McpProviderSessions.layer),
   Layer.provideMerge(ProviderLatestVersions.layer),
@@ -44,6 +43,7 @@ const testDeps = ServerConfig.layerTest(process.cwd(), {
       HttpClient.make(() => Effect.die("Disabled Hermes must not make an HTTP request")),
     ),
   ),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const testLayer = ProviderHostLive.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),

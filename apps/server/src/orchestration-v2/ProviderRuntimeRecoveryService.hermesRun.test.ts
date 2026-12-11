@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 // Fork: a live mirrored Hermes run is not provider work this server can lose.
 import { assert, it } from "@effect/vitest";
 import {
@@ -99,6 +100,7 @@ const recoverMirroredThread = (run: ThreadHermesRun) =>
           }),
         ),
       ),
+      Layer.provide(NodeCrypto.layerSecureRandom),
     );
     yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService.pipe(
       Effect.flatMap((recovery) => recovery.recover),

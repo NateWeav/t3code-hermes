@@ -1,3 +1,4 @@
+import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { T, useGT, msg, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import {
@@ -35,6 +36,7 @@ import {
 } from "./settings-scoped-server";
 
 export function SettingsLabsRouteScreen() {
+  const m = useMessages();
   const gt = useGT();
   const insets = useSafeAreaInsets();
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -86,6 +88,12 @@ export function SettingsLabsRouteScreen() {
           capability="messageSentFromDevice"
           setting="messageSentFromDevice"
           description={gt`Tell agents which device you sent each message from, such as your phone or the desktop app, so they can tailor what they ask you to do. Your messages show a small device icon.`}
+        />
+        <MachineBetaSection
+          title={gt`Background compaction`}
+          icon="arrow.down.right.and.arrow.up.left"
+          setting="backgroundCompactionEnabled"
+          description={m(backgroundCompactionDescription)}
         />
         <AgentFeedbackSection />
       </ScrollView>
@@ -282,7 +290,11 @@ export function NewThreadSettingsSection() {
   );
 }
 
-type MachineBetaSetting = "fastWorktreeCheckout" | "threadGroupsEnabled" | "messageSentFromDevice";
+type MachineBetaSetting =
+  | "fastWorktreeCheckout"
+  | "threadGroupsEnabled"
+  | "messageSentFromDevice"
+  | "backgroundCompactionEnabled";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly mode: AgentFeedbackMode;
@@ -376,7 +388,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability: "fastWorktreeCheckout" | "threadGroups" | "messageSentFromDevice";
+  readonly capability?: "fastWorktreeCheckout" | "threadGroups" | "messageSentFromDevice";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {
@@ -385,7 +397,9 @@ function MachineBetaSection({
   const supported = environments.filter(
     (environment) =>
       environment.connection.phase === "connected" &&
-      environment.serverConfig?.environment.capabilities[capability] === true,
+      environment.serverConfig != null &&
+      (capability === undefined ||
+        environment.serverConfig.environment.capabilities[capability] === true),
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {

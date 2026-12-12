@@ -53,6 +53,11 @@
     ["organization"],
     " não permite comandos de layout de worktree de projetos."
   ],
+  "7f077a6f7a5a8548": [
+    "Prepara o contexto enquanto o agente trabalha com ",
+    ["providers"],
+    ". Nos testes com o Codex, as pausas caíram de 7–8 segundos para cerca de 20 ms. O Codex requer compactação remota v2 e aplica as alterações no próximo turno."
+  ],
   "5d32a2f2dc3fa825": "Usar padrão",
   "9166fb07e13f1ba7": "Quando você voltar",
   "6df173423afc9e8e": "Antes de o cache expirar (beta)",
@@ -3758,6 +3763,7 @@
   "8863b8ff85b21afd": "A transcrição de voz não está disponível.",
   "2f7255bb3a8f19cc": "É necessário acesso ao microfone para a entrada de voz.",
   "9f7fb2408b2b8d4c": "Não foi possível iniciar a gravação de voz.",
+  "a5f87c8cf33a6fcb": "Nenhum microfone encontrado.",
   "1772cf06f647b1bf": "A gravação de voz foi interrompida.",
   "5b8c82da953a2290": "A entrada de voz parou quando o app foi para segundo plano.",
   "1d14864a4e15c953": "Não foi possível concluir a gravação de voz.",
@@ -7089,14 +7095,7 @@
   ],
   "db241d2806290873": "Para máquinas na sua rede local ou tailnet. A máquina mantém as próprias credenciais dos provedores.",
   "7faad0b047fe4aa9": "Escanear QR code",
-  "fe7ed9a799b19956": [
-    "Escaneie o código de ",
-    ["command"],
-    " ou das configurações de Conexões do desktop"
-  ],
   "52e33943213027a8": ["Entrar no ", ["product"]],
-  "215302adde97fdc9": "Acesse suas máquinas de qualquer lugar, sem configurar a rede.",
-  "b39cfcc77695cca9": "Ou digite",
   "5aecefdf7630f733": "Toque para escanear",
   "230a7de3117292db": "Ou use o relay gerenciado",
   "5883004554464d02": "Fechar ambientes",
@@ -7326,6 +7325,8 @@
   "b8006d44bea13e81": "Há mais resultados de pesquisa. Refine sua pesquisa para vê-los.",
   "d7cc941298fa5884": "Arquivos indisponíveis",
   "4d8592f80d61f581": "Nenhum arquivo encontrado",
+  "a8241e5e113bd569": "Selecionar linha",
+  "3febc68d653d9a80": "Selecionar intervalo de linhas",
   "bbb646ab4aec078f": "Selecionar texto",
   "0894d32c42fe7e31": "Texto simples",
   "0b303b3ba7026e1f": "Arquivos",
@@ -7337,6 +7338,20 @@
   "e9ad5923798dfaa4": "Ocultar navegador de arquivos",
   "73d50a16866a58a6": "Mostrar navegador de arquivos",
   "aba618e6a2fb5f83": "Pré-visualização limitada ao primeiro 1 MB de um arquivo truncado.",
+  "2f88c222a37f8bb1": "Toque em outra linha para selecionar um intervalo",
+  "96d0a9d0e6ec43e4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linha"],
+        "other": [["count"], " linhas"]
+      }
+    ]
+  ],
+  "1d693f240f41851d": "Citar",
+  "742ebcf8df19d4d8": "Comentar",
+  "33e4f8947262aec9": "Citado no rascunho",
   "403fdca2e97382a8": "Arquivos indisponíveis",
   "774325636ca6ed11": "Esta thread não tem um caminho de workspace ativo.",
   "9888330e39630ded": "Abrindo arquivos...",
@@ -7530,9 +7545,7 @@
   "78ae0b1006dcefe8": "Nenhum projeto encontrado",
   "f5fc4bc69775b43d": "O ambiente conectado não informou nenhum projeto.",
   "7c2012f984145017": "Crie uma tarefa para iniciar um novo runtime de programação em um dos seus projetos conectados.",
-  "c690eb4cecfe1ee0": "Mostrar threads de todos os ambientes",
   "e5680bbaf9f83c44": "Projeto",
-  "95777969dc4e701b": "Mostrar threads de todos os projetos",
   "a71dbfe78544267d": ["Excluir ", ["title"]],
   "3f60320bf9dc8087": "Excluir",
   "c9490daa2b447b64": "Descartar rascunho?",
@@ -9257,6 +9270,9 @@
   "7a5d1c9379d91c1d": "Último turno",
   "7e1351b99dc87a64": "Turno",
   "5278f972c1aa05e9": "Repositório",
+  "fc09b2c29743bc12": "Limpar seleção de linhas",
+  "dcb66ca96253d444": "Citar seleção no editor de mensagens",
+  "d1e9fedec3944e77": "Comentar seleção",
   "2d6b4e67d9dec4b0": "Nenhum diff para revisão",
   "7d35634b7d263808": "Esta thread não tem diffs de turno prontos e o diff do worktree está vazio.",
   "5e23ec9df03ed48a": "Nenhuma alteração",
@@ -9279,6 +9295,8 @@
   "aa9a4fcd17ffd3c9": "O arquivo novo não tem quebra de linha no final.",
   "126fbad19fa72d64": "O arquivo antigo não tem quebra de linha no final.",
   "872ff6a35b52bd14": [["start"], " a ", ["end"]],
+  "d5fee41d56b41893": "Trecho do arquivo",
+  "ceaff808ba0d18b9": ["Revisão do PR #", ["number"]],
   "b0de4bd3441de464": "Revisão",
   "1dfec1c0298657df": "linha",
   "9928b8d47dd6995d": "Arquivos preparados, não preparados e não rastreados",
@@ -10114,6 +10132,7 @@
   "2c1b72057929c0eb": ["Remover ", ["item"]],
   "eaa192350a5a77de": "Checkout rápido de worktree",
   "852caba091be79ab": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta T3 home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
+  "bfe8496c33b2169d": "Compactação em segundo plano",
   "5f7a07e5357dc10c": "Informar seu dispositivo aos agentes",
   "07b3482edbb47826": "Informa aos agentes de qual dispositivo você enviou cada mensagem, como o celular ou o app para desktop, para que adaptem o que pedem a você. Suas mensagens mostram um pequeno ícone do dispositivo.",
   "053874d81eaeaa89": "Limites de uso",
@@ -10431,6 +10450,7 @@
   "a9030c9eba6d00fd": "vincular máquina",
   "ff10e831e3611536": "checkout rápido de worktree",
   "1760c55a7a195c2c": "cache de clones",
+  "356b52cd742988fa": "compactação em segundo plano",
   "fcac476519a8afec": "feedback dos agentes",
   "d4f8c09b90b099fd": "atualizações",
   "d35062d3bf8aee3b": "atualizações de provedores",
@@ -10988,7 +11008,7 @@
       "t": "p"
     }
   },
-  "a5ab121035166e53": "Preencha as respostas pendentes",
+  "d6b5637818cf8693": "Selecione todas as opções aplicáveis",
   "545e67cafc32dc6b": "Esta conexão não pode enviar respostas.",
   "870b48c4ace8376f": ["Clone de ", ["name"], " cancelado"],
   "0d56a11efaf66ce6": ["Falha ao clonar ", ["name"]],
@@ -12016,21 +12036,6 @@
   "9028c87074e02483": "Mostrar e-mail da conta",
   "fb2fe827fc0ce688": "Conectado",
   "689e6589f69aad05": "Origem",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "restante"
-  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -12078,6 +12083,30 @@
   "4a026afae5f2ff86": "Nada para redefinir no momento.",
   "31f9b9adac633168": "Nenhum crédito de redefinição restante.",
   "24b652dda26e8062": "Esse crédito já foi resgatado.",
+  "fb8d1b27c581abb5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " sessão"],
+        "other": [["formatted"], " sessões"]
+      }
+    ]
+  ],
+  "b8edb943bfbbf168": [["share"], " do custo"],
+  "c7450e8d6a3fcc4a": [["share"], " dos tokens"],
+  "d818fe0e2e529c56": "Estimativa da API",
+  "caba8b8c1ca63a47": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "other": [["tokens"], " tokens"]
+      }
+    ]
+  ],
+  "95937b8d260b6a03": [["timeLeft"], "% da janela restante"],
   "490557ab1227b83b": "Usar um crédito de redefinição?",
   "29178d667d6088bb": "Usar crédito",
   "960c41b8acd78b7a": "renova agora",
@@ -12119,34 +12148,7 @@
   "7998f09c9d622805": "Tokens processados por semana",
   "49d64133cd934a93": "Custo por dia",
   "0c581a229e4b9f18": "Tokens processados por dia",
-  "7b93ae1a94cbf801": "Custo bruto de tokens",
   "1970dd579f8318a4": "Tokens processados",
-  "5adf08393a398d50": "* se cobrado pela taxa cheia da API",
-  "f76787a89714a83e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Em ", ["sessions"], " sessão"],
-        "other": ["Em ", ["sessions"], " sessões"]
-      }
-    ]
-  ],
-  "a9f93d88f46da966": [
-    ["share"],
-    " do custo · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "537e46319d96bb6d": [["share"], " dos tokens · ", ["cost"]],
   "9a72bddd0bfab649": "Totais",
   "09babaefe414c995": [["tokens"], " por hora ativa"],
   "e21525aaf4d46f6c": [["tokens"], " por dia ativo"],
@@ -12186,20 +12188,6 @@
   "e13121c85b52f04a": "Unknown project",
   "2f3938b87c64406c": "Sem preço",
   "6c9aa89730dc32f3": "Por modelo",
-  "fa9f7f538b97854d": [["share"], " dos tokens · sem taxas conhecidas"],
-  "cf2ff8847f78cd79": [
-    "sem taxas conhecidas · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
   "6ae2efb2b48d3ff6": [
     "Contado uma vez entre ambientes que compartilham um diretório de transcrições:",
     " ",
@@ -12212,15 +12200,11 @@
   "49c4cd88ca4d260a": "Nenhuma atividade nesta janela.",
   "a3edb5a4f8bb2dce": "Dispensar erro da entrada de voz",
   "e530f384a0d19632": "Cancelar ditado",
-  "f03e8cc5b9869a42": "Concluir ditado",
   "27462e1470f4846e": "Preparando a entrada de voz",
   "af3f008d527296eb": "Parar a entrada de voz",
   "90a904efa41ed1d8": "Abrir configurações do microfone",
   "7b24d6356be51736": "Iniciar ditado",
   "acceb71163899fef": "Rascunho",
-  "28e0e9951a3121ab": [["status"], ", ditando em ", ["destination"]],
-  "26fd3bee79115f93": "Mostra os controles de ditado",
-  "c43ff42b3f7fabea": "Oculta os controles de ditado",
   "6cd19936ba9f9f89": "Tentar o ditado novamente",
   "048e5d07e2ae001e": "Sua escolha de transcrição mudou.",
   "3c3a60f7ed588826": "Não foi possível ler esta gravação. Tente gravar novamente.",
@@ -12228,7 +12212,7 @@
   "a10ccb794f8ad2a5": "Instale um modelo de transcrição para este ambiente em Configurações → Voz e tente novamente.",
   "8aa3e3ac3bbc5255": "Atualize o T3 Code para transcrever em um ambiente.",
   "392ddd7038b5cc2b": "Preparando",
-  "357e12a1c75e47a0": ["Gravando ", ["time"]],
+  "b40f317a248dc666": "Gravando",
   "ab3942bf93ba68fc": "Transcrevendo",
   "d5c3087874b4aaba": "Não foi possível enviar a resposta",
   "60fbd9ca94b40a70": ["Motivo para ", ["title"]],
@@ -13059,7 +13043,17 @@
   "f7d8ba2f9ab16c15": "Copiar relatório",
   "2175b734b4bd7172": "Relatório",
   "43f4881f5172b3f8": "Toque para escanear",
-  "aa07e5e83f9b1045": "Ou digite",
+  "c7cdc09400dfe9c4": ["Boas-vindas ao ", ["product"]],
+  "c6dc5a0c83a29571": "Entre uma vez para se conectar a todos os seus computadores.",
+  "7359ca37864018a9": "Conectar localmente",
+  "099277a4acd415fa": "Emparelhe com um código QR ou endereço",
+  "51152091b17b1cf2": "Conecte-se automaticamente a todos os seus computadores.",
+  "f98291ef4a631feb": [
+    "No computador, abra Compartilhamento e acesso ou execute ",
+    ["command"],
+    "."
+  ],
+  "be83fe1c42b81898": "Ou digite o endereço e o código",
   "28bf693bf7f84961": "Ou use o relay gerenciado",
   "ee87bc51004c46d0": "Text preview",
   "af6e57d78920b33c": "Chat messages, headings, and prose scale with this size and typeface.",
@@ -13306,7 +13300,7 @@
       }
     ]
   ],
-  "dbee4a379a014b98": "Preencha as respostas pendentes",
+  "65ad422d24f5314e": "Selecione todas as opções aplicáveis",
   "c6fddc4b4b84daae": "Esta conexão não pode enviar respostas.",
   "f164c9289b344ca4": ["em ", ["label"]],
   "d5fc26bc0e251a53": "Nada em execução em segundo plano.",
@@ -13362,9 +13356,7 @@
   "2a9c310dfe03acff": "Uso compartilhado do ChatGPT",
   "3ef8f53ea80006dd": [["accounts"], ". Abra o ChatGPT com a conta que você conectou."],
   "4564e9e5b4079c9a": "Nenhuma atividade nesta janela.",
-  "fc558c93bfb05661": [["share"], " do custo · ", ["tokens"], " tokens"],
   "346bfa9458cdec0d": [["tokens"], " gravações de cache"],
-  "c6cd87704b0dea55": ["sem tarifas conhecidas · ", ["tokens"], " tokens"],
   "d468c34ed4d4c170": ["perguntou ", ["time"]],
   "2aba4111ef8b63ea": [["choice"], " precisa de um motivo."],
   "8b8b16ff9df2b054": "Esta conexão pode ler execuções, mas não respondê-las.",
@@ -14058,21 +14050,6 @@
   "20102b1884591f73": "Nenhum agente ainda",
   "c3a48b9bbe9004ae": "Mostrar uso consumido",
   "9fb5b0ab2b41bf4d": "Preencher as barras de limite de 0% a 100% usado em vez de esvaziar a cota restante.",
-  "5b846858b8f65524": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "usado"
-  ],
   "e888395725d21116": [
     {
       "i": 1,
@@ -14147,7 +14124,6 @@
   "d3763974939986f2": "porcentagem",
   "0f31682a17c49180": [["used"], "% usado"],
   "c7f781342da64658": ["Ritmo constante: ", ["elapsed"], "% usado até agora"],
-  "7a394a97cf7b831e": "usado",
   "e38451cf750023a4": [
     "Ritmo uniforme: ",
     {
@@ -14156,6 +14132,7 @@
     },
     "% usado até agora"
   ],
+  "675ace56292fd9f2": "Filtrar por projeto",
   "7a101aceb8045610": [
     [
       "count",
@@ -14180,5 +14157,24 @@
   "88ce790ab2ad728f": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
   "b751a2090c6d9411": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
   "41c31c6ea26aba37": "Organizar",
-  "cdba86ce40c29852": "Transferir"
+  "cdba86ce40c29852": "Transferir",
+  "1957ad8996a70911": [
+    "Na fila (#",
+    ["position"],
+    ", ",
+    [
+      "state",
+      "select",
+      {
+        "locked": "bloqueada",
+        "mergeable": "pronta para mesclar",
+        "other": "aguardando verificações",
+        "queued": "aguardando",
+        "unmergeable": "não é possível mesclar"
+      }
+    ],
+    ")"
+  ],
+  "c868b348e6b2f4b0": "Remover da fila",
+  "a8edc9a3b31cf829": "Remover da fila?"
 }

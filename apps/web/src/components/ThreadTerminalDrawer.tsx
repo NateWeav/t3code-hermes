@@ -83,6 +83,7 @@ import {
 } from "../types";
 import { readLocalApi } from "~/localApi";
 import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
+import { isGlassSurface } from "../glassSurfaces";
 import { useClientSettings } from "../hooks/useSettings";
 import { getFileMetadataQueryAtom } from "../hooks/useFileMetadata";
 import { FileMetadataThreadContext } from "../hooks/FileMetadataThreadProvider";
@@ -651,7 +652,11 @@ function TerminalSessionViewport({
       terminal: settings.fontSizeTerminal,
     }),
   );
+  const glassTerminal = useClientSettings((settings) =>
+    isGlassSurface(settings.glassSurfaces, "terminal"),
+  );
   const terminalFontRef = useRef({ family: terminalFontFamily, size: terminalFontSize });
+  const glassTerminalRef = useRef(glassTerminal);
   // Keyed by the launch (see TerminalViewport), so the atom is fixed for this surface.
   const terminalSessionAtom = attachedTerminalSessionAtom(environmentId, {
     threadId,
@@ -753,6 +758,12 @@ function TerminalSessionViewport({
     void terminalRef.current?.setFont(terminalFontOptions(terminalFontFamily, terminalFontSize));
   }, [terminalFontFamily, terminalFontSize]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies the glass terminal setting to the live Ghostty canvas
+  useEffect(() => {
+    glassTerminalRef.current = glassTerminal;
+    terminalRef.current?.setTransparentBackground(glassTerminal);
+  }, [glassTerminal]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates the Ghostty terminal in the mount node and subscribes it to the terminal session
   useEffect(() => {
     const mount = containerRef.current;
@@ -769,6 +780,7 @@ function TerminalSessionViewport({
       const terminalOptions = withLiveVisibility(visibleRef, {
         theme: terminalThemeFromApp(mount),
         font: terminalFontOptions(setupFont.family, setupFont.size),
+        transparentBackground: glassTerminalRef.current,
         onData: (data) => handleData(data),
         onBinary: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "binary"),
         onReply: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "reply"),
@@ -803,6 +815,7 @@ function TerminalSessionViewport({
       if (currentFont.family !== setupFont.family || currentFont.size !== setupFont.size) {
         void terminal.setFont(terminalFontOptions(currentFont.family, currentFont.size));
       }
+      terminal.setTransparentBackground(glassTerminalRef.current);
       const latestSession = readTerminalSession();
       terminal.setSharedGrid(latestSession.grid);
       const initialOutput = readTerminalOutputUpdate(
@@ -1332,6 +1345,7 @@ function TerminalSessionViewport({
     <div
       ref={attachContainer}
       tabIndex={-1}
+      data-terminal-backdrop
       className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
     />
   );
@@ -2024,6 +2038,7 @@ export default function ThreadTerminalDrawer({
 
       <div className="min-h-0 w-full flex-1">
         <div
+          data-terminal-backdrop
           className={cn(
             "flex h-full min-h-0 bg-(--terminal-background)",
             hasTerminalSidebar && "gap-1.5",

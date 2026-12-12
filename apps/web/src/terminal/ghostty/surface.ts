@@ -547,6 +547,8 @@ export interface GhosttyTerminalSurfaceOptions {
   readonly font?: GhosttyTerminalFont;
   /** Read after font and WASM loading. */
   readonly visible?: boolean;
+  /** Fork glass surfaces: leave the default background see-through. Fixed for the surface's life. */
+  readonly transparentBackground?: boolean;
   readonly onData: (data: string) => void;
   /** Input bytes that are not UTF-8, one UTF-16 code unit per byte. */
   readonly onBinary: (data: string) => void;
@@ -571,7 +573,7 @@ export interface GhosttyTerminalSurfaceOptions {
 }
 
 export class GhosttyTerminalSurface {
-  readonly canvas: HTMLCanvasElement;
+  canvas: HTMLCanvasElement;
   readonly input: HTMLTextAreaElement;
   readonly scrollbar: HTMLDivElement;
   /** The drawn grid: the shared PTY grid, clamped per axis to the measured one. */
@@ -582,7 +584,8 @@ export class GhosttyTerminalSurface {
   private measuredCols = 1;
   private measuredRows = 1;
   private sharedGrid: { readonly cols: number; readonly rows: number } | null = null;
-  private readonly context: CanvasRenderingContext2D;
+  private context: CanvasRenderingContext2D;
+  private transparentBackground: boolean;
   private readonly core: GhosttyTerminalCore;
   private readonly options: GhosttyTerminalSurfaceOptions;
   private visible: boolean;
@@ -699,6 +702,7 @@ export class GhosttyTerminalSurface {
     this.scrollbar = scrollbar;
     this.scrollbarThumb = scrollbarThumb;
     this.context = context;
+    this.transparentBackground = options.transparentBackground === true;
     this.core = core;
     this.mouseAnyEventTracking = core.isMouseAnyEventTracking();
     this.metrics = metrics;
@@ -752,10 +756,14 @@ export class GhosttyTerminalSurface {
     updateAccessibleNames();
     mount.replaceChildren(canvas, input, scrollbar);
 
-    const context = canvas.getContext("2d", { alpha: false });
+    // An opaque canvas keeps LCD text antialiasing; only glass mode gives it up.
+    const transparent = options.transparentBackground === true;
+    const context = canvas.getContext("2d", { alpha: transparent });
     if (!context) throw new Error("Canvas 2D is unavailable");
-    context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!transparent) {
+      context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const stopObservingI18n = onCurrentMessagesChange(updateAccessibleNames);
     try {
       const fontSize = terminalFontSize(options.font?.size);
@@ -849,6 +857,26 @@ export class GhosttyTerminalSurface {
     this.core.setTheme(theme);
     this.forceFullRender = true;
     this.requestRender();
+  }
+
+  /** Canvas alpha is fixed at getContext, so swap the canvas and keep the core (and its modes). */
+  setTransparentBackground(transparent: boolean): void {
+    if (this.disposed || this.transparentBackground === transparent) return;
+    const canvas = document.createElement("canvas");
+    canvas.className = this.canvas.className;
+    canvas.style.cssText = this.canvas.style.cssText;
+    canvas.setAttribute("aria-hidden", "true");
+    const context = canvas.getContext("2d", { alpha: transparent });
+    if (!context) return;
+    this.removeCanvasEvents();
+    this.canvas.replaceWith(canvas);
+    this.canvas = canvas;
+    this.context = context;
+    this.transparentBackground = transparent;
+    this.installCanvasEvents();
+    this.canvasConfigured = false;
+    this.forceFullRender = true;
+    this.fit();
   }
 
   refreshLinkActivation(): void {
@@ -1941,6 +1969,18 @@ export class GhosttyTerminalSurface {
     this.input.addEventListener("copy", this.onCopyEvent);
     this.input.addEventListener("compositionstart", this.onCompositionStart);
     this.input.addEventListener("compositionend", this.onCompositionEnd);
+    this.installCanvasEvents();
+    this.scrollbar.addEventListener("wheel", this.onWheel, { passive: false });
+    this.scrollbar.addEventListener("pointerdown", this.onScrollbarPointerDown);
+    this.scrollbar.addEventListener("pointermove", this.onScrollbarPointerMove);
+    this.scrollbar.addEventListener("pointerup", this.onScrollbarPointerUp);
+    this.scrollbar.addEventListener("pointercancel", this.onScrollbarPointerUp);
+    this.scrollbar.addEventListener("keydown", this.onScrollbarKeyDown);
+    window.addEventListener("pointerup", this.onWindowPointerRelease);
+    window.addEventListener("pointercancel", this.onWindowPointerRelease);
+  }
+
+  private installCanvasEvents(): void {
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.canvas.addEventListener("pointermove", this.onPointerMove);
     this.canvas.addEventListener("pointerleave", this.onPointerLeave);
@@ -1950,14 +1990,18 @@ export class GhosttyTerminalSurface {
     this.canvas.addEventListener("mousedown", this.onMouseDown);
     this.canvas.addEventListener("mouseup", this.onMouseUp);
     this.canvas.addEventListener("contextmenu", this.onContextMenu);
-    this.scrollbar.addEventListener("wheel", this.onWheel, { passive: false });
-    this.scrollbar.addEventListener("pointerdown", this.onScrollbarPointerDown);
-    this.scrollbar.addEventListener("pointermove", this.onScrollbarPointerMove);
-    this.scrollbar.addEventListener("pointerup", this.onScrollbarPointerUp);
-    this.scrollbar.addEventListener("pointercancel", this.onScrollbarPointerUp);
-    this.scrollbar.addEventListener("keydown", this.onScrollbarKeyDown);
-    window.addEventListener("pointerup", this.onWindowPointerRelease);
-    window.addEventListener("pointercancel", this.onWindowPointerRelease);
+  }
+
+  private removeCanvasEvents(): void {
+    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointermove", this.onPointerMove);
+    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
+    this.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
+    this.canvas.removeEventListener("mousedown", this.onMouseDown);
+    this.canvas.removeEventListener("mouseup", this.onMouseUp);
+    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
   }
 
   private removeEvents(): void {
@@ -1972,15 +2016,7 @@ export class GhosttyTerminalSurface {
     this.input.removeEventListener("copy", this.onCopyEvent);
     this.input.removeEventListener("compositionstart", this.onCompositionStart);
     this.input.removeEventListener("compositionend", this.onCompositionEnd);
-    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
-    this.canvas.removeEventListener("pointermove", this.onPointerMove);
-    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
-    this.canvas.removeEventListener("pointerup", this.onPointerUp);
-    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
-    this.canvas.removeEventListener("wheel", this.onWheel);
-    this.canvas.removeEventListener("mousedown", this.onMouseDown);
-    this.canvas.removeEventListener("mouseup", this.onMouseUp);
-    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
+    this.removeCanvasEvents();
     this.scrollbar.removeEventListener("wheel", this.onWheel);
     this.scrollbar.removeEventListener("pointerdown", this.onScrollbarPointerDown);
     this.scrollbar.removeEventListener("pointermove", this.onScrollbarPointerMove);
@@ -2156,6 +2192,7 @@ export class GhosttyTerminalSurface {
       previousCursorY: this.renderedCursorY,
       focused: this.focused,
       hoveredLinkRange: this.hoveredLink?.range ?? null,
+      transparentBackground: this.transparentBackground,
       ...(this.theme.selectionBackground !== undefined
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),

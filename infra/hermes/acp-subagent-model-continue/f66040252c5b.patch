@@ -1,5 +1,5 @@
 diff --git a/acp_adapter/gateway_delegation.py b/acp_adapter/gateway_delegation.py
-index 601f8bf533..7efd21c020 100644
+index f9f7c614c3..ed86965fc1 100644
 --- a/acp_adapter/gateway_delegation.py
 +++ b/acp_adapter/gateway_delegation.py
 @@ -6,7 +6,8 @@ call carrying a bounded per-child snapshot in ``raw_output["hermesDelegation"]``
@@ -68,12 +68,131 @@ index 839b133b7a..cb8a82eb04 100644
  RESERVED_TASK_PARAMETERS = frozenset({
      "goal", "context", "index", "output_schema", "images", "group", "role", "toolsets",
      "acp_command", "acp_args", "provider", "model", "base_url", "api_key", "api_mode",
+diff --git a/agent/subagents/routes.py b/agent/subagents/routes.py
+index eef5dc335b..4b3550f346 100644
+--- a/agent/subagents/routes.py
++++ b/agent/subagents/routes.py
+@@ -40,8 +40,9 @@ class TaskRoute:
+     label: Optional[str] = None
+     backend: str = "default"
+     error: Optional[str] = None
+-    # The task's provider-declared parameters this route came from (no secrets): what a continue after a restart
+-    # re-routes with. None for an internal caller's explicit route (``route_for_config``), which cannot be rebuilt.
++    # The task's provider-declared parameters and own ``model`` this route came from (no secrets): what a continue
++    # after a restart re-routes with. None for an internal caller's explicit route (``route_for_config``), which
++    # cannot be rebuilt.
+     request: Optional[dict[str, Any]] = None
+ 
+     def report(self) -> Optional[dict[str, Any]]:
+@@ -315,6 +316,90 @@ def _route_one(provider: DelegationProvider, declared: dict[str, dict[str, Any]]
+         raise DelegationRouteError(f"Task {index}: delegation backend '{provider.name}' failed: {exc}") from exc
+ 
+ 
++#: ``delegation`` keys that, pinned by the managed scope, make every child's model the administrator's.
++_MANAGED_ROUTE_KEYS = ("delegation.model", "delegation.provider", "delegation.base_url")
++#: Route keys a task's own ``model`` replaces with that model's provider route.
++_ENDPOINT_KEYS = frozenset({"model", "provider", "base_url", "api_key", "api_mode", "request_overrides"})
++_MAX_LISTED_MODELS = 20
++
++
++def managed_route_pin() -> Optional[str]:
++    """The ``delegation`` routing key the managed scope pins, if any."""
++    from hermes_cli.managed_scope import is_key_managed
++    return next((key for key in _MANAGED_ROUTE_KEYS if is_key_managed(key)), None)
++
++
++def offers_task_model(config: Mapping[str, Any]) -> bool:
++    """Whether ``delegate_task`` offers a per-task ``model``: not under another backend (it routes every task
++    itself) nor under a managed-scope pin on the subagent route. A backend that cannot run keeps the base schema,
++    as in ``schema_extension``; its spawns fail closed."""
++    try:
++        if _active_provider(config).name != "default":
++            return False
++    except DelegationRouteError:
++        pass
++    return managed_route_pin() is None
++
++
++def _routable_models(parent_agent: Any) -> list[tuple[str, str, bool]]:
++    """``(provider slug, model id, is the parent's provider)`` for every model the profile's pickers list: the
++    explicitly configured providers, from cached catalogs (no network)."""
++    from hermes_cli.inventory import build_models_payload, load_picker_context
++    ctx = load_picker_context()
++    provider, base_url, model = (str(getattr(parent_agent, k, "") or "") for k in ("provider", "base_url", "model"))
++    if provider.strip().lower() == "custom":  # a named endpoint: the picker's identity for it, as the TUI recovers it
++        from hermes_cli.runtime_provider import canonical_custom_identity
++        provider = canonical_custom_identity(
++            base_url=base_url or None, config_provider=ctx.current_provider, model=model or None,
++            requested=getattr(parent_agent, "requested_provider", None)) or provider
++    payload = build_models_payload(
++        ctx.with_overrides(current_provider=provider, current_model=model, current_base_url=base_url),
++        explicit_only=True, refresh=False, probe_custom_providers=False, non_blocking_catalogs=True)
++    return [(str(row["slug"]), name, bool(row.get("is_current")))
++            for row in payload.get("providers") or [] if row.get("slug")
++            for name in row.get("models") or [] if isinstance(name, str) and name]
++
++
++def _task_model_route(index: int, requested: Any, route: dict[str, Any], backend: str,
++                      parent_agent: Any) -> dict[str, Any]:
++    """The default route with its endpoint replaced by the route of the model a task names. The model must be one
++    the profile's pickers list (``provider:model``, or a bare id one provider offers), so a typo or an unconfigured
++    provider is a tool error, never a child on a guessed endpoint. A managed-scope pin wins: the administrator's
++    subagent route is policy, which a model-chosen argument must not override."""
++    if not isinstance(requested, str) or not requested.strip():
++        raise DelegationRouteError(f"Task {index}: 'model' must be a model id.")
++    requested = requested.strip()
++    if backend != "default":
++        raise DelegationRouteError(
++            f"Task {index}: the delegation backend '{backend}' picks each subagent's route, so a task cannot name "
++            f"a model. Omit 'model'.")
++    pinned = managed_route_pin()
++    if pinned:
++        raise DelegationRouteError(
++            f"Task {index}: your administrator sets the subagent model ({pinned} in the managed config), so a "
++            f"task cannot name one. Omit 'model'.")
++    try:
++        rows = _routable_models(parent_agent)
++    except Exception as exc:
++        raise DelegationRouteError(f"Task {index}: could not list this profile's models: {exc}") from exc
++    matches = [row for row in rows if f"{row[0]}:{row[1]}" == requested] or [row for row in rows if row[1] == requested]
++    if len(matches) > 1:
++        raise DelegationRouteError(
++            f"Task {index}: several providers offer '{requested}': "
++            f"{', '.join(f'{slug}:{name}' for slug, name, _ in matches)}. Name one of them.")
++    if not matches:
++        listed = [f"{slug}:{name}" for slug, name, _ in rows]
++        more = f" (and {len(listed) - _MAX_LISTED_MODELS} more)" if len(listed) > _MAX_LISTED_MODELS else ""
++        raise DelegationRouteError(
++            f"Task {index}: '{requested}' is not a model this profile can run. "
++            + (f"Use one of: {', '.join(listed[:_MAX_LISTED_MODELS])}{more}, or omit 'model'."
++               if listed else "It lists no models; omit 'model'."))
++    slug, name, current = matches[0]
++    kept = {k: v for k, v in route.items() if k not in _ENDPOINT_KEYS}
++    # The parent's own provider keeps its endpoint and key (as delegation.model alone does).
++    return {**kept, "model": name} if current else {**kept, "provider": slug, "model": name}
++
++
+ def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, Any], parent_agent: Any,
+                         ) -> tuple[list[TaskRoute], Optional[str]]:
+     """One :class:`TaskRoute` per task from the backend the session's ``delegate_task`` was built from (else
+@@ -335,7 +420,10 @@ def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, An
+         try:
+             route = _route_one(provider, declared, i, task, config)
+             _check_backend_effort(i, route, config)
+-            request = {name: task[name] for name in declared if task.get(name) is not None}
++            if task.get("model") is not None:
++                route = _task_model_route(i, task["model"], route, provider.name, parent_agent)
++            # A continue after a restart re-resolves from this request, so it keeps the task's own model.
++            request = {name: task[name] for name in (*declared, "model") if task.get(name) is not None}
+             routes.append(replace(_route_to_task_route(route, parent_agent, cache, config, provider.name),
+                                   request=request))
+         except ValueError as exc:  # DelegationRouteError, the credential resolver's and the tier check's refusals
 diff --git a/tests/acp_adapter/test_gateway_delegation_continue.py b/tests/acp_adapter/test_gateway_delegation_continue.py
 new file mode 100644
-index 0000000000..4ff7765d89
+index 0000000000..6090155f5c
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_delegation_continue.py
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,145 @@
 +"""``delegate_task(action="continue")`` reaches an editor through ``hermes acp``, the gateway viewer.
 +
 +Hermes runs a finished child again on its own session; the viewer reports that run on the ``continue`` call, so an
@@ -90,12 +209,13 @@ index 0000000000..4ff7765d89
 +from acp.schema import ToolCallStart
 +
 +from acp_adapter.gateway_server import GatewayACPAgent
-+from hermes_state import SessionDB
++from agent.subagents.spawn import delegate_task
++from persistence_assembly import open_persistence, profile_scope
 +from tests.acp_adapter.test_gateway_delegation_progress import (
 +    editor_session, progress, registry, registry_state, run_as_tool_call,
 +)
-+from tools.delegate_tool import delegate_task
-+from tools.process_registry import process_registry
++from tests.fixtures.storage_seed import seed_messages, seed_session
++from terminal_backends.process_registry import process_registry
 +
 +PARENT_SESSION = "parent-session"
 +
@@ -120,8 +240,9 @@ index 0000000000..4ff7765d89
 +        def run_conversation(user_message, task_id=None, stream_callback=None, conversation_history=None):
 +            self.runs.append({"message": user_message, "history": conversation_history, "task_id": task_id})
 +            answer = user_message.rsplit("Reply with exactly: ", 1)[-1].strip()
-+            for role, content in (("user", user_message), ("assistant", answer)):
-+                child._session_db.append_message(child.session_id, role, content)
++            seed_session(child._session_db, child.session_id, "subagent", parent_session_id=child._parent_session_id)
++            seed_messages(child._session_db, child.session_id, {"role": "user", "content": user_message},
++                          {"role": "assistant", "content": answer})
 +            return {"final_response": answer, "completed": True, "api_calls": 1, "messages": []}
 +
 +        child.run_conversation.side_effect = run_conversation
@@ -130,15 +251,16 @@ index 0000000000..4ff7765d89
 +
 +
 +def arm(owner, tmp_path, session_id=PARENT_SESSION):
-+    """Give the owner's turn a parent agent that delegates for real: its own SessionDB, the session's route."""
-+    db = SessionDB(db_path=tmp_path / "state.db")
-+    db.create_session(session_id=session_id, source="tui")
++    """Give the owner's turn a parent agent that delegates for real: its own store, the session's route."""
++    db = open_persistence(profile_scope(home=tmp_path))
++    seed_session(db, session_id, "tui")
 +    parent = MagicMock()
 +    parent.provider, parent.base_url, parent.api_key = "openrouter", "https://openrouter.ai/api/v1", "parent-key"
 +    parent.api_mode, parent.model, parent.platform = "chat_completions", "test/parent-model", "local"
 +    parent.request_overrides, parent.reasoning_config, parent.session_id = {}, None, session_id
 +    parent.providers_allowed = parent.providers_ignored = parent.providers_order = parent.provider_sort = None
-+    parent._session_db, parent._delegate_depth, parent._active_children = db, 0, []
++    parent._session_db = parent.persistence = db
++    parent._delegate_depth, parent._active_children = 0, []
 +    parent._active_children_lock = threading.Lock()
 +    parent._print_fn = parent.thinking_callback = parent._delegate_spinner = parent._subagent_id = None
 +    for name in ("_tool_guardrails", "_checkpoint_mgr", "_touch_activity", "quiet_mode", "verbose_logging"):
@@ -165,9 +287,9 @@ index 0000000000..4ff7765d89
 +    built = Children()
 +    with (
 +        patch("run_agent.AIAgent", side_effect=built),
-+        patch("tools.delegate_tool._load_config", return_value={}),
++        patch("agent.subagents.config._load_config", return_value={}),
 +        # The session can receive detached results (a gateway session does): spawns run in the background.
-+        patch("tools.delegate_tool_dispatch._resolve_async_wake_sid", return_value=""),
++        patch("agent.subagents.batch._resolve_async_wake_sid", return_value=""),
 +    ):
 +        yield built
 +
@@ -217,103 +339,103 @@ index 0000000000..4ff7765d89
 +        ("call_2", subagent_id, "subagent.complete", "A_SECOND"),
 +    ]
 diff --git a/tests/fixtures/prompt_surface/surfaces.json b/tests/fixtures/prompt_surface/surfaces.json
-index 24f44c37cf..8fd75c0b01 100644
+index 3092934ffa..f576cba975 100644
 --- a/tests/fixtures/prompt_surface/surfaces.json
 +++ b/tests/fixtures/prompt_surface/surfaces.json
 @@ -5,7 +5,7 @@
-       "stable": 1829,
-       "volatile": 1268
+       "stable": 1836,
+       "volatile": 1247
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -36,7 +36,7 @@
+@@ -37,7 +37,7 @@
        "stable": 1225,
-       "volatile": 1268
+       "volatile": 1247
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -67,7 +67,7 @@
+@@ -69,7 +69,7 @@
        "stable": 1646,
-       "volatile": 1266
+       "volatile": 1245
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -98,7 +98,7 @@
+@@ -101,7 +101,7 @@
        "stable": 2420,
-       "volatile": 1264
+       "volatile": 1243
      },
--    "tool_tokens": 9620,
-+    "tool_tokens": 9686,
+-    "tool_tokens": 10423,
++    "tool_tokens": 10489,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -129,7 +129,7 @@
+@@ -133,7 +133,7 @@
        "stable": 1225,
-       "volatile": 1268
+       "volatile": 1247
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -160,7 +160,7 @@
-       "stable": 1211,
-       "volatile": 1268
+@@ -165,7 +165,7 @@
+       "stable": 1018,
+       "volatile": 1247
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -191,7 +191,7 @@
-       "stable": 1495,
-       "volatile": 1269
+@@ -197,7 +197,7 @@
+       "stable": 1552,
+       "volatile": 1248
      },
--    "tool_tokens": 10120,
-+    "tool_tokens": 10186,
+-    "tool_tokens": 10999,
++    "tool_tokens": 11064,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -223,7 +223,7 @@
+@@ -230,7 +230,7 @@
        "stable": 1244,
-       "volatile": 1269
+       "volatile": 1248
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
-@@ -254,7 +254,7 @@
+@@ -262,7 +262,7 @@
        "stable": 1330,
-       "volatile": 1269
+       "volatile": 1248
      },
--    "tool_tokens": 9464,
-+    "tool_tokens": 9530,
+-    "tool_tokens": 10343,
++    "tool_tokens": 10409,
      "tools": [
        "browser_cdp",
        "browser_dialog",
 diff --git a/tests/fixtures/prompt_surface/tools/delegate_task.json b/tests/fixtures/prompt_surface/tools/delegate_task.json
-index 45db571b5a..7457e800cf 100644
+index e3e3296642..4502cac0b9 100644
 --- a/tests/fixtures/prompt_surface/tools/delegate_task.json
 +++ b/tests/fixtures/prompt_surface/tools/delegate_task.json
 @@ -1,5 +1,5 @@
  {
--  "description": "Spawn isolated subagents. Each gets its own conversation, terminal session, and toolset, and only its final summary returns to you.\n\nSessions without a later-result consumer (including one-shot CLI and cron) join parallel children and return results in this tool call. Otherwise runs in the background: dispatch returns live transcript paths and results re-enter as a new message when subagents finish (one message per call). Background results are delivered only BETWEEN your turns: finish whatever does not depend on them, then give a one-line status and END YOUR TURN. Never wait or poll on transcripts, artifact files, or CI for a child.\n\nUSE FOR: reasoning-heavy subtasks, work that would flood your context, or independent parallel workstreams.\nDO NOT USE FOR (use these instead):\n- Mechanical multi-step work with no reasoning needed -> execute_code\n- A single tool call -> call the tool directly\n- Tasks needing user interaction -> subagents cannot ask questions\n- Durable work that must survive this session -> cronjob or terminal(background=True, notify=True); /stop, /new, or process exit halts running subagents (whole tree); each returns an 'interrupted' completion with partial output.\n\nRULES:\n- Children know nothing of this conversation: pass everything needed via 'context', including any required output language, tone, or style (e.g. \"respond in Chinese\").\n- Child summaries are SELF-REPORTS, not verified facts: a child claiming \"uploaded successfully\" or \"file written\" may be wrong. For external side effects (uploads, remote writes, publishing), require a verifiable handle (URL, ID, absolute path) and verify it yourself before telling the user the operation succeeded.\n- Children cannot close tracked work: a child asked to close it returns findings instead; the parent applies the transition.\n- Children cannot call delegate_task, clarify, memory, or cronjob.\n- Children inherit the parent model unless pinned via delegation.provider / delegation.model in config.yaml.",
-+  "description": "Spawn isolated subagents. Each gets its own conversation, terminal session, and toolset, and only its final summary returns to you.\n\nSessions without a later-result consumer (including one-shot CLI and cron) join parallel children and return results in this tool call. Otherwise runs in the background: dispatch returns live transcript paths and results re-enter as a new message when subagents finish (one message per call). Background results are delivered only BETWEEN your turns: finish whatever does not depend on them, then give a one-line status and END YOUR TURN. Never wait or poll on transcripts, artifact files, or CI for a child.\n\nUSE FOR: reasoning-heavy subtasks, work that would flood your context, or independent parallel workstreams.\nDO NOT USE FOR (use these instead):\n- Mechanical multi-step work with no reasoning needed -> execute_code\n- A single tool call -> call the tool directly\n- Tasks needing user interaction -> subagents cannot ask questions\n- Durable work that must survive this session -> cronjob or terminal(background=True, notify=True); /stop, /new, or process exit halts running subagents (whole tree); each returns an 'interrupted' completion with partial output.\n\nRULES:\n- Children know nothing of this conversation: pass everything needed via 'context', including any required output language, tone, or style (e.g. \"respond in Chinese\").\n- Child summaries are SELF-REPORTS, not verified facts: a child claiming \"uploaded successfully\" or \"file written\" may be wrong. For external side effects (uploads, remote writes, publishing), require a verifiable handle (URL, ID, absolute path) and verify it yourself before telling the user the operation succeeded.\n- Children cannot close tracked work: a child asked to close it returns findings instead; the parent applies the transition.\n- Children cannot call delegate_task, clarify, memory, or cronjob.\n- Children inherit the parent model unless a task sets `model` or config.yaml pins delegation.provider / delegation.model.",
+-  "description": "Spawn isolated subagents. Each gets its own conversation, terminal session, and toolset, and only its final summary returns to you.\n\nSessions without a later-result consumer (including one-shot CLI and cron) join parallel children and return results in this tool call. Otherwise runs in the background: dispatch returns live transcript paths and results re-enter as a new message when subagents finish (one message per call). Background results are delivered only BETWEEN your turns: finish whatever does not depend on them, then give a one-line status and END YOUR TURN. Never wait or poll on transcripts, artifact files, or CI for a child.\n\nUSE FOR: reasoning-heavy subtasks, work that would flood your context, or independent parallel workstreams.\nDO NOT USE FOR (use these instead):\n- Mechanical multi-step work with no reasoning needed -> execute_code\n- A single tool call -> call the tool directly\n- Tasks needing user interaction -> subagents cannot ask questions\n- Durable work that must survive this session -> cronjob or terminal(background=True, notify=True, persist_on_release=True); /stop, /new, or process exit halts running subagents (whole tree); each returns an 'interrupted' completion with partial output.\n\nRULES:\n- Children know nothing of this conversation: pass everything needed via 'context', including any required output language, tone, or style (e.g. \"respond in Chinese\").\n- Child summaries are SELF-REPORTS, not verified facts: a child claiming \"uploaded successfully\" or \"file written\" may be wrong. For external side effects (uploads, remote writes, publishing), require a verifiable handle (URL, ID, absolute path) and verify it yourself before telling the user the operation succeeded.\n- Children cannot close tracked work: a child asked to close it returns findings instead; the parent applies the transition.\n- Children cannot call delegate_task, clarify, memory, or cronjob.\n- Children inherit the parent model unless pinned via delegation.provider / delegation.model in config.yaml.",
++  "description": "Spawn isolated subagents. Each gets its own conversation, terminal session, and toolset, and only its final summary returns to you.\n\nSessions without a later-result consumer (including one-shot CLI and cron) join parallel children and return results in this tool call. Otherwise runs in the background: dispatch returns live transcript paths and results re-enter as a new message when subagents finish (one message per call). Background results are delivered only BETWEEN your turns: finish whatever does not depend on them, then give a one-line status and END YOUR TURN. Never wait or poll on transcripts, artifact files, or CI for a child.\n\nUSE FOR: reasoning-heavy subtasks, work that would flood your context, or independent parallel workstreams.\nDO NOT USE FOR (use these instead):\n- Mechanical multi-step work with no reasoning needed -> execute_code\n- A single tool call -> call the tool directly\n- Tasks needing user interaction -> subagents cannot ask questions\n- Durable work that must survive this session -> cronjob or terminal(background=True, notify=True, persist_on_release=True); /stop, /new, or process exit halts running subagents (whole tree); each returns an 'interrupted' completion with partial output.\n\nRULES:\n- Children know nothing of this conversation: pass everything needed via 'context', including any required output language, tone, or style (e.g. \"respond in Chinese\").\n- Child summaries are SELF-REPORTS, not verified facts: a child claiming \"uploaded successfully\" or \"file written\" may be wrong. For external side effects (uploads, remote writes, publishing), require a verifiable handle (URL, ID, absolute path) and verify it yourself before telling the user the operation succeeded.\n- Children cannot close tracked work: a child asked to close it returns findings instead; the parent applies the transition.\n- Children cannot call delegate_task, clarify, memory, or cronjob.\n- Children inherit the parent model unless a task sets `model` or config.yaml pins delegation.provider / delegation.model.",
    "name": "delegate_task",
    "parameters": {
      "properties": {
-@@ -41,6 +41,10 @@
-               },
+@@ -43,6 +43,10 @@
+               "maxItems": 8,
                "type": "array"
              },
 +            "model": {
@@ -325,7 +447,7 @@ index 45db571b5a..7457e800cf 100644
                "properties": {},
 diff --git a/tests/gateway/test_delegation_task_model.py b/tests/gateway/test_delegation_task_model.py
 new file mode 100644
-index 0000000000..3892f4d49f
+index 0000000000..7fe85c32fd
 --- /dev/null
 +++ b/tests/gateway/test_delegation_task_model.py
 @@ -0,0 +1,207 @@
@@ -444,10 +566,10 @@ index 0000000000..3892f4d49f
 +        args = {"tasks": tasks}
 +        ref = _ToolCallRef("delegate_task", args, "task", "call_1", [])
 +        state = _ManagedToolResult(None, args, [], False, False)
-+        from tools.delegate_tool import delegate_task
++        from agent.subagents.spawn import delegate_task
 +        with (
 +            patch("run_agent.AIAgent", side_effect=construct),
-+            patch("tools.delegate_tool._run_batch", side_effect=lambda batch, background: json.dumps(
++            patch("agent.subagents.spawn._run_batch", side_effect=lambda batch, background: json.dumps(
 +                {"status": "built", **({"refused": batch.refused} if batch.refused else {})})),
 +        ):
 +            result = Context().run(
@@ -461,7 +583,7 @@ index 0000000000..3892f4d49f
 +
 +
 +def _task_model_schema():
-+    from tools.delegate_tool import _build_dynamic_schema_overrides
++    from tools.delegate_task_tool import _build_dynamic_schema_overrides
 +    overrides = _build_dynamic_schema_overrides()
 +    return overrides["parameters"]["properties"]["tasks"]["items"]["properties"].get("model"), overrides["description"]
 +
@@ -484,8 +606,8 @@ index 0000000000..3892f4d49f
 +    schema, description = _task_model_schema()
 +    assert schema["type"] == "string" and "unless a task sets `model`" in description
 +    # A continue after a gateway restart re-resolves the route from its stored request: the model stays.
-+    from tools.delegate_tool import _load_config
-+    from tools.delegate_tool_routes import resolve_task_routes
++    from agent.subagents.config import _load_config
++    from agent.subagents.routes import resolve_task_routes
 +    (route,), _ = resolve_task_routes([{"goal": "g", "model": "qwen3-local"}], _load_config(), owner.parent)
 +    (again,), _ = resolve_task_routes([{"goal": "g", **route.request}], _load_config(), owner.parent)
 +    assert (again.creds["model"], again.creds["base_url"]) == ("qwen3-local", LOCAL)
@@ -536,11 +658,11 @@ index 0000000000..3892f4d49f
 +
 +    assert (chosen["model"], chosen["base_url"]) == ("qwen3-local", LOCAL)
 +    assert (default["model"], default["base_url"]) == ("claude-sonnet-5-5", PROXY)
-diff --git a/tools/delegate_tool.py b/tools/delegate_tool.py
-index 8d25399de8..3d1e77a908 100644
---- a/tools/delegate_tool.py
-+++ b/tools/delegate_tool.py
-@@ -723,7 +723,7 @@ def delegate_task(
+diff --git a/tools/delegate_task_tool.py b/tools/delegate_task_tool.py
+index 37a7affe67..1628aa615c 100644
+--- a/tools/delegate_task_tool.py
++++ b/tools/delegate_task_tool.py
+@@ -18,7 +18,7 @@ def check_delegate_requirements() -> bool:
  
  # ── OpenAI function-calling schema ──────────────────────────────────────────
  
@@ -549,7 +671,7 @@ index 8d25399de8..3d1e77a908 100644
      """delegate_task description: ONLY guidance stated nowhere else in the schema
      (limits live in the 'tasks' parameter description, rebuilt per get_definitions())."""
      try:
-@@ -745,7 +745,8 @@ def _build_top_level_description(*, independent_completions=None) -> str:
+@@ -40,7 +40,8 @@ def _build_top_level_description(*, independent_completions=None) -> str:
      if independent_completions is None:
          independent_completions = _get_independent_completions()
      delivery = _DELIVERY_INDEPENDENT if independent_completions else _DELIVERY_JOINED
@@ -559,7 +681,7 @@ index 8d25399de8..3d1e77a908 100644
  
  # The independent variant states the dispatch-time choice and its cost: a parent that meant to answer once but left
  # tasks ungrouped is woken per result and spends a filler turn on each.
-@@ -789,6 +790,18 @@ _DESCRIPTION_HEAD = (
+@@ -85,6 +86,18 @@ _DESCRIPTION_HEAD = (
  _DESCRIPTION_TAIL = (
      "- Children inherit the parent model unless pinned via delegation.provider / delegation.model in config.yaml."
  )
@@ -567,7 +689,7 @@ index 8d25399de8..3d1e77a908 100644
 +    "- Children inherit the parent model unless a task sets `model` or config.yaml pins delegation.provider / "
 +    "delegation.model."
 +)
-+# Offered per task by _build_dynamic_schema_overrides when routing allows it (tools/delegate_tool_routes.py).
++# Offered per task by _build_dynamic_schema_overrides when routing allows it (agent/subagents/routes.py).
 +_TASK_MODEL_PARAM = {
 +    "type": "string",
 +    "description": (
@@ -576,16 +698,16 @@ index 8d25399de8..3d1e77a908 100644
 +    ),
 +}
  
- def _build_tasks_param_description() -> str:
-     """Compose the 'tasks' parameter description with current concurrency limit."""
-@@ -822,12 +835,16 @@ def _build_dynamic_schema_overrides() -> dict:
+ def _build_dynamic_schema_overrides() -> dict:
+     """Per-call schema overrides (ToolEntry.dynamic_schema_overrides): every
+@@ -106,12 +119,16 @@ def _build_dynamic_schema_overrides() -> dict:
  
      # The active delegation provider's per-task parameters and guidance (delegation.backend; none for the
      # built-in default). Built from config with the rest of the definition, never per turn.
--    from tools.delegate_tool_routes import schema_extension
--    extra_params, addendum = schema_extension(_load_config())
-+    from tools.delegate_tool_routes import offers_task_model, schema_extension
-+    cfg = _load_config()
+-    from agent.subagents.routes import schema_extension
+-    extra_params, addendum = schema_extension(delegate_tool_config._load_config())
++    from agent.subagents.routes import offers_task_model, schema_extension
++    cfg = delegate_tool_config._load_config()
 +    extra_params, addendum = schema_extension(cfg)
 +    task_model = offers_task_model(cfg)
 +    if task_model:
@@ -598,122 +720,3 @@ index 8d25399de8..3d1e77a908 100644
      return {
          "description": f"{description}\n{addendum}" if addendum else description,
          "parameters": overrides_params,
-diff --git a/tools/delegate_tool_routes.py b/tools/delegate_tool_routes.py
-index b421ce2ef5..7710888ed5 100644
---- a/tools/delegate_tool_routes.py
-+++ b/tools/delegate_tool_routes.py
-@@ -39,8 +39,9 @@ class TaskRoute:
-     label: Optional[str] = None
-     backend: str = "default"
-     error: Optional[str] = None
--    # The task's provider-declared parameters this route came from (no secrets): what a continue after a restart
--    # re-routes with. None for an internal caller's explicit route (``route_for_config``), which cannot be rebuilt.
-+    # The task's provider-declared parameters and own ``model`` this route came from (no secrets): what a continue
-+    # after a restart re-routes with. None for an internal caller's explicit route (``route_for_config``), which
-+    # cannot be rebuilt.
-     request: Optional[dict[str, Any]] = None
- 
-     def report(self) -> Optional[dict[str, Any]]:
-@@ -309,6 +310,90 @@ def _route_one(provider: DelegationProvider, declared: dict[str, dict[str, Any]]
-         raise DelegationRouteError(f"Task {index}: delegation backend '{provider.name}' failed: {exc}") from exc
- 
- 
-+#: ``delegation`` keys that, pinned by the managed scope, make every child's model the administrator's.
-+_MANAGED_ROUTE_KEYS = ("delegation.model", "delegation.provider", "delegation.base_url")
-+#: Route keys a task's own ``model`` replaces with that model's provider route.
-+_ENDPOINT_KEYS = frozenset({"model", "provider", "base_url", "api_key", "api_mode", "request_overrides"})
-+_MAX_LISTED_MODELS = 20
-+
-+
-+def managed_route_pin() -> Optional[str]:
-+    """The ``delegation`` routing key the managed scope pins, if any."""
-+    from hermes_cli.managed_scope import is_key_managed
-+    return next((key for key in _MANAGED_ROUTE_KEYS if is_key_managed(key)), None)
-+
-+
-+def offers_task_model(config: Mapping[str, Any]) -> bool:
-+    """Whether ``delegate_task`` offers a per-task ``model``: not under another backend (it routes every task
-+    itself) nor under a managed-scope pin on the subagent route. A backend that cannot run keeps the base schema,
-+    as in ``schema_extension``; its spawns fail closed."""
-+    try:
-+        if _active_provider(config).name != "default":
-+            return False
-+    except DelegationRouteError:
-+        pass
-+    return managed_route_pin() is None
-+
-+
-+def _routable_models(parent_agent: Any) -> list[tuple[str, str, bool]]:
-+    """``(provider slug, model id, is the parent's provider)`` for every model the profile's pickers list: the
-+    explicitly configured providers, from cached catalogs (no network)."""
-+    from hermes_cli.inventory import build_models_payload, load_picker_context
-+    ctx = load_picker_context()
-+    provider, base_url, model = (str(getattr(parent_agent, k, "") or "") for k in ("provider", "base_url", "model"))
-+    if provider.strip().lower() == "custom":  # a named endpoint: the picker's identity for it, as the TUI recovers it
-+        from hermes_cli.runtime_provider import canonical_custom_identity
-+        provider = canonical_custom_identity(
-+            base_url=base_url or None, config_provider=ctx.current_provider, model=model or None,
-+            requested=getattr(parent_agent, "requested_provider", None)) or provider
-+    payload = build_models_payload(
-+        ctx.with_overrides(current_provider=provider, current_model=model, current_base_url=base_url),
-+        explicit_only=True, refresh=False, probe_custom_providers=False, non_blocking_catalogs=True)
-+    return [(str(row["slug"]), name, bool(row.get("is_current")))
-+            for row in payload.get("providers") or [] if row.get("slug")
-+            for name in row.get("models") or [] if isinstance(name, str) and name]
-+
-+
-+def _task_model_route(index: int, requested: Any, route: dict[str, Any], backend: str,
-+                      parent_agent: Any) -> dict[str, Any]:
-+    """The default route with its endpoint replaced by the route of the model a task names. The model must be one
-+    the profile's pickers list (``provider:model``, or a bare id one provider offers), so a typo or an unconfigured
-+    provider is a tool error, never a child on a guessed endpoint. A managed-scope pin wins: the administrator's
-+    subagent route is policy, which a model-chosen argument must not override."""
-+    if not isinstance(requested, str) or not requested.strip():
-+        raise DelegationRouteError(f"Task {index}: 'model' must be a model id.")
-+    requested = requested.strip()
-+    if backend != "default":
-+        raise DelegationRouteError(
-+            f"Task {index}: the delegation backend '{backend}' picks each subagent's route, so a task cannot name "
-+            f"a model. Omit 'model'.")
-+    pinned = managed_route_pin()
-+    if pinned:
-+        raise DelegationRouteError(
-+            f"Task {index}: your administrator sets the subagent model ({pinned} in the managed config), so a "
-+            f"task cannot name one. Omit 'model'.")
-+    try:
-+        rows = _routable_models(parent_agent)
-+    except Exception as exc:
-+        raise DelegationRouteError(f"Task {index}: could not list this profile's models: {exc}") from exc
-+    matches = [row for row in rows if f"{row[0]}:{row[1]}" == requested] or [row for row in rows if row[1] == requested]
-+    if len(matches) > 1:
-+        raise DelegationRouteError(
-+            f"Task {index}: several providers offer '{requested}': "
-+            f"{', '.join(f'{slug}:{name}' for slug, name, _ in matches)}. Name one of them.")
-+    if not matches:
-+        listed = [f"{slug}:{name}" for slug, name, _ in rows]
-+        more = f" (and {len(listed) - _MAX_LISTED_MODELS} more)" if len(listed) > _MAX_LISTED_MODELS else ""
-+        raise DelegationRouteError(
-+            f"Task {index}: '{requested}' is not a model this profile can run. "
-+            + (f"Use one of: {', '.join(listed[:_MAX_LISTED_MODELS])}{more}, or omit 'model'."
-+               if listed else "It lists no models; omit 'model'."))
-+    slug, name, current = matches[0]
-+    kept = {k: v for k, v in route.items() if k not in _ENDPOINT_KEYS}
-+    # The parent's own provider keeps its endpoint and key (as delegation.model alone does).
-+    return {**kept, "model": name} if current else {**kept, "provider": slug, "model": name}
-+
-+
- def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, Any], parent_agent: Any,
-                         ) -> tuple[list[TaskRoute], Optional[str]]:
-     """One :class:`TaskRoute` per task from the backend the session's ``delegate_task`` was built from (else
-@@ -329,7 +414,10 @@ def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, An
-         try:
-             route = _route_one(provider, declared, i, task, config)
-             _check_backend_effort(i, route, config)
--            request = {name: task[name] for name in declared if task.get(name) is not None}
-+            if task.get("model") is not None:
-+                route = _task_model_route(i, task["model"], route, provider.name, parent_agent)
-+            # A continue after a restart re-resolves from this request, so it keeps the task's own model.
-+            request = {name: task[name] for name in (*declared, "model") if task.get(name) is not None}
-             routes.append(replace(_route_to_task_route(route, parent_agent, cache, config, provider.name),
-                                   request=request))
-         except ValueError as exc:  # DelegationRouteError, the credential resolver's and the tier check's refusals

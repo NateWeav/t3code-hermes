@@ -481,7 +481,12 @@ back. Its `84dbce9988` version (`main`, 2026-12-10) is the same change beside th
 effort upstream now clears as a turn starts (`62f6ce09dd`). Its `f5f0d577f4` version (`main`,
 2026-12-12) is the same change after the finite-turn background-completion gate upstream added to
 the stop gates (`15ae10a913`); the steer gate still runs last. `acp-unprompted-turns` and
-`acp-command-approval` stack on it unchanged. Restart the Hermes gateway after applying it: the
+`acp-command-approval` stack on it unchanged. Its `f66040252c` version (`main`, 2026-12-12) is the
+same change on upstream's buffered steer parts, which now carry the mode a steer was spoken in
+(`3f9bb112ff`), and beside the Stop decision upstream's turn-end settlement now returns
+(`e70928564c`). A steer the stop gate delivers after a text answer is framed as upstream frames a
+steer after a tool batch, so a spoken one stays a voice aside. Its Stop test reads the settlement,
+and upstream's test of asides a voice turn ended before taking opens intake as a running turn has it. Restart the Hermes gateway after applying it: the
 gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is
@@ -614,7 +619,9 @@ registry from `terminal_backends/` (`ea4f672368`) and the snapshot re-baselined 
 surfaces. Its `0bdba42813` version (`main`, 2026-12-04) is the same change, with the snapshot
 re-baselined on upstream's desktop preview-pane prompt (`07a3fae04e`, `2a0aa64117`). Its `db9f3792a8`
 version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined on upstream's
-`manage_connections` schema (`322b7d71e5`, `a5de1ff79a`, `a3dd43eddb`). Run the patch's
+`manage_connections` schema (`322b7d71e5`, `a5de1ff79a`, `a3dd43eddb`). Its `f66040252c` version
+(`main`, 2026-12-12) is the same change, with the snapshot re-baselined after upstream moved the
+`google-workspace` skill out of the bundled set (`94d7120b67`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -780,8 +787,8 @@ upstream moved `tools.async_delegation` (`4ae91d1a13`). A gateway still serves t
 import name through `hermes_agent.compat`, but Hermes's test suite refuses old names, so the tests
 bind it as the gateway does. The plugin is unchanged. Every
 version of this patch only adds files, so all of them fit any checkout: one that contains neither
-version's commit (older than `2bfa6b07a14a`, such as `v0.23.1`) is one the Patches tab cannot
-pick a version for, and it refuses. Update Hermes, or apply `2bfa6b07a14a.patch` with `git apply`.
+version's commit (older than `778dc708c237`, such as `v0.23.1`) is one the Patches tab cannot
+pick a version for, and it refuses. Update Hermes, or apply `778dc708c237.patch` with `git apply`.
 Hermes discovers the plugin as `bundled`, disabled until enabled, and once enabled it silences the
 gateway's retired-`session_reset` warning. Drop the patch if Hermes takes the plugin into its own
 `plugins/`.

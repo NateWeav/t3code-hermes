@@ -43,6 +43,11 @@
     ["organization"],
     "'s policy does not allow project worktree layout commands."
   ],
+  "7f077a6f7a5a8548": [
+    "Prepare context while the agent works with ",
+    ["providers"],
+    ". In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
+  ],
   "5d32a2f2dc3fa825": "Use default",
   "9166fb07e13f1ba7": "When you return",
   "6df173423afc9e8e": "Before the cache expires (beta)",
@@ -3649,6 +3654,7 @@
   "8863b8ff85b21afd": "Voice transcription is not available.",
   "2f7255bb3a8f19cc": "Microphone access is required for voice input.",
   "9f7fb2408b2b8d4c": "Could not start voice recording.",
+  "a5f87c8cf33a6fcb": "No microphone found.",
   "1772cf06f647b1bf": "Voice recording was interrupted.",
   "5b8c82da953a2290": "Voice input stopped when the app moved to the background.",
   "1d14864a4e15c953": "Could not finish voice recording.",
@@ -6946,10 +6952,7 @@
   ],
   "db241d2806290873": "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
   "7faad0b047fe4aa9": "Scan QR code",
-  "fe7ed9a799b19956": ["Scan the code from ", ["command"], " or desktop Connections settings"],
   "52e33943213027a8": ["Sign in to ", ["product"]],
-  "215302adde97fdc9": "Reach your machines from anywhere, no network setup.",
-  "b39cfcc77695cca9": "Or enter it",
   "5aecefdf7630f733": "Tap to scan",
   "230a7de3117292db": "Or use the managed relay",
   "5883004554464d02": "Close environments",
@@ -7179,6 +7182,8 @@
   "b8006d44bea13e81": "More search results available. Refine your search to see them.",
   "d7cc941298fa5884": "Files unavailable",
   "4d8592f80d61f581": "No files found",
+  "a8241e5e113bd569": "Select line",
+  "3febc68d653d9a80": "Select line range",
   "bbb646ab4aec078f": "Select text",
   "0894d32c42fe7e31": "Plain text",
   "0b303b3ba7026e1f": "Files",
@@ -7190,6 +7195,20 @@
   "e9ad5923798dfaa4": "Hide file navigator",
   "73d50a16866a58a6": "Show file navigator",
   "aba618e6a2fb5f83": "Preview limited to the first 1 MB of a truncated file.",
+  "2f88c222a37f8bb1": "Tap another line to select a range",
+  "96d0a9d0e6ec43e4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " line"],
+        "other": [["count"], " lines"]
+      }
+    ]
+  ],
+  "1d693f240f41851d": "Quote",
+  "742ebcf8df19d4d8": "Comment",
+  "33e4f8947262aec9": "Quoted in draft",
   "403fdca2e97382a8": "Files unavailable",
   "774325636ca6ed11": "This thread does not have an active workspace path.",
   "9888330e39630ded": "Opening files...",
@@ -7378,9 +7397,7 @@
   "78ae0b1006dcefe8": "No projects found",
   "f5fc4bc69775b43d": "The connected environment did not report any projects.",
   "7c2012f984145017": "Create a task to start a new coding runtime in one of your connected projects.",
-  "c690eb4cecfe1ee0": "Show threads from every environment",
   "e5680bbaf9f83c44": "Project",
-  "95777969dc4e701b": "Show threads from every project",
   "a71dbfe78544267d": ["Delete ", ["title"]],
   "3f60320bf9dc8087": "Delete",
   "c9490daa2b447b64": "Discard draft?",
@@ -9102,6 +9119,9 @@
   "7a5d1c9379d91c1d": "Latest turn",
   "7e1351b99dc87a64": "Turn",
   "5278f972c1aa05e9": "Repository",
+  "fc09b2c29743bc12": "Clear line selection",
+  "dcb66ca96253d444": "Quote selection in composer",
+  "d1e9fedec3944e77": "Comment on selection",
   "2d6b4e67d9dec4b0": "No review diffs",
   "7d35634b7d263808": "This thread has no ready turn diffs and the worktree diff is empty.",
   "5e23ec9df03ed48a": "No changes",
@@ -9125,6 +9145,8 @@
   "aa9a4fcd17ffd3c9": "New file has no newline at end of file.",
   "126fbad19fa72d64": "Old file has no newline at end of file.",
   "872ff6a35b52bd14": [["start"], " to ", ["end"]],
+  "d5fee41d56b41893": "File excerpt",
+  "ceaff808ba0d18b9": ["PR #", ["number"], " review"],
   "b0de4bd3441de464": "Review",
   "1dfec1c0298657df": "line",
   "9928b8d47dd6995d": "Staged, unstaged, and untracked files",
@@ -9941,6 +9963,7 @@
   "2c1b72057929c0eb": ["Remove ", ["item"]],
   "eaa192350a5a77de": "Fast worktree checkout",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
+  "bfe8496c33b2169d": "Background compaction",
   "5f7a07e5357dc10c": "Tell agents your device",
   "07b3482edbb47826": "Tell agents which device you sent each message from, such as your phone or the desktop app, so they can tailor what they ask you to do. Your messages show a small device icon.",
   "053874d81eaeaa89": "Usage limits",
@@ -10249,6 +10272,7 @@
   "a9030c9eba6d00fd": "link machine",
   "ff10e831e3611536": "fast worktree checkout",
   "1760c55a7a195c2c": "clone cache",
+  "356b52cd742988fa": "background compaction",
   "fcac476519a8afec": "agent feedback",
   "d4f8c09b90b099fd": "updates",
   "d35062d3bf8aee3b": "provider updates",
@@ -10802,7 +10826,7 @@
       "t": "p"
     }
   },
-  "a5ab121035166e53": "Fill in the pending answers",
+  "d6b5637818cf8693": "Select all that apply",
   "545e67cafc32dc6b": "This connection cannot submit answers.",
   "870b48c4ace8376f": ["Cancelled cloning ", ["name"]],
   "0d56a11efaf66ce6": ["Failed to clone ", ["name"]],
@@ -11812,21 +11836,6 @@
   "9028c87074e02483": "Reveal account email",
   "fb2fe827fc0ce688": "Signed in",
   "689e6589f69aad05": "Source",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "left"
-  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -11874,6 +11883,30 @@
   "4a026afae5f2ff86": "Nothing to reset right now.",
   "31f9b9adac633168": "No reset credit left.",
   "24b652dda26e8062": "That credit was already redeemed.",
+  "fb8d1b27c581abb5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " session"],
+        "other": [["formatted"], " sessions"]
+      }
+    ]
+  ],
+  "b8edb943bfbbf168": [["share"], " of cost"],
+  "c7450e8d6a3fcc4a": [["share"], " of tokens"],
+  "d818fe0e2e529c56": "API estimate",
+  "caba8b8c1ca63a47": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "other": [["tokens"], " tokens"]
+      }
+    ]
+  ],
+  "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
   "490557ab1227b83b": "Use a reset credit?",
   "29178d667d6088bb": "Use credit",
   "960c41b8acd78b7a": "resets now",
@@ -11915,34 +11948,7 @@
   "7998f09c9d622805": "Weekly processed tokens",
   "49d64133cd934a93": "Daily cost",
   "0c581a229e4b9f18": "Daily processed tokens",
-  "7b93ae1a94cbf801": "Raw token cost",
   "1970dd579f8318a4": "Processed tokens",
-  "5adf08393a398d50": "* if billed at full API rate",
-  "f76787a89714a83e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Across ", ["sessions"], " session"],
-        "other": ["Across ", ["sessions"], " sessions"]
-      }
-    ]
-  ],
-  "a9f93d88f46da966": [
-    ["share"],
-    " of cost · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "537e46319d96bb6d": [["share"], " of tokens · ", ["cost"]],
   "9a72bddd0bfab649": "Totals",
   "09babaefe414c995": [["tokens"], " per active hour"],
   "e21525aaf4d46f6c": [["tokens"], " per active day"],
@@ -11982,20 +11988,6 @@
   "e13121c85b52f04a": "Unknown project",
   "2f3938b87c64406c": "Unpriced",
   "6c9aa89730dc32f3": "By model",
-  "fa9f7f538b97854d": [["share"], " of tokens · no known rates"],
-  "cf2ff8847f78cd79": [
-    "no known rates · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
   "6ae2efb2b48d3ff6": [
     "Counted once across environments sharing a transcript directory:",
     " ",
@@ -12008,15 +12000,11 @@
   "49c4cd88ca4d260a": "No activity in this window.",
   "a3edb5a4f8bb2dce": "Dismiss voice input error",
   "e530f384a0d19632": "Cancel dictation",
-  "f03e8cc5b9869a42": "Finish dictation",
   "27462e1470f4846e": "Preparing voice input",
   "af3f008d527296eb": "Stop voice input",
   "90a904efa41ed1d8": "Open microphone settings",
   "7b24d6356be51736": "Start dictation",
   "acceb71163899fef": "Draft",
-  "28e0e9951a3121ab": [["status"], ", dictating into ", ["destination"]],
-  "26fd3bee79115f93": "Shows dictation controls",
-  "c43ff42b3f7fabea": "Hides dictation controls",
   "6cd19936ba9f9f89": "Retry dictation",
   "048e5d07e2ae001e": "Your transcription choice changed.",
   "3c3a60f7ed588826": "This recording couldn’t be read. Try recording again.",
@@ -12024,7 +12012,7 @@
   "a10ccb794f8ad2a5": "Install a transcription model for this environment in Settings → Voice, then try again.",
   "8aa3e3ac3bbc5255": "Update T3 Code to transcribe on an environment.",
   "392ddd7038b5cc2b": "Preparing",
-  "357e12a1c75e47a0": ["Recording ", ["time"]],
+  "b40f317a248dc666": "Recording",
   "ab3942bf93ba68fc": "Transcribing",
   "d5c3087874b4aaba": "Could not send the answer",
   "60fbd9ca94b40a70": ["Reason for ", ["title"]],
@@ -12855,7 +12843,13 @@
   "f7d8ba2f9ab16c15": "Copy report",
   "2175b734b4bd7172": "Report",
   "43f4881f5172b3f8": "Tap to scan",
-  "aa07e5e83f9b1045": "Or enter it",
+  "c7cdc09400dfe9c4": ["Welcome to ", ["product"]],
+  "c6dc5a0c83a29571": "Sign in once to connect to all your computers.",
+  "7359ca37864018a9": "Connect locally instead",
+  "099277a4acd415fa": "Pair with a QR code or address",
+  "51152091b17b1cf2": "Connect to all your computers automatically.",
+  "f98291ef4a631feb": ["On desktop, open Sharing & access or run ", ["command"], "."],
+  "be83fe1c42b81898": "Or enter the address and code",
   "28bf693bf7f84961": "Or use the managed relay",
   "ee87bc51004c46d0": "Text preview",
   "af6e57d78920b33c": "Chat messages, headings, and prose scale with this size and typeface.",
@@ -13102,7 +13096,7 @@
       }
     ]
   ],
-  "dbee4a379a014b98": "Fill in the pending answers",
+  "65ad422d24f5314e": "Select all that apply",
   "c6fddc4b4b84daae": "This connection cannot submit answers.",
   "f164c9289b344ca4": ["on ", ["label"]],
   "d5fc26bc0e251a53": "Nothing running in the background.",
@@ -13155,9 +13149,7 @@
   "2a9c310dfe03acff": "ChatGPT shared usage",
   "3ef8f53ea80006dd": [["accounts"], ". Open ChatGPT with the account you connected."],
   "4564e9e5b4079c9a": "No activity in this window.",
-  "fc558c93bfb05661": [["share"], " of cost · ", ["tokens"], " tokens"],
   "346bfa9458cdec0d": [["tokens"], " cache writes"],
-  "c6cd87704b0dea55": ["no known rates · ", ["tokens"], " tokens"],
   "d468c34ed4d4c170": ["asked ", ["time"]],
   "2aba4111ef8b63ea": [["choice"], " needs a reason."],
   "8b8b16ff9df2b054": "This connection can read runs but not answer them.",
@@ -13851,21 +13843,6 @@
   "20102b1884591f73": "No agents yet",
   "c3a48b9bbe9004ae": "Show usage consumed",
   "9fb5b0ab2b41bf4d": "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
-  "5b846858b8f65524": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "used"
-  ],
   "e888395725d21116": [
     {
       "i": 1,
@@ -13940,7 +13917,6 @@
   "d3763974939986f2": "percent",
   "0f31682a17c49180": [["used"], "% used"],
   "c7f781342da64658": ["Even pace: ", ["elapsed"], "% used by now"],
-  "7a394a97cf7b831e": "used",
   "e38451cf750023a4": [
     "Even pace: ",
     {
@@ -13949,6 +13925,7 @@
     },
     "% used by now"
   ],
+  "675ace56292fd9f2": "Filter by project",
   "7a101aceb8045610": [
     [
       "count",
@@ -13973,5 +13950,24 @@
   "88ce790ab2ad728f": "Runs before each scheduled run. The agent starts only if it exits 0.",
   "b751a2090c6d9411": "Runs before each scheduled run. The agent starts only if it exits 0.",
   "41c31c6ea26aba37": "Organize",
-  "cdba86ce40c29852": "Hand off"
+  "cdba86ce40c29852": "Hand off",
+  "1957ad8996a70911": [
+    "Queued (#",
+    ["position"],
+    ", ",
+    [
+      "state",
+      "select",
+      {
+        "locked": "locked",
+        "mergeable": "ready to merge",
+        "other": "awaiting checks",
+        "queued": "waiting",
+        "unmergeable": "cannot merge"
+      }
+    ],
+    ")"
+  ],
+  "c868b348e6b2f4b0": "Remove from queue",
+  "a8edc9a3b31cf829": "Remove from queue?"
 }

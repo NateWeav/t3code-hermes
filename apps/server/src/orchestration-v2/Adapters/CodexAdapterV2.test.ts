@@ -4605,6 +4605,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           undefined,
           undefined,
           undefined,
+          undefined,
           Effect.succeed([
             {
               slug: CODEX_TEST_MODEL_SELECTION.model,
@@ -4733,6 +4734,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           }),
           undefined,
           (method, params) => Effect.sync(() => compactingRequests.set(method, params)),
+          undefined,
           undefined,
           undefined,
           undefined,

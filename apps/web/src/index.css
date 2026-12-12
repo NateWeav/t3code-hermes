@@ -2994,3 +2994,19 @@ html[data-glass-surfaces~="dialogs"] [data-slot="dialog-popup"] {
   --glass-opacity: var(--glass-dialogs-opacity);
   --glass-blur: var(--glass-surface-blur);
 }
+
+/* The drawer tints once; the terminal canvas clears to transparent in this mode
+   (ThreadTerminalDrawer passes `transparentBackground`), so its backdrops go clear. */
+html[data-glass-surfaces~="terminal"] [data-thread-terminal-drawer] {
+  background: color-mix(
+    in srgb,
+    var(--terminal-background) var(--glass-terminal-opacity),
+    transparent
+  ) !important;
+  -webkit-backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-saturation));
+  backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-saturation));
+}
+
+html[data-glass-surfaces~="terminal"] [data-thread-terminal-drawer] [data-terminal-backdrop] {
+  background: transparent !important;
+}

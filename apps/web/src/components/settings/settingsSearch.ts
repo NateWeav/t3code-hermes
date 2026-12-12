@@ -483,6 +483,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
     searchTerms: [
       msg("translucent transparent blur frosted liquid glass background image wallpaper sidebar"),
+      "terminal drawer",
     ],
   },
   {

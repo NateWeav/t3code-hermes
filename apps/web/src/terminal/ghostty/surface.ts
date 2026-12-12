@@ -547,6 +547,8 @@ export interface GhosttyTerminalSurfaceOptions {
   readonly font?: GhosttyTerminalFont;
   /** Read after font and WASM loading. */
   readonly visible?: boolean;
+  /** Fork glass surfaces: leave the default background see-through. Fixed for the surface's life. */
+  readonly transparentBackground?: boolean;
   readonly onData: (data: string) => void;
   /** Input bytes that are not UTF-8, one UTF-16 code unit per byte. */
   readonly onBinary: (data: string) => void;
@@ -752,10 +754,14 @@ export class GhosttyTerminalSurface {
     updateAccessibleNames();
     mount.replaceChildren(canvas, input, scrollbar);
 
-    const context = canvas.getContext("2d", { alpha: false });
+    // An opaque canvas keeps LCD text antialiasing; only glass mode gives it up.
+    const transparent = options.transparentBackground === true;
+    const context = canvas.getContext("2d", { alpha: transparent });
     if (!context) throw new Error("Canvas 2D is unavailable");
-    context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!transparent) {
+      context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const stopObservingI18n = onCurrentMessagesChange(updateAccessibleNames);
     try {
       const fontSize = terminalFontSize(options.font?.size);
@@ -2156,6 +2162,7 @@ export class GhosttyTerminalSurface {
       previousCursorY: this.renderedCursorY,
       focused: this.focused,
       hoveredLinkRange: this.hoveredLink?.range ?? null,
+      transparentBackground: this.options.transparentBackground === true,
       ...(this.theme.selectionBackground !== undefined
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),

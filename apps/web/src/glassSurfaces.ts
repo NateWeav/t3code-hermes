@@ -14,6 +14,7 @@ const GLASS_SURFACE_TOKENS = {
   menus: "menus",
   floatingControls: "floating-controls",
   dialogs: "dialogs",
+  terminal: "terminal",
 } as const satisfies Record<Exclude<keyof GlassSurfaces, "enabled" | "blur">, string>;
 
 type GlassSurfaceKey = keyof typeof GLASS_SURFACE_TOKENS;
@@ -26,9 +27,12 @@ interface GlassSurfaceRootState {
   readonly variables: Readonly<Record<string, string>>;
 }
 
+export function isGlassSurface(settings: GlassSurfaces, key: GlassSurfaceKey): boolean {
+  return settings.enabled && settings[key] < GLASS_SURFACE_OPAQUE;
+}
+
 export function resolveGlassSurfaceRootState(settings: GlassSurfaces): GlassSurfaceRootState {
-  if (!settings.enabled) return { surfaces: null, variables: {} };
-  const glass = GLASS_SURFACE_KEYS.filter((key) => settings[key] < GLASS_SURFACE_OPAQUE);
+  const glass = GLASS_SURFACE_KEYS.filter((key) => isGlassSurface(settings, key));
   if (glass.length === 0) return { surfaces: null, variables: {} };
   const variables: Record<string, string> = { "--glass-surface-blur": `${settings.blur}px` };
   for (const key of glass) {

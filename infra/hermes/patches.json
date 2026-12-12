@@ -108,11 +108,6 @@
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-editor-delegation/da9c2bd62fa5.patch"
-        },
-        {
-          "hermesCommit": "eaac327fac2c2db0b77ee143989d49b29a6f36cb",
-          "hermesCommitDate": "2026-11-12T04:50:42Z",
-          "file": "acp-editor-delegation/eaac327fac2c.patch"
         }
       ]
     },
@@ -310,6 +305,11 @@
       "neededFor": "A message you send while Hermes is working reaching the running turn, as it does for Claude and Codex. Without it, T3 stops the turn and starts it again with your message.",
       "versions": [
         {
+          "hermesCommit": "f5f0d577f4e311672a784c70740bd3fb79e79bc6",
+          "hermesCommitDate": "2026-12-12T05:59:29Z",
+          "file": "acp-active-steering/f5f0d577f4e3.patch"
+        },
+        {
           "hermesCommit": "84dbce99881a47beed9bae8d0fa8549aec7c543d",
           "hermesCommitDate": "2026-12-10T19:34:10Z",
           "file": "acp-active-steering/84dbce99881a.patch"
@@ -434,21 +434,6 @@
           "hermesCommit": "ff2591a04602f8531f1639e37da3061e9bba6ca9",
           "hermesCommitDate": "2026-11-12T11:01:18Z",
           "file": "acp-subagent-model-continue/ff2591a04602.patch"
-        },
-        {
-          "hermesCommit": "eaac327fac2c2db0b77ee143989d49b29a6f36cb",
-          "hermesCommitDate": "2026-11-12T04:50:42Z",
-          "file": "acp-subagent-model-continue/eaac327fac2c.patch"
-        },
-        {
-          "hermesCommit": "56ac7b5d51945ae7875c4b669baa757fa17f4846",
-          "hermesCommitDate": "2026-11-11T16:59:13Z",
-          "file": "acp-subagent-model-continue/56ac7b5d5194.patch"
-        },
-        {
-          "hermesCommit": "9373dc1e315a68446f9767afd7acd15d4c0642b8",
-          "hermesCommitDate": "2026-11-11T06:39:17Z",
-          "file": "acp-subagent-model-continue/9373dc1e315a.patch"
         }
       ]
     },
@@ -476,11 +461,6 @@
           "hermesCommit": "ff2591a04602f8531f1639e37da3061e9bba6ca9",
           "hermesCommitDate": "2026-11-12T11:01:18Z",
           "file": "acp-subagent-approvals/ff2591a04602.patch"
-        },
-        {
-          "hermesCommit": "9373dc1e315a68446f9767afd7acd15d4c0642b8",
-          "hermesCommitDate": "2026-11-11T06:39:17Z",
-          "file": "acp-subagent-approvals/9373dc1e315a.patch"
         }
       ]
     },

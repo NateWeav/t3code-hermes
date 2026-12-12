@@ -478,7 +478,10 @@ same change beside the per-turn tool tally upstream now resets as a turn starts 
 turn, since upstream's Stop now drops the leftover steer without the drain that closed it
 (`1e801ff623`), and updates upstream's steer tests that expect a text-only turn to hand its steer
 back. Its `84dbce9988` version (`main`, 2026-12-10) is the same change beside the voice-review
-effort upstream now clears as a turn starts (`62f6ce09dd`). Restart the Hermes gateway after applying it: the
+effort upstream now clears as a turn starts (`62f6ce09dd`). Its `f5f0d577f4` version (`main`,
+2026-12-12) is the same change after the finite-turn background-completion gate upstream added to
+the stop gates (`15ae10a913`); the steer gate still runs last. `acp-unprompted-turns` and
+`acp-command-approval` stack on it unchanged. Restart the Hermes gateway after applying it: the
 gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is

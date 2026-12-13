@@ -28,8 +28,11 @@ clients read declared capabilities, never provider names.
 The Hermes fork adds the `hermes` driver alongside the upstream built-ins. Its
 [adapter](../../apps/server/src/orchestration-v2/Adapters/HermesAdapterV2.ts) runs `hermes acp`
 on the shared ACP adapter, supports multiple configured instances, and reads credentials from
-Hermes' own `HERMES_HOME` (normally `~/.hermes`). T3 Code probes and launches it but deliberately
-does not install or update the Python environment. Keep Hermes-specific model, mode, compaction, and
+Hermes' own `HERMES_HOME` (normally `~/.hermes`). T3 Code probes and launches it without managing
+Python or `uv` itself; provider updates run through Hermes's own updater (or, for self-managed
+official `stable` checkouts, Hermes's own `pm` under `UpdateLock` via
+[hermesFastUpdate.ts](../../apps/server/src/hermes/hermesFastUpdate.ts) to skip standalone TUI/Web
+UI Node builds). Keep Hermes-specific model, mode, compaction, and
 slash-command translation in that adapter and the
 [Hermes ACP support](../../apps/server/src/provider/acp/HermesAcpSupport.ts) rather than adding
 Hermes branches to orchestration.

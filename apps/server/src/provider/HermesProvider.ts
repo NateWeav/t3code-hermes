@@ -441,6 +441,7 @@ export const enrichHermesSnapshot = (input: {
   readonly publishSnapshot: (snapshot: ServerProvider) => Effect.Effect<void>;
   readonly httpClient: HttpClient.HttpClient;
   readonly latestVersions: ProviderLatestVersions.ProviderLatestVersions["Service"];
+  readonly onUpdateAvailable?: (version: string) => Effect.Effect<void>;
 }): Effect.Effect<void> => {
   const { snapshot, publishSnapshot } = input;
 
@@ -449,7 +450,15 @@ export const enrichHermesSnapshot = (input: {
   }).pipe(
     Effect.provideService(HttpClient.HttpClient, input.httpClient),
     Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, input.latestVersions),
-    Effect.flatMap((enrichedSnapshot) => publishSnapshot(enrichedSnapshot)),
+    Effect.tap((enrichedSnapshot) => publishSnapshot(enrichedSnapshot)),
+    Effect.flatMap((enrichedSnapshot) =>
+      input.enableProviderUpdateChecks !== false &&
+      enrichedSnapshot.versionAdvisory?.status === "behind_latest" &&
+      enrichedSnapshot.versionAdvisory.latestVersion &&
+      input.onUpdateAvailable
+        ? input.onUpdateAvailable(enrichedSnapshot.versionAdvisory.latestVersion)
+        : Effect.void,
+    ),
     Effect.catchCause((cause) =>
       Effect.logWarning("Hermes version advisory enrichment failed", {
         errorTag: causeErrorTag(cause),

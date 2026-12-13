@@ -4,11 +4,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../../config.ts";
+import { prefetchHermesReleaseTag } from "../../hermes/hermesFastUpdate.ts";
 import { HERMES_UPDATE_LOCK_KEY, resolveHermesGitCheckout } from "../../hermes/hermesPatches.ts";
 import { applyHermesT3SubagentsOnly } from "../../hermes/hermesSubagentsConfig.ts";
 import { makeHermesTextGeneration } from "../../textGeneration/HermesTextGeneration.ts";
@@ -131,6 +133,7 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const providerScope = yield* Scope.Scope;
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const processEnv = yield* mergeProviderInstanceEnvironment(environment);
@@ -206,6 +209,21 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
               publishSnapshot,
               httpClient,
               latestVersions,
+              onUpdateAvailable: (latestVersion) =>
+                maintenanceCapabilities.update?.lockKey === HERMES_UPDATE_LOCK_KEY
+                  ? prefetchHermesReleaseTag({
+                      executable: maintenanceCapabilities.update.executable,
+                      version: latestVersion,
+                      env: maintenanceCapabilities.update.env ?? processEnv,
+                    }).pipe(
+                      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                      Effect.provideService(FileSystem.FileSystem, fileSystem),
+                      Effect.provideService(Path.Path, path),
+                      Effect.ignoreCause,
+                      Effect.forkIn(providerScope),
+                      Effect.asVoid,
+                    )
+                  : Effect.void,
             }),
           ),
         ),

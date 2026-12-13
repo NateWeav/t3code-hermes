@@ -585,7 +585,11 @@ describe("providerMaintenanceRunner", () => {
 
   it.effect("updates Hermes through the Patches path so applied patches go back on", () => {
     const calls: Array<{ command: string; args: ReadonlyArray<string> }> = [];
-    const updates: Array<{ executable: string; env: NodeJS.ProcessEnv }> = [];
+    const updates: Array<{
+      executable: string;
+      env: NodeJS.ProcessEnv;
+      targetVersion?: string | null;
+    }> = [];
     return Effect.gen(function* () {
       const { registry } = yield* makeRegistry(baseProvider);
       const updater = yield* makeTestRunner(
@@ -608,7 +612,13 @@ describe("providerMaintenanceRunner", () => {
         {
           updateInstallHoldingLock: (input) =>
             Effect.sync(() => {
-              updates.push(input);
+              updates.push({
+                executable: input.executable,
+                env: input.env,
+                ...(input.targetVersion !== undefined
+                  ? { targetVersion: input.targetVersion }
+                  : {}),
+              });
               return {
                 snapshot: {
                   availability: "ready",

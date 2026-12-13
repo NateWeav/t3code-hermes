@@ -422,9 +422,18 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
       }),
   });
   /** Lifts the T3 patches off, updates, and puts them back. Runs under the Hermes update lock. */
-  const runHermesUpdate = (update: ProviderMaintenanceCommandAction) =>
+  const runHermesUpdate = (
+    update: ProviderMaintenanceCommandAction,
+    targetVersion: string | null | undefined,
+    onProgress: (line: string) => Effect.Effect<void>,
+  ) =>
     hermesPatches
-      .updateInstallHoldingLock({ executable: update.executable, env: update.env ?? process.env })
+      .updateInstallHoldingLock({
+        executable: update.executable,
+        env: update.env ?? process.env,
+        ...(targetVersion ? { targetVersion } : {}),
+        onProgress,
+      })
       .pipe(
         Effect.map((result): ProviderMaintenanceCommandResult => {
           const listed = (label: string, ids: ReadonlyArray<string>) =>
@@ -764,7 +773,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                         yield* providerRegistry.prepareUpdate(sharingInstances);
                         yield* setRunningMessage(`Running ${describeCommand(command)}`);
                         return yield* command.lockKey === HERMES_UPDATE_LOCK_KEY
-                          ? runHermesUpdate(command)
+                          ? runHermesUpdate(command, candidateVersion, setRunningMessage)
                           : runMaintenanceCommand(command, setRunningMessage);
                       }),
                     ),

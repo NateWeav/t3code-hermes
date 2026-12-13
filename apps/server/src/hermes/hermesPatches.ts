@@ -143,7 +143,7 @@ const runGit = (
   );
 
 /** Writes every version of the given patches to a scoped temp directory for `git apply`. */
-const writePatchFiles = Effect.fn("writeHermesPatchFiles")(function* (
+export const writeHermesPatchFiles = Effect.fn("writeHermesPatchFiles")(function* (
   patches: ReadonlyArray<HermesPatchDefinition>,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -450,17 +450,20 @@ const hermesPatchPaths = (content: string): ReadonlyArray<string> => {
 };
 
 /** Paths every version of a patch touches. */
-const patchPaths = (patch: HermesPatchDefinition) =>
+export const hermesPatchTouchedPaths = (patch: HermesPatchDefinition) =>
   new Set(patch.versions.flatMap((version) => hermesPatchPaths(version.content)));
 
 /** Paths with uncommitted changes, untracked files included. */
-const readHermesDirtyPaths = Effect.fn("readHermesDirtyPaths")(function* (checkoutRoot: string) {
-  const result = yield* runGit(checkoutRoot, [
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=all",
-  ]);
+export const readHermesDirtyPaths = Effect.fn("readHermesDirtyPaths")(function* (
+  checkoutRoot: string,
+  pathspecs?: ReadonlyArray<string>,
+) {
+  const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+  if (pathspecs !== undefined) {
+    if (pathspecs.length === 0) return new Set<string>();
+    args.push("--", ...pathspecs);
+  }
+  const result = yield* runGit(checkoutRoot, args);
   const paths = new Set<string>();
   const fields = result.stdout.split("\0");
   for (let index = 0; index < fields.length; index++) {
@@ -519,7 +522,7 @@ const readUserEdits = Effect.fn("readHermesUserEdits")(function* (
     allApplied.map(({ patch }) => patch),
   );
   const applied = allApplied.filter(({ patch }) => !inHead.has(patch.id));
-  const touched = new Set(applied.flatMap(({ patch }) => [...patchPaths(patch)]));
+  const touched = new Set(applied.flatMap(({ patch }) => [...hermesPatchTouchedPaths(patch)]));
   // An applied patch whose version cannot be told cannot be replayed either.
   const files = applied.flatMap(({ file }) => (file === null ? [] : [file]));
   const beyond =
@@ -541,7 +544,7 @@ export const readHermesPatchesInHead = Effect.fn("readHermesPatchesInHead")(func
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const files = yield* writePatchFiles(patches);
+  const files = yield* writeHermesPatchFiles(patches);
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-index-" });
   const env = { GIT_INDEX_FILE: path.join(directory, "index") };
   if ((yield* runGit(checkoutRoot, ["read-tree", "HEAD"], env)).code !== 0) {
@@ -625,7 +628,7 @@ const classifyHermesPatchMisfit = Effect.fn("classifyHermesPatchMisfit")(functio
   patch: HermesPatchDefinition,
   userEdits: ReadonlySet<string>,
 ) {
-  for (const path of patchPaths(patch)) {
+  for (const path of hermesPatchTouchedPaths(patch)) {
     if (userEdits.has(path)) return "localChanges" satisfies HermesPatchMisfitReason;
   }
   const newest = patch.versions[0];
@@ -640,7 +643,7 @@ export const readHermesPatches = Effect.fn("readHermesPatches")(function* (
   checkoutRoot: string,
   patches: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCHES,
 ) {
-  const files = yield* writePatchFiles(patches);
+  const files = yield* writeHermesPatchFiles(patches);
   // Patches are read independently, so read them all at once.
   const resolved = yield* Effect.forEach(
     patches,
@@ -682,11 +685,11 @@ export const changeHermesPatch = Effect.fn("changeHermesPatch")(function* (
   patch: HermesPatchDefinition,
   direction: "forward" | "reverse",
   patches: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCHES,
+  prewrittenFiles?: ReadonlyMap<HermesPatchId, ReadonlyArray<string>>,
 ) {
-  const files = yield* writePatchFiles([
-    patch,
-    ...patches.filter((other) => other.id !== patch.id),
-  ]);
+  const files =
+    prewrittenFiles ??
+    (yield* writeHermesPatchFiles([patch, ...patches.filter((other) => other.id !== patch.id)]));
   const { state, file, leftovers } = yield* resolvePatchState(checkoutRoot, patch, files);
   const expected: HermesPatchState = direction === "forward" ? "notApplied" : "applied";
   if (state !== expected || file === null) return { ok: false, state } as const;

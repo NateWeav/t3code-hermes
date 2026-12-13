@@ -18,7 +18,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as EventStoreV2 from "../orchestration-v2/EventStore.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
-import { hasPendingMigrations, migrationManifest, runMigrations } from "./Migrations.ts";
+import { checkMigrations, migrationManifest, runMigrations } from "./Migrations.ts";
+import { hasLegacyThreadMoves } from "./reconcileForkMigrations.ts";
 
 // What fork builds before orchestration V2 recorded: upstream through 54, then
 // their own 55 adding `projection_threads.hermes_run_json`.
@@ -54,6 +55,8 @@ describe("fork migration ledger", () => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* seedForkLedger;
+      // Startup checks the history before migrating; the fork's 55 must not read as upstream's.
+      assert.deepStrictEqual(yield* checkMigrations(), { latest: 54, preview: false });
       assert.deepStrictEqual(
         yield* runMigrations(),
         migrationManifest.filter(([id]) => id >= 55),
@@ -276,14 +279,11 @@ describe("fork migration ledger", () => {
         WHERE event_id = 'event:seed:preparing'
       `;
 
-      assert.isTrue(yield* hasPendingMigrations());
-      // The unlocked CLI validation path must not rewrite legacy move rows.
-      yield* runMigrations({ reconcileFork: false });
-      assert.isTrue(yield* hasPendingMigrations());
+      assert.isTrue(yield* hasLegacyThreadMoves());
 
       yield* runMigrations();
 
-      assert.isFalse(yield* hasPendingMigrations());
+      assert.isFalse(yield* hasLegacyThreadMoves());
 
       const expectedDeparted = {
         state: "departed" as const,
@@ -339,7 +339,7 @@ describe("fork migration ledger", () => {
 
       // Idempotent on subsequent startups.
       yield* runMigrations();
-      assert.isFalse(yield* hasPendingMigrations());
+      assert.isFalse(yield* hasLegacyThreadMoves());
     }).pipe(
       Effect.provide(
         Layer.merge(ProjectionStoreV2.layer, EventStoreV2.layer).pipe(

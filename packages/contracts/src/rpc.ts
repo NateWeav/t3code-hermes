@@ -235,6 +235,8 @@ import {
   IssueReactionInput,
   IssueScopeRef,
   IssueSetStateInput,
+  IssueSummariesInput,
+  IssueSummary,
   IssueTemplateList,
   IssueTrackerBindProjectInput,
   IssueTrackerConnectInput,
@@ -867,6 +869,7 @@ export const WS_METHODS = {
   // Issue tracking methods
   issuesList: "issues.list",
   issuesDetail: "issues.detail",
+  issuesSummaries: "issues.summaries",
   issuesComments: "issues.comments",
   issuesTemplates: "issues.templates",
   issuesCandidates: "issues.candidates",
@@ -1948,6 +1951,12 @@ const IssueRpcError = Schema.Union([
 const WsIssuesListRpc = Rpc.make(WS_METHODS.issuesList, {
   payload: IssueListInput,
   success: IssueListResult,
+  error: IssueRpcError,
+});
+
+const WsIssuesSummariesRpc = Rpc.make(WS_METHODS.issuesSummaries, {
+  payload: IssueSummariesInput,
+  success: Schema.Array(IssueSummary),
   error: IssueRpcError,
 });
 
@@ -3139,6 +3148,7 @@ export const HermesWsRpcGroup = RpcGroup.make(
 /** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup`. */
 export const CoreWsRpcGroup = RpcGroup.make(
   WsIssuesListRpc,
+  WsIssuesSummariesRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,
   WsIssuesTemplatesRpc,

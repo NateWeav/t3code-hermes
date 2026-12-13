@@ -8,6 +8,13 @@ import * as SqlClient from "effect/sql/SqlClient";
  */
 const FORK_LEDGER_ROWS = [{ id: 55, name: "ProjectionThreadsHermesRun" }] as const;
 
+export const withoutForkLedgerRows = <Row extends { readonly id: number; readonly name: string }>(
+  recorded: ReadonlyArray<Row>,
+) =>
+  recorded.filter(
+    (row) => !FORK_LEDGER_ROWS.some(({ id, name }) => row.id === id && row.name === name),
+  );
+
 const readLegacyThreadMoveTables = Effect.fn("readLegacyThreadMoveTables")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const v2Tables = yield* sql<{ readonly name: string }>`

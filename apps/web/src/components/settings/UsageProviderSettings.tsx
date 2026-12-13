@@ -24,6 +24,7 @@ import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { environmentSessionStatesAtom } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { textDirection } from "../../textDirection";
 import { toastManager } from "../ui/toast";
 import {
   AlertDialog,
@@ -170,7 +171,11 @@ export function UsageProviderSettings({
             {hubs.map((hub) => (
               <SettingsRow
                 key={hub.url}
-                title={hub.label}
+                title={
+                  <span dir={hub.label === hub.url ? undefined : textDirection(hub.label)}>
+                    {hub.label}
+                  </span>
+                }
                 description={
                   <span className="break-all">
                     {hub.enabled ? CLI_PROXY_NAME : gt`${{ name: CLI_PROXY_NAME }} · Disabled`}
@@ -195,7 +200,11 @@ export function UsageProviderSettings({
               return (
                 <SettingsRow
                   key={id}
-                  title={label}
+                  title={
+                    <span dir={label === source.url ? undefined : textDirection(label)}>
+                      {label}
+                    </span>
+                  }
                   description={
                     <span className="break-all">
                       {source.enabled ? kindLabel : gt`${{ name: kindLabel }} · Disabled`}

@@ -9291,6 +9291,7 @@
   "200b118f02777c45": "Lägg till",
   "7fd64dbb5d3ef423": "Molnleverantör",
   "bd9f90b23eb90dc2": "Använd din egen API-nyckel",
+  "3d73d849ff490318": "Aktivera diktering",
   "c64ab020a8d1c210": "Modell",
   "9eb02ae37e08e478": [
     ["provider"],
@@ -10895,34 +10896,6 @@
   "14e81fc5c0d311d9": "Fäll ihop användarindata",
   "3e6dabf84db3ba18": "Skicka svar",
   "fab1b6c87b210073": "Stäng utan att svara",
-  "4a498d0b15b91d52": "Användarindata krävs",
-  "c13b0dcd28ab3056": {
-    "t": "Plural",
-    "i": 1,
-    "d": {
-      "b": {
-        "one": {
-          "t": "C2",
-          "i": 2,
-          "c": [
-            {
-              "i": 3,
-              "v": "v"
-            },
-            " fråga"
-          ]
-        },
-        "other": [
-          {
-            "i": 2,
-            "v": "v"
-          },
-          " frågor"
-        ]
-      },
-      "t": "p"
-    }
-  },
   "d6b5637818cf8693": "Välj alla som stämmer",
   "545e67cafc32dc6b": "Den här anslutningen kan inte skicka svar.",
   "870b48c4ace8376f": ["Avbröt kloningen av ", ["name"]],
@@ -10951,13 +10924,6 @@
   ],
   "5de8bd442d1af980": "Arbete",
   "43d4ed1d0f0b2b36": "Öppna överordnad",
-  "438a7cae358e3219": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · Körs på egen hand"
-  ],
   "3c7d6219554ab7dc": "För många bilagor.",
   "ae12c2b2be63ee1b": "Eller skriv ett eget svar",
   "68cefbce5ffdea09": ["Öppna ", ["host"]],
@@ -11651,7 +11617,6 @@
   "9fcf43f2644e7fe9": "Leverantörer som stöder det godkänner rutinåtgärder; andra frågar fortfarande.",
   "782f53e41d8cb118": "Full åtkomst",
   "6420d1b544e25bc0": "Tillåt kommandon och ändringar utan att fråga.",
-  "e42976095384db57": [["label"], ", ", ["summary"]],
   "ae34c537dfc5679e": "Leverantörshanterad agent",
   "3c857a9759c68dc6": "Genererar om…",
   "a63790d180d14271": "Generera om titel",
@@ -13167,14 +13132,16 @@
   "660d4592c4e9501d": "Leverantören har ingen uppgift om vilka subagenter det här anropet startade.",
   "19706e06b349f9c3": "Tidigare steg visas inte.",
   "31534e5a9b2104e4": "Ingen transkription än.",
-  "13ab80ef96f9c2ad": [["statusLabel"], " · Körs självständigt"],
+  "80495e728ff94d05": [
+    ["statusLabel"],
+    ". Den körs på egen hand och kan inte ta emot meddelanden."
+  ],
   "79439ef13d052933": "Kön är pausad",
   "5ac735f4140f3a07": ["Kunde inte skicka köat meddelande. ", ["reason"]],
   "6d49600afc9dede2": "Inga meddelanden väntar i kön.",
   "00c7d74fcc606d43": "Leverantörsprocessen för den här begäran är inte längre tillgänglig. Avbryt eller starta om körningen för att fortsätta.",
   "641b628eee739c41": "Godkännande behövs",
   "1da0581ed9634ac7": "Den här anslutningen kan inte svara på godkännanden.",
-  "c7fbdfe4a3bb4ac9": "Användarindata krävs",
   "a42873ec14e92426": [
     [
       "count",
@@ -13520,6 +13487,54 @@
   "60886391b6fa0380": "Nyckeln i begäran matchar inte. Avvisa den.",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
+  "e383e5fef833243b": "Byt namn på grupp",
+  "016a8894ec3445da": "Dela upp gruppen",
+  "0d3c18666db35887": ["Gruppåtgärder för ", ["name"]],
+  "f5deed8066f7edd5": "Flytta till grupp",
+  "56b266bf0bdd0a1c": "Lägg till i grupp",
+  "f5abe37d221769d7": "Ny grupp…",
+  "78b96e6088c4cb45": "Ta bort från grupp",
+  "e94e473de6830d10": "Grupp",
+  "a65290b28738cfdc": "Det gick inte att uppdatera gruppen",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd kunde inte uppdateras"],
+        "other": [["count"], " trådar kunde inte uppdateras"]
+      }
+    ]
+  ],
+  "c2cb29128044e0d2": "Ny grupp",
+  "2cec26b48868bb17": "Skapa",
+  "24f4b84c739c460f": ["Dela upp ", ["name"], "?"],
+  "3399ff8d8652ca56": "Trådarna stannar i sina nuvarande listor.",
+  "4ae50f4e814f3569": "Håll en dators relaterade trådar samlade i trådlistan, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Slå på det för varje dator. Tryck länge på en tråd för att lägga till den i en grupp, eller på en grupps rubrik för att byta namn på den eller dela upp den.",
+  "47cd1f3aafc890ef": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " tråd"],
+        "other": [["shown"], " trådar"]
+      }
+    ]
+  ],
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " tråd med pull request"],
+        "other": [["shown"], " trådar med pull request"]
+      }
+    ]
+  ],
+  "3e9a8eef15d24479": "Visar gruppens trådar.",
+  "5de57696f3ecc2e5": "Döljer gruppens trådar.",
+  "1055bdbfa8f7525f": "Trådar i en grupp listas tillsammans, även över projekt och datorer.",
+  "1d712cbfb1c36bc6": "Gruppnamn",
   "af6b4f3907152a1f": "Håll en dators relaterade trådar samlade i trådlistan, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Slå på det för varje dator. Skapa och redigera grupper på webben eller datorn.",
   "2f50aa20dc2b1bf0": "Trådgrupper",
   "d8869422c5aa73ba": "enkelt sidofält",
@@ -14007,6 +14022,15 @@
     " % använt vid det här laget"
   ],
   "675ace56292fd9f2": "Filtrera efter projekt",
+  "291741e84bb0c0fd": "Ändra storlek på bifogade bilder",
+  "602d54948e55dfc7": "Skala bifogade bilder till högst 2000px på den längsta sidan. Stäng av för att behålla originalmåtten upp till 10 MB; vissa leverantörer avvisar för stora bilder i långa trådar.",
+  "4daec1de835dc173": "bilagor",
+  "5af6e43fb2e80520": "ändra storlek på bifogade bilder",
+  "5875fe560386f2e8": "bildskalning",
+  "dc0b6c3b3e9d9c2c": "förminska",
+  "b871ee0fa3883270": "2000px",
+  "ff76abc4460e9be7": "full upplösning",
+  "d54b1c23533a3a4c": "originalstorlek",
   "7a101aceb8045610": [
     [
       "count",
@@ -14027,6 +14051,14 @@
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
   "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "652e3e4292197762": "Bara när en tråd behöver dig",
+  "c484a6192b725afd": "Godkännanden, frågor och fel. Avslutade turer förblir tysta.",
+  "733b1f24386eec96": "Det gick inte att uppdatera aviseringar",
+  "4c4d9a8e710982ea": [
+    "Ditt val är sparat, men enheten kunde inte nå ",
+    ["product"],
+    ". Det tillämpas nästa gång du öppnar appen."
+  ],
   "c582e63ceef6b938": "Kontrollskript (valfritt)",
   "88ce790ab2ad728f": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
   "b751a2090c6d9411": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
@@ -14050,5 +14082,6 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Ta bort från kön",
-  "a8edc9a3b31cf829": "Ta bort från kön?"
+  "a8edc9a3b31cf829": "Ta bort från kön?",
+  "eaf3beb8101eccd9": "Inget valt"
 }

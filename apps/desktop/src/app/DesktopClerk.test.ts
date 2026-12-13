@@ -298,7 +298,7 @@ describe("DesktopClerk", () => {
     return Effect.gen(function* () {
       const clerk = yield* DesktopClerk.DesktopClerk;
       const state = yield* DesktopState.DesktopState;
-      yield* clerk.configure;
+      yield* clerk.configure();
       yield* Ref.set(state.quitting, true);
       listeners.get("second-instance")!({}, ["t3"]);
       assert.equal(reveal.mock.calls.length, 0);
@@ -308,6 +308,7 @@ describe("DesktopClerk", () => {
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
       Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
+      Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
     );
   });
 

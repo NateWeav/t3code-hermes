@@ -6,7 +6,7 @@
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
-  HermesSettings,
+  type HermesSettings,
   ProviderDriverKind,
   type OrchestrationV2ProviderCapabilities,
   type RuntimeMode,
@@ -18,7 +18,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { ChildProcessSpawner } from "effect/process";
 
@@ -84,7 +83,6 @@ import {
 } from "@t3tools/provider-acp/server/adapter";
 
 const HERMES_PROVIDER = ProviderDriverKind.make("hermes");
-const DEFAULT_HERMES_SETTINGS = Schema.decodeSync(HermesSettings)({});
 
 export const HermesProviderCapabilitiesV2 = {
   ...AcpProviderCapabilitiesV2,
@@ -451,9 +449,6 @@ export const HermesAdapterV2Driver: ProviderAdapterDriver<
   HermesSettings,
   HermesAdapterV2DriverEnv
 > = {
-  driverKind: HERMES_PROVIDER,
-  configSchema: HermesSettings,
-  defaultConfig: (): HermesSettings => DEFAULT_HERMES_SETTINGS,
   create: Effect.fn("HermesAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<HermesSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;

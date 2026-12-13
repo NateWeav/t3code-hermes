@@ -14,7 +14,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Context from "effect/Context";
-import type * as Duration from "effect/Duration";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -24,9 +24,10 @@ import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { providerUpdateLock } from "../provider/providerMaintenanceCommandCoordinator.ts";
@@ -49,17 +50,26 @@ import {
   enableHermesSessionResetPlugin,
 } from "./hermesSessionResetConfig.ts";
 import {
+  collectTailTextWithProgress,
+  forkProgressPublisher,
+  isOfficialHermesCheckout,
+  runHermesFastUpdate,
+} from "./hermesFastUpdate.ts";
+import {
   changeHermesPatch,
   HERMES_FAST_MODE_PATCH_ID,
   HERMES_SESSION_RESET_PATCH_ID,
   HERMES_PATCHES,
   HERMES_UPDATE_LOCK_KEY,
   hermesPatchedSourceFiles,
+  hermesPatchTouchedPaths,
+  readHermesDirtyPaths,
   readHermesHeadCommit,
   readHermesPatches,
   readHermesPatchesInHead,
   readHermesStashTop,
   resolveHermesGitCheckout,
+  writeHermesPatchFiles,
   type HermesPatchDefinition,
 } from "./hermesPatches.ts";
 
@@ -81,6 +91,8 @@ export class HermesPatchService extends Context.Service<
     readonly updateInstallHoldingLock: (input: {
       readonly executable: string;
       readonly env: NodeJS.ProcessEnv;
+      readonly targetVersion?: string | null;
+      readonly onProgress?: (line: string) => Effect.Effect<void>;
     }) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>;
     /** Emits after a patch was applied or removed, so provider snapshots can re-probe. */
     readonly changes: Stream.Stream<void>;
@@ -133,29 +145,18 @@ export interface HermesPatchServiceOptions {
 
 /** Per stream, kept from the end of `hermes update`'s output. */
 const HERMES_OUTPUT_MAX_BYTES = 16_384;
-
-/**
- * The last `maxBytes` of a byte stream as text, dropping older chunks as new
- * ones arrive so memory stays bounded however long the process runs.
- */
-const collectTailText = <E>(stream: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
-  stream.pipe(
-    Stream.runFold(
-      () => ({ chunks: [] as Uint8Array[], bytes: 0 }),
-      (state, chunk) => {
-        state.chunks.push(chunk);
-        let bytes = state.bytes + chunk.byteLength;
-        while (state.chunks.length > 1 && bytes - state.chunks[0]!.byteLength >= maxBytes) {
-          bytes -= state.chunks.shift()!.byteLength;
-        }
-        return { chunks: state.chunks, bytes };
-      },
-    ),
-    Effect.map(({ chunks, bytes }) => {
-      const joined = Buffer.concat(chunks, bytes);
-      return joined.subarray(Math.max(0, joined.byteLength - maxBytes)).toString("utf8");
-    }),
-  );
+const HERMES_PROGRESS_INTERVAL = Duration.seconds(1);
+const HERMES_LATEST_RELEASE_URL =
+  "https://api.github.com/repos/NousResearch/hermes-agent/releases/latest";
+const HERMES_CLI_UPDATE_FLAG_FILES = [
+  "hermes_cli/subcommands/update.py",
+  "hermes_cli/main.py",
+  "hermes_cli/_parser.py",
+] as const;
+const GitHubLatestRelease = Schema.Struct({
+  tag_name: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+});
 
 /** Keeps the end of a long update log, where the failure usually is. */
 const outputTail = (output: string, limit = 2_000) =>
@@ -393,11 +394,36 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     const { checkoutRoot } = checkout;
     const reapplied: HermesPatchId[] = [];
     const failed: HermesPatchId[] = [];
-    for (const patch of patches) {
-      const result = yield* provide(
-        changeHermesPatch(checkoutRoot, patch, "forward", shippedPatches),
-      ).pipe(Effect.orElseSucceed(() => ({ ok: false }) as const));
-      (result.ok ? reapplied : failed).push(patch.id);
+    if (patches.length > 0) {
+      yield* provide(
+        Effect.gen(function* () {
+          const files = yield* writeHermesPatchFiles(shippedPatches);
+          for (const patch of patches) {
+            const result = yield* changeHermesPatch(
+              checkoutRoot,
+              patch,
+              "forward",
+              shippedPatches,
+              files,
+            ).pipe(Effect.orElseSucceed(() => ({ ok: false }) as const));
+            (result.ok ? reapplied : failed).push(patch.id);
+          }
+        }).pipe(
+          Effect.scoped,
+          Effect.catch(() =>
+            Effect.forEach(patches, (patch) =>
+              changeHermesPatch(checkoutRoot, patch, "forward", shippedPatches).pipe(
+                Effect.orElseSucceed(() => ({ ok: false }) as const),
+                Effect.tap((result) =>
+                  Effect.sync(() => {
+                    (result.ok ? reapplied : failed).push(patch.id);
+                  }),
+                ),
+              ),
+            ).pipe(Effect.asVoid),
+          ),
+        ),
+      );
     }
     const snapshot = yield* readSnapshot(checkout);
     const reasonOf = (id: HermesPatchId) =>
@@ -421,6 +447,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       readonly env: NodeJS.ProcessEnv;
     },
     args: ReadonlyArray<string>,
+    onProgress?: (line: string) => Effect.Effect<void>,
   ) {
     const spawn = yield* resolveSpawnCommand(checkout.commandPath, args, { env: checkout.env });
     const child = yield* spawner.spawn(
@@ -430,44 +457,83 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         shell: spawn.shell,
       }),
     );
+    yield* Effect.addFinalizer(() => child.kill().pipe(Effect.ignore));
+    const progress = yield* forkProgressPublisher(onProgress, HERMES_PROGRESS_INTERVAL);
     const [stdout, stderr, code] = yield* Effect.all(
       [
-        collectTailText(child.stdout, HERMES_OUTPUT_MAX_BYTES),
-        collectTailText(child.stderr, HERMES_OUTPUT_MAX_BYTES),
+        collectTailTextWithProgress(
+          child.stdout,
+          HERMES_OUTPUT_MAX_BYTES,
+          onProgress,
+          progress.pendingProgress,
+        ),
+        collectTailTextWithProgress(
+          child.stderr,
+          HERMES_OUTPUT_MAX_BYTES,
+          onProgress,
+          progress.pendingProgress,
+        ),
         child.exitCode.pipe(Effect.map(Number)),
       ],
       { concurrency: "unbounded" },
     );
+    yield* progress.finish;
     return { stdout, stderr, code };
   }, Effect.scoped);
 
   /**
-   * Runs `hermes update` without prompts, deferring the gateway restart until patches are back
-   * on. Hermes stashes the user's own edits and restores them itself. `--no-gateway-restart` is
-   * passed only when `update --help` lists it, since older Hermes rejects it.
+   * Checks whether `hermes update` supports `--no-gateway-restart` by reading the checkout's own
+   * CLI parser files first (<1ms) instead of spawning Python for `hermes update --help`. Falls
+   * back to `--help` when those source files are absent (e.g. older layouts or non-Python shims).
    */
-  const runHermesUpdate = Effect.fn("HermesPatchService.runHermesUpdate")(
+  const supportsNoGatewayRestart = Effect.fn("HermesPatchService.supportsNoGatewayRestart")(
     function* (checkout: {
       readonly checkoutRoot: string;
       readonly commandPath: string;
       readonly env: NodeJS.ProcessEnv;
     }) {
-      // Bounded with the update itself: by now the patches are off, so a
-      // stalled probe must not leave the checkout unpatched indefinitely.
+      let sawSourceFile = false;
+      for (const relativePath of HERMES_CLI_UPDATE_FLAG_FILES) {
+        const content = yield* fileSystem
+          .readFileString(path.join(checkout.checkoutRoot, relativePath))
+          .pipe(Effect.orElseSucceed(() => null));
+        if (content !== null) {
+          sawSourceFile = true;
+          if (content.includes("--no-gateway-restart")) return true;
+        }
+      }
+      if (sawSourceFile) return false;
       const help = yield* runHermes(checkout, ["update", "--help"]).pipe(
         Effect.map((result) => `${result.stdout}${result.stderr}`),
         Effect.orElseSucceed(() => ""),
       );
+      return /(^|[\s[,])--no-gateway-restart(?![\w-])/m.test(help);
+    },
+  );
+
+  /**
+   * Runs `hermes update` without prompts, deferring the gateway restart until patches are back
+   * on. Hermes stashes the user's own edits and restores them itself. `--no-gateway-restart` is
+   * passed only when supported, since older Hermes rejects it.
+   */
+  const runHermesUpdate = Effect.fn("HermesPatchService.runHermesUpdate")(
+    function* (
+      checkout: {
+        readonly checkoutRoot: string;
+        readonly commandPath: string;
+        readonly env: NodeJS.ProcessEnv;
+      },
+      onProgress?: (line: string) => Effect.Effect<void>,
+    ) {
+      // Bounded with the update itself: by now the patches are off, so a
+      // stalled probe must not leave the checkout unpatched indefinitely.
+      const deferGatewayRestart = yield* supportsNoGatewayRestart(checkout);
       // `--yes` is as old as `update` itself; without it the update would wait
-      // on a prompt, so it is passed even when the help cannot be read.
-      const args = [
-        "update",
-        "--yes",
-        ...["--no-gateway-restart"].filter((flag) =>
-          new RegExp(`(^|[\\s\\[,])${flag}(?![\\w-])`, "m").test(help),
-        ),
-      ];
-      const result = yield* runHermes(checkout, args);
+      // on a prompt, so it is passed unconditionally.
+      const args = deferGatewayRestart
+        ? ["update", "--yes", "--no-gateway-restart"]
+        : ["update", "--yes"];
+      const result = yield* runHermes(checkout, args, onProgress);
       return { ok: result.code === 0, output: `${result.stdout}${result.stderr}` };
     },
     Effect.timeoutOption(updateTimeout),
@@ -482,23 +548,63 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     ),
   );
 
+  const resolveLatestHermesReleaseVersion = Effect.fn(
+    "HermesPatchService.resolveLatestHermesReleaseVersion",
+  )(function* () {
+    const release = yield* httpClient.get(HERMES_LATEST_RELEASE_URL).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap((response) => response.json),
+      Effect.flatMap(Schema.decodeUnknownEffect(GitHubLatestRelease)),
+      Effect.timeoutOption("3 seconds"),
+      Effect.map(Option.getOrNull),
+      Effect.orElseSucceed(() => null),
+    );
+    const raw = release?.tag_name ?? release?.name ?? "";
+    const match = /\bv?(\d+\.\d+\.\d+)\b/.exec(raw);
+    return match?.[1] ?? null;
+  });
+
   const notGitCheckout = new HermesPatchError({
     reason: "unavailable",
     detail: "Hermes is not installed from a git checkout, so T3 Code cannot update it.",
   });
 
-  /** Lifts the patches off, runs `hermes update`, and puts them back. Callers hold the change lock. */
-  const runUpdate = Effect.fn("HermesPatchService.runUpdate")(function* (checkout: Checkout) {
+  /** Lifts the patches off, updates Hermes (fast path when eligible, else `hermes update`), and puts them back. Callers hold the change lock. */
+  const runUpdate = Effect.fn("HermesPatchService.runUpdate")(function* (
+    checkout: Checkout,
+    options?: {
+      readonly targetVersion?: string | null;
+      readonly onProgress?: (line: string) => Effect.Effect<void>;
+      readonly emitChange?: boolean;
+    },
+  ) {
     const { checkoutRoot } = checkout;
-    const before = yield* readSnapshot(checkout);
-    // A patch whose change HEAD already holds (committed, or now carried
-    // upstream) stays put: `hermes update` moves HEAD, not the working tree.
-    const inHead = yield* provide(readHermesPatchesInHead(checkoutRoot, shippedPatches)).pipe(
+    const previousHeadCommit = yield* provide(readHermesHeadCommit(checkoutRoot)).pipe(
       Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
     );
+    const dirtyPaths = yield* provide(readHermesDirtyPaths(checkoutRoot)).pipe(
+      Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
+    );
+    // Only patches touching currently dirty files can be applied in the working tree.
+    // A patch whose change HEAD already holds stays put: the update moves HEAD, not the worktree.
+    const candidatePatches =
+      dirtyPaths.size === 0
+        ? []
+        : shippedPatches.filter((patch) => {
+            for (const touched of hermesPatchTouchedPaths(patch)) {
+              if (dirtyPaths.has(touched)) return true;
+            }
+            return false;
+          });
+    const inHead =
+      candidatePatches.length === 0
+        ? new Set<HermesPatchId>()
+        : yield* provide(readHermesPatchesInHead(checkoutRoot, candidatePatches)).pipe(
+            Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
+          );
     // Last in stack order first, each read as it comes off: a patch another
     // builds on reads as applied only once that one is gone.
-    const removable = shippedPatches.filter((patch) => !inHead.has(patch.id)).toReversed();
+    const removable = candidatePatches.filter((patch) => !inHead.has(patch.id)).toReversed();
 
     const removed: HermesPatchDefinition[] = [];
     let updated = false;
@@ -510,17 +616,57 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     // lifted off by then goes back on; reapplying is a no-op for a patch that
     // already went back, so the normal path running it first is harmless.
     return yield* Effect.gen(function* () {
-      for (const patch of removable) {
-        const result = yield* provide(
-          changeHermesPatch(checkoutRoot, patch, "reverse", shippedPatches),
-        ).pipe(Effect.orElseSucceed(() => ({ ok: false, state: "applied" }) as const));
-        if (result.ok) removed.push(patch);
+      if (removable.length > 0) {
+        yield* provide(
+          Effect.gen(function* () {
+            const prewrittenFiles = yield* writeHermesPatchFiles(shippedPatches);
+            for (const patch of removable) {
+              const result = yield* changeHermesPatch(
+                checkoutRoot,
+                patch,
+                "reverse",
+                shippedPatches,
+                prewrittenFiles,
+              ).pipe(Effect.orElseSucceed(() => ({ ok: false, state: "applied" }) as const));
+              if (result.ok) removed.push(patch);
+            }
+          }).pipe(
+            Effect.scoped,
+            Effect.mapError(gitFailed("Could not prepare Hermes patch files.")),
+          ),
+        );
       }
 
       // Whatever is still dirty, the user's own edits and any patch they edited
       // inside (it no longer reads as applied), rides through Hermes's autostash.
       const stashBefore = yield* provide(readHermesStashTop(checkoutRoot));
-      const update = yield* runHermesUpdate(checkout);
+      const targetVersion =
+        options?.targetVersion !== undefined
+          ? options.targetVersion
+          : (yield* provide(isOfficialHermesCheckout(checkoutRoot, checkout.env)))
+            ? yield* resolveLatestHermesReleaseVersion()
+            : null;
+      const fastResult = yield* provide(
+        runHermesFastUpdate({
+          checkoutRoot,
+          hermesHome: checkout.hermesHome,
+          env: checkout.env,
+          targetVersion,
+          timeout: updateTimeout,
+          ...(options?.onProgress ? { onProgress: options.onProgress } : {}),
+        }),
+      );
+      let update: { readonly ok: boolean; readonly output: string };
+      if (fastResult._tag === "updated") {
+        update = { ok: true, output: fastResult.output };
+      } else if (fastResult._tag === "failed") {
+        update = { ok: false, output: fastResult.output };
+      } else {
+        yield* Effect.logDebug("Hermes fast update fell back to stock hermes update").pipe(
+          Effect.annotateLogs({ reason: fastResult.reason }),
+        );
+        update = yield* runHermesUpdate(checkout, options?.onProgress);
+      }
       updated = update.ok;
       if (!update.ok) {
         yield* Effect.logWarning("hermes update failed").pipe(
@@ -530,13 +676,15 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       // A new stash entry is Hermes parking the user's edits it could not put back.
       const stashAfter = yield* provide(readHermesStashTop(checkoutRoot));
       const restored = yield* reapply(checkout, restore());
-      // Hermes and its patches changed, so provider snapshots re-probe. The
-      // fast mode config opt-in stays: the patch went back on, or comes back
-      // once a T3 Code update brings a version that fits.
-      yield* PubSub.publish(changesPubSub, undefined);
+      // Hermes and its patches changed, so provider snapshots re-probe. `updateInstallHoldingLock`
+      // skips this on success because `ProviderMaintenanceRunner` runs `refreshAfterUpdate`, but
+      // failed runs return early there so they still emit here.
+      if (options?.emitChange !== false || !update.ok) {
+        yield* PubSub.publish(changesPubSub, undefined);
+      }
       return {
         ...restored,
-        previousHeadCommit: before.headCommit ?? null,
+        previousHeadCommit,
         updateFailed: !update.ok,
         failureOutput: update.ok ? null : outputTail(update.output),
         ...(stashAfter !== null && stashAfter !== stashBefore
@@ -631,14 +779,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       ),
   );
 
-  const restartGateway = Effect.gen(function* () {
-    const checkout = yield* locateCheckout;
-    if (checkout.availability !== "ready") {
-      return yield* new HermesPatchError({
-        reason: "unavailable",
-        detail: "There is no Hermes git checkout here.",
-      });
-    }
+  const startGatewayRestart = Effect.fn("HermesPatchService.startGatewayRestart")(function* (
+    checkout: Checkout,
+  ) {
     const gateway = yield* readGateway(checkout.hermesHome);
     // One step: an interrupt between marking `running` and forking would
     // leave the tab reading "restarting" until the server restarts.
@@ -666,6 +809,18 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         return true;
       }),
     );
+    return { gateway, started } as const;
+  });
+
+  const restartGateway = Effect.gen(function* () {
+    const checkout = yield* locateCheckout;
+    if (checkout.availability !== "ready") {
+      return yield* new HermesPatchError({
+        reason: "unavailable",
+        detail: "There is no Hermes git checkout here.",
+      });
+    }
+    const { gateway, started } = yield* startGatewayRestart(checkout);
     if (started) {
       // The answer to this request is "it started", however fast it finishes.
       const snapshot = yield* readSnapshot(checkout);
@@ -688,25 +843,37 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   });
 
   const updateInstallHoldingLock = Effect.fn("HermesPatchService.updateInstallHoldingLock")(
-    function* (input: { readonly executable: string; readonly env: NodeJS.ProcessEnv }) {
+    function* (input: {
+      readonly executable: string;
+      readonly env: NodeJS.ProcessEnv;
+      readonly targetVersion?: string | null;
+      readonly onProgress?: (line: string) => Effect.Effect<void>;
+    }) {
       const realPath = yield* fileSystem
         .realPath(input.executable)
         .pipe(Effect.orElseSucceed(() => null));
       const checkoutRoot =
         realPath === null ? null : yield* provide(resolveHermesGitCheckout(realPath));
       if (checkoutRoot === null) return yield* notGitCheckout;
-      const result = yield* runUpdate({
+      const checkout: Checkout = {
         availability: "ready",
         checkoutRoot,
         commandPath: input.executable,
         binary: input.executable,
         env: input.env,
         hermesHome: resolveHermesHome(input.env),
+      };
+      // ProviderMaintenanceRunner runs `refreshAfterUpdate` right after this returns, so skip the
+      // redundant `changesPubSub` refresh that would queue a second `hermes acp` startup.
+      const result = yield* runUpdate(checkout, {
+        emitChange: false,
+        ...(input.targetVersion !== undefined ? { targetVersion: input.targetVersion } : {}),
+        ...(input.onProgress ? { onProgress: input.onProgress } : {}),
       });
       // The update deferred the gateway restart until the patches were back on. The restart
       // queues on the change lock, so it starts once the caller lets go.
       if (result.snapshot.gateway?.state === "outdated" && result.snapshot.gateway.canRestart) {
-        yield* restartGateway.pipe(Effect.ignore);
+        yield* startGatewayRestart(checkout).pipe(Effect.ignore);
       }
       return result;
     },

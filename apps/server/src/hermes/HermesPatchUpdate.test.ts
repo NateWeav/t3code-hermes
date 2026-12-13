@@ -576,6 +576,427 @@ describe("HermesPatchService.updateHermes", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.effect(
+    "detects --no-gateway-restart from checkout sources without running update --help",
+    () =>
+      Effect.gen(function* () {
+        const hermes = yield* makeHermes;
+        const patch = hermes.patch([hermes.newerVersion, hermes.olderVersion]);
+        // Even when `hermes update --help` hangs, reading the checkout's own CLI parser avoids it.
+        NodeFS.writeFileSync(NodePath.join(hermes.base, "help-hangs"), "");
+        NodeFS.mkdirSync(NodePath.join(hermes.root, "hermes_cli", "subcommands"), {
+          recursive: true,
+        });
+        NodeFS.writeFileSync(
+          NodePath.join(hermes.root, "hermes_cli", "subcommands", "update.py"),
+          'parser.add_argument("--no-gateway-restart", action="store_true")\n',
+        );
+        commit(hermes.root, "add update subcommand parser", OLDER_DATE);
+        yield* Effect.gen(function* () {
+          const service = yield* HermesPatchService;
+          yield* service.apply({ patchId: patch.id });
+          const result = yield* service.updateHermes;
+          assert.isFalse(result.updateFailed);
+          assert.deepStrictEqual(result.reapplied, [patch.id]);
+          assert.strictEqual(
+            NodeFS.readFileSync(hermes.log, "utf8").trim(),
+            "update --yes --no-gateway-restart",
+          );
+        }).pipe(withService(hermes.binaryPath, [patch], { updateTimeout: "2 seconds" }));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "uses the fast-path updater on eligible official checkouts and falls back on non-stable channels, unverified tags, or unsupported layouts",
+    () =>
+      Effect.gen(function* () {
+        const hermes = yield* makeHermes;
+        const python3 = NodeChildProcess.execFileSync("which", ["python3"], {
+          encoding: "utf8",
+        }).trim();
+        const home = NodePath.join(hermes.base, "hermes-home");
+        NodeFS.mkdirSync(home, { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(home, "channel.txt"), "stable");
+        const fastLog = NodePath.join(hermes.base, "fast.log");
+
+        // Seed minimal Hermes Python modules in both older and newer commits.
+        const writeFastModules = (targetDir: string, version: string) => {
+          for (const dir of [
+            "hermes_agent",
+            "hermes_cli",
+            "hermes_cli/subcommands",
+            "pm",
+            "tools",
+          ]) {
+            NodeFS.mkdirSync(NodePath.join(targetDir, dir), { recursive: true });
+          }
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "pyproject.toml"),
+            `[project]\nversion = "${version}"\n`,
+          );
+          NodeFS.writeFileSync(NodePath.join(targetDir, "hermes_agent", "__init__.py"), "");
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_agent", "compat.py"),
+            "def install(): pass\n",
+          );
+          NodeFS.writeFileSync(NodePath.join(targetDir, "hermes_cli", "__init__.py"), "");
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "main.py"),
+            "PROJECT_ROOT = None\ndef _clear_bytecode_cache(root): return 0\ndef _record_bytecode_fingerprint(): pass\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "main_web_build.py"),
+            "def _recorded_bytecode_fingerprint(root): return None\ndef _prune_dropped_directories(root, rec): return 0\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "subcommands", "update.py"),
+            'FLAG = "--no-gateway-restart"\n',
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "update_lock.py"),
+            "class UpdateLock:\n    def __init__(self, install_root=None): self.install_root = install_root\n    def acquire(self): return True\n    def release(self): pass\ndef checkout_lock_fds(root): return ()\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "steward.py"),
+            'def read_install_stamp(root): return {"updateMechanism": "self"}\n',
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "update_channel.py"),
+            [
+              "from pathlib import Path",
+              'def read_channel_config(home): return {"channel": (Path(home) / "channel.txt").read_text().strip()}',
+              "def channel_record(cfg, root): return cfg",
+              'def resolve_update_channel(config, project_root): return config["channel"]',
+              "def rides_default_channel(rec, ch, root): return True",
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "source_releases.py"),
+            [
+              "import os",
+              "from pathlib import Path",
+              "from types import SimpleNamespace",
+              "def resolve_source_target(channel, git_cmd=None, cwd=None, forward_only=False):",
+              '    sha = (Path(os.environ["HERMES_HOME"]) / "expected_commit.txt").read_text().strip()',
+              "    return SimpleNamespace(commit=sha, ahead=False)",
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "update_downgrade_guard.py"),
+            "def downgrade_refusal(git_cmd, root, target, home): return None\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "venv_sync.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def _log(msg):",
+              '    with open(LOG, "a") as f: f.write(msg + "\\n")',
+              'def arm_completion(root): _log("arm")',
+              'def clear_completion(root): _log("clear")',
+              'def publish_launchers(root): _log("launchers")',
+              'def collect_superseded_generations(root): _log("gc")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "source_stamp.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def write_source_stamp(root):",
+              `    with open(LOG, "a") as f: f.write("stamp:${version}\\n")`,
+              `    return {"displayVersion": "${version}", "commit": "abc"}`,
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "model_catalog.py"),
+            "def seed_cache_from_checkout(root): return True\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "update_cmd_maint.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def _invalidate_live_plugin_catalog_caches(): pass",
+              "def _run_pre_update_backup(args):",
+              "    import hermes_cli.update_cmd_config as _cfg",
+              '    _cfg._LAST_SIBLING_SNAPSHOTS = {"work": "snap-sib-1"}',
+              '    with open(LOG, "a") as f: f.write("backup\\n")',
+              '    return "snap-123"',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "update_cmd_config.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "_LAST_SIBLING_SNAPSHOTS = {}",
+              "def _check_and_apply_config_migration(**kwargs):",
+              '    with open(LOG, "a") as f: f.write(f"migrate:{kwargs.get(\'pre_update_snapshot_id\')}\\n")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "main_install_repair.py"),
+            [
+              "import os",
+              "from pathlib import Path",
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def _install_configured_features_missing_deps(root):",
+              '    if (Path(os.environ["HERMES_HOME"]) / "fail_phase2").exists():',
+              '        raise RuntimeError("forced phase2 failure")',
+              '    with open(LOG, "a") as f: f.write("feature_deps\\n")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "source_completion.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def complete_source_checkout(root, **kwargs):",
+              "    import hermes_cli.update_cmd_config as _cfg",
+              "    with open(LOG, \"a\") as f: f.write(f\"recovery:{kwargs.get('pre_update_snapshot_id')}:{_cfg._LAST_SIBLING_SNAPSHOTS.get('work')}\\n\")",
+              "    return True",
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "memory_provider_migration.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def migrate_all_homes():",
+              '    with open(LOG, "a") as f: f.write("migrate_memory\\n")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "left_core_migration.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def migrate_all_homes():",
+              '    with open(LOG, "a") as f: f.write("migrate_left_core\\n")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "hermes_cli", "default_plugins.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def install_and_record():",
+              '    with open(LOG, "a") as f: f.write("default_plugins\\n")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "tools", "skills_sync.py"),
+            "def sync_skills(quiet=True): return {}\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "pm", "__init__.py"),
+            [
+              `LOG = ${JSON.stringify(fastLog)}`,
+              "def venv_is_current(project_root=None): return False",
+              "def sync_venv(extras, **kwargs):",
+              '    with open(LOG, "a") as f: f.write("sync_venv\\n")',
+            ].join("\n"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "pm", "client.py"),
+            "def ensure_tools_for_sync(): pass\n",
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "pm", "extras.py"),
+            'def first_generation_selection(root): return ["acp"]\n',
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(targetDir, "pm", "environments.py"),
+            [
+              "import os",
+              "def activate_dependencies(root): pass",
+              `def project_python(root): return ${JSON.stringify(python3)}`,
+              "def activation_environment(root): return os.environ.copy()",
+            ].join("\n"),
+          );
+        };
+
+        // Build commits with v1.0.2 -> v1.0.3 tag on seed, then push to upstream and point origin URL at NousResearch.
+        git(hermes.seed, "reset", "--quiet", "--hard", hermes.older);
+        writeFastModules(hermes.seed, "1.0.2");
+        const baseCommit = commit(hermes.seed, "base 1.0.2", OLDER_DATE);
+        git(hermes.seed, "tag", "v1.0.2", baseCommit);
+        const basePatchVersion = versionAt(
+          hermes.seed,
+          "session.py",
+          "backend = local\nremote_cwd = configured()\n",
+          baseCommit,
+          OLDER_DATE,
+        );
+
+        // Also create an older v0.22.0-style commit missing `update_downgrade_guard.py`.
+        git(hermes.seed, "checkout", "--quiet", "-b", "legacy-layout", baseCommit);
+        NodeFS.unlinkSync(NodePath.join(hermes.seed, "hermes_cli", "update_downgrade_guard.py"));
+        const legacyLayoutCommit = commit(hermes.seed, "legacy layout 0.22.0", OLDER_DATE);
+        git(hermes.seed, "tag", "v0.22.0", legacyLayoutCommit);
+        git(hermes.seed, "checkout", "--quiet", "main");
+
+        NodeFS.writeFileSync(
+          NodePath.join(hermes.seed, "session.py"),
+          "backend = resolve()\nremote_cwd = None\n",
+        );
+        writeFastModules(hermes.seed, "1.0.3");
+        const releaseCommit = commit(hermes.seed, "release 1.0.3", NEWER_DATE);
+        git(hermes.seed, "tag", "v1.0.3", releaseCommit);
+        const releasePatchVersion = versionAt(
+          hermes.seed,
+          "session.py",
+          "backend = resolve()\nremote_cwd = configured()\n",
+          releaseCommit,
+          NEWER_DATE,
+        );
+        git(hermes.seed, "push", "--quiet", "--force", "--tags", hermes.upstream, "main");
+        NodeFS.writeFileSync(NodePath.join(home, "expected_commit.txt"), releaseCommit);
+
+        // Fetch tags locally (simulating pre-fetched tag) and point origin at the official URL.
+        git(hermes.root, "fetch", "--quiet", "--tags", hermes.upstream, "main");
+        git(hermes.root, "checkout", "--quiet", "--detach", "v1.0.2");
+        git(
+          hermes.root,
+          "remote",
+          "set-url",
+          "origin",
+          "https://github.com/NousResearch/hermes-agent.git",
+        );
+        NodeFS.mkdirSync(NodePath.join(hermes.root, ".hermes", "bin"), { recursive: true });
+        NodeFS.writeFileSync(
+          NodePath.join(hermes.root, ".hermes", "bin", "hermes"),
+          `#!/bin/sh\nexec ${python3} -I -c ''\n`,
+          { mode: 0o755 },
+        );
+
+        const fastPatch = hermes.patch([releasePatchVersion, basePatchVersion]);
+        const progress: string[] = [];
+        yield* Effect.gen(function* () {
+          const service = yield* HermesPatchService;
+          yield* service.apply({ patchId: fastPatch.id });
+          const result = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1)(
+            service.updateInstallHoldingLock({
+              executable: hermes.binaryPath,
+              env: { ...process.env, HERMES_HOME: home },
+              targetVersion: "1.0.3",
+              onProgress: (line) =>
+                Effect.yieldNow.pipe(Effect.andThen(Effect.sync(() => void progress.push(line)))),
+            }),
+          );
+          assert.isFalse(result.updateFailed);
+          assert.deepStrictEqual(result.reapplied, [fastPatch.id]);
+          assert.strictEqual(hermes.head(), releaseCommit);
+          assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = configured()\n");
+          // Stock `hermes update` was NOT invoked!
+          assert.isFalse(NodeFS.existsSync(hermes.log));
+          assert.deepStrictEqual(NodeFS.readFileSync(fastLog, "utf8").trim().split("\n"), [
+            "backup",
+            "arm",
+            "arm",
+            "sync_venv",
+            "gc",
+            "launchers",
+            "feature_deps",
+            "migrate_memory",
+            "migrate_left_core",
+            "migrate:snap-123",
+            "default_plugins",
+            "stamp:1.0.3",
+            "clear",
+          ]);
+          assert.isTrue(
+            progress.some((line) => line.includes("Hermes updated to 1.0.3.")),
+            `expected child-emitted progress line, got: ${JSON.stringify(progress)}`,
+          );
+
+          // If Phase 2 fails mid-way (e.g. feature dependency repair raises), recovery runs
+          // `complete_source_checkout` with the pre-update snapshot IDs and clears completion.
+          git(hermes.root, "checkout", "--quiet", "--force", "--detach", "v1.0.2");
+          NodeFS.writeFileSync(fastLog, "");
+          NodeFS.writeFileSync(NodePath.join(home, "fail_phase2"), "");
+          const recoveryResult = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1)(
+            service.updateInstallHoldingLock({
+              executable: hermes.binaryPath,
+              env: { ...process.env, HERMES_HOME: home },
+              targetVersion: "1.0.3",
+            }),
+          );
+          NodeFS.unlinkSync(NodePath.join(home, "fail_phase2"));
+          assert.isFalse(recoveryResult.updateFailed);
+          assert.isFalse(NodeFS.existsSync(hermes.log));
+          assert.deepStrictEqual(NodeFS.readFileSync(fastLog, "utf8").trim().split("\n"), [
+            "backup",
+            "arm",
+            "arm",
+            "sync_venv",
+            "gc",
+            "launchers",
+            "recovery:snap-123:snap-sib-1",
+            "clear",
+          ]);
+
+          // Unverified local tag commit falls back cleanly to stock `hermes update`, and failed
+          // `updateInstallHoldingLock` still publishes a change event so snapshots refresh.
+          git(hermes.root, "checkout", "--quiet", "--force", "--detach", "v1.0.2");
+          NodeFS.writeFileSync(
+            NodePath.join(home, "expected_commit.txt"),
+            "0000000000000000000000000000000000000000",
+          );
+          NodeFS.writeFileSync(NodePath.join(hermes.base, "fail"), "");
+          const changeFiber = yield* service.changes.pipe(
+            Stream.take(1),
+            Stream.runDrain,
+            Effect.forkChild,
+          );
+          yield* Effect.yieldNow;
+          const unverifiedFallback = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(
+            1,
+          )(
+            service.updateInstallHoldingLock({
+              executable: hermes.binaryPath,
+              env: { ...process.env, HERMES_HOME: home },
+              targetVersion: "1.0.3",
+            }),
+          );
+          assert.isTrue(unverifiedFallback.updateFailed);
+          assert.strictEqual(
+            NodeFS.readFileSync(hermes.log, "utf8").trim(),
+            "update --yes --no-gateway-restart",
+          );
+          yield* Fiber.join(changeFiber);
+
+          // Older v0.22.0-style layout missing `update_downgrade_guard.py` falls back cleanly to
+          // stock `hermes update` instead of failing before moving HEAD.
+          NodeFS.unlinkSync(hermes.log);
+          NodeFS.writeFileSync(NodePath.join(home, "expected_commit.txt"), releaseCommit);
+          git(hermes.root, "checkout", "--quiet", "--force", "--detach", "v0.22.0");
+          const legacyFallback = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1)(
+            service.updateInstallHoldingLock({
+              executable: hermes.binaryPath,
+              env: { ...process.env, HERMES_HOME: home },
+              targetVersion: "1.0.3",
+            }),
+          );
+          assert.isTrue(legacyFallback.updateFailed);
+          assert.strictEqual(
+            NodeFS.readFileSync(hermes.log, "utf8").trim(),
+            "update --yes --no-gateway-restart",
+          );
+
+          // Switching channel to `main` makes the fast-path fall back cleanly to stock `hermes update`.
+          NodeFS.unlinkSync(hermes.log);
+          git(hermes.root, "checkout", "--quiet", "--force", "--detach", "v1.0.2");
+          NodeFS.writeFileSync(NodePath.join(home, "channel.txt"), "main");
+          const fallbackResult = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1)(
+            service.updateInstallHoldingLock({
+              executable: hermes.binaryPath,
+              env: { ...process.env, HERMES_HOME: home },
+              targetVersion: "1.0.3",
+            }),
+          );
+          assert.isTrue(fallbackResult.updateFailed);
+          assert.strictEqual(
+            NodeFS.readFileSync(hermes.log, "utf8").trim(),
+            "update --yes --no-gateway-restart",
+          );
+        }).pipe(withService(hermes.binaryPath, [fastPatch]));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("updates a detached HEAD, which hermes update moves itself", () =>
     Effect.gen(function* () {
       const hermes = yield* makeHermes;

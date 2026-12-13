@@ -585,7 +585,12 @@ describe("providerMaintenanceRunner", () => {
 
   it.effect("updates Hermes through the Patches path so applied patches go back on", () => {
     const calls: Array<{ command: string; args: ReadonlyArray<string> }> = [];
-    const updates: Array<{ executable: string; env: NodeJS.ProcessEnv }> = [];
+    const updates: Array<{
+      executable: string;
+      env: NodeJS.ProcessEnv;
+      targetVersion?: string | null;
+      hasProgress: boolean;
+    }> = [];
     return Effect.gen(function* () {
       const { registry } = yield* makeRegistry(baseProvider);
       const updater = yield* makeTestRunner(
@@ -608,7 +613,14 @@ describe("providerMaintenanceRunner", () => {
         {
           updateInstallHoldingLock: (input) =>
             Effect.sync(() => {
-              updates.push(input);
+              updates.push({
+                executable: input.executable,
+                env: input.env,
+                ...(input.targetVersion !== undefined
+                  ? { targetVersion: input.targetVersion }
+                  : {}),
+                hasProgress: typeof input.onProgress === "function",
+              });
               return {
                 snapshot: {
                   availability: "ready",
@@ -635,6 +647,7 @@ describe("providerMaintenanceRunner", () => {
         {
           executable: "/opt/hermes-agent/venv/bin/hermes",
           env: { HERMES_HOME: "/work/hermes-home" },
+          hasProgress: true,
         },
       ]);
       assert.strictEqual(result.providers[0]?.updateState?.status, "succeeded");

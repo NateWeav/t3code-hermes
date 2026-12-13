@@ -589,7 +589,6 @@ describe("providerMaintenanceRunner", () => {
       executable: string;
       env: NodeJS.ProcessEnv;
       targetVersion?: string | null;
-      hasProgress: boolean;
     }> = [];
     return Effect.gen(function* () {
       const { registry } = yield* makeRegistry(baseProvider);
@@ -619,7 +618,6 @@ describe("providerMaintenanceRunner", () => {
                 ...(input.targetVersion !== undefined
                   ? { targetVersion: input.targetVersion }
                   : {}),
-                hasProgress: typeof input.onProgress === "function",
               });
               return {
                 snapshot: {
@@ -647,7 +645,6 @@ describe("providerMaintenanceRunner", () => {
         {
           executable: "/opt/hermes-agent/venv/bin/hermes",
           env: { HERMES_HOME: "/work/hermes-home" },
-          hasProgress: true,
         },
       ]);
       assert.strictEqual(result.providers[0]?.updateState?.status, "succeeded");

@@ -456,13 +456,14 @@ export const hermesPatchTouchedPaths = (patch: HermesPatchDefinition) =>
 /** Paths with uncommitted changes, untracked files included. */
 export const readHermesDirtyPaths = Effect.fn("readHermesDirtyPaths")(function* (
   checkoutRoot: string,
+  pathspecs?: ReadonlyArray<string>,
 ) {
-  const result = yield* runGit(checkoutRoot, [
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=all",
-  ]);
+  const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+  if (pathspecs !== undefined) {
+    if (pathspecs.length === 0) return new Set<string>();
+    args.push("--", ...pathspecs);
+  }
+  const result = yield* runGit(checkoutRoot, args);
   const paths = new Set<string>();
   const fields = result.stdout.split("\0");
   for (let index = 0; index < fields.length; index++) {

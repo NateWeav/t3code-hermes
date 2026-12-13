@@ -582,20 +582,25 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     const previousHeadCommit = yield* provide(readHermesHeadCommit(checkoutRoot)).pipe(
       Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
     );
-    const dirtyPaths = yield* provide(readHermesDirtyPaths(checkoutRoot)).pipe(
-      Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
+    const patchPaths = [
+      ...new Set(shippedPatches.flatMap((patch) => [...hermesPatchTouchedPaths(patch)])),
+    ];
+    const dirtyPaths = yield* provide(readHermesDirtyPaths(checkoutRoot, patchPaths)).pipe(
+      Effect.orElseSucceed(() => null),
     );
     // Only patches touching currently dirty files can be applied in the working tree.
     // A patch whose change HEAD already holds stays put: the update moves HEAD, not the worktree.
     const candidatePatches =
-      dirtyPaths.size === 0
-        ? []
-        : shippedPatches.filter((patch) => {
-            for (const touched of hermesPatchTouchedPaths(patch)) {
-              if (dirtyPaths.has(touched)) return true;
-            }
-            return false;
-          });
+      dirtyPaths === null
+        ? shippedPatches
+        : dirtyPaths.size === 0
+          ? []
+          : shippedPatches.filter((patch) => {
+              for (const touched of hermesPatchTouchedPaths(patch)) {
+                if (dirtyPaths.has(touched)) return true;
+              }
+              return false;
+            });
     const inHead =
       candidatePatches.length === 0
         ? new Set<HermesPatchId>()

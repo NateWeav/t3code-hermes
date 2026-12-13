@@ -940,9 +940,8 @@ describe("HermesPatchService.updateHermes", () => {
           const changeFiber = yield* service.changes.pipe(
             Stream.take(1),
             Stream.runDrain,
-            Effect.forkChild,
+            Effect.forkChild({ startImmediately: true }),
           );
-          yield* Effect.yieldNow;
           const unverifiedFallback = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(
             1,
           )(

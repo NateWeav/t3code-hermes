@@ -429,8 +429,11 @@ except Exception as exc:
     print(f"Skills sync skipped: {exc}", flush=True)
 
 try:
-    print("Checking Hermes configuration...", flush=True)
     import hermes_cli.update_cmd_config as _cfg
+except (ImportError, AttributeError):
+    _cfg = None
+if _cfg is not None:
+    print("Checking Hermes configuration...", flush=True)
     if isinstance(sibling_snapshots, dict) and sibling_snapshots:
         _cfg._LAST_SIBLING_SNAPSHOTS = sibling_snapshots
     _cfg._check_and_apply_config_migration(
@@ -438,8 +441,6 @@ try:
         gateway_mode=False,
         pre_update_snapshot_id=snapshot_id,
     )
-except Exception as exc:
-    print(f"Config migration skipped: {exc}", flush=True)
 
 try:
     from hermes_cli.default_plugins import install_and_record as _install_default_plugins
@@ -619,8 +620,8 @@ try:
         sys.exit(FALLBACK)
 
     stamp = read_install_stamp(root)
-    if stamp and stamp.get("updateMechanism") not in (None, "self"):
-        print(f"Unsupported updateMechanism={stamp.get('updateMechanism')}", flush=True)
+    if not stamp or stamp.get("updateMechanism") != "self":
+        print(f"Unsupported updateMechanism={stamp.get('updateMechanism') if stamp else None}", flush=True)
         sys.exit(FALLBACK)
 
     cfg = read_channel_config(hermes_home)
@@ -670,7 +671,9 @@ try:
         print("Working tree has local tracked edits; using stock hermes update.", flush=True)
         sys.exit(FALLBACK)
 
-    if git("symbolic-ref", "-q", "HEAD").returncode != 0:
+    pre_branch_result = git("symbolic-ref", "-q", "--short", "HEAD")
+    pre_branch = pre_branch_result.stdout.strip() if pre_branch_result.returncode == 0 else ""
+    if not pre_branch:
         in_branch = git("branch", "--contains", "HEAD").stdout.strip()
         at_tag = git("tag", "--points-at", "HEAD").stdout.strip()
         if not in_branch and not at_tag:
@@ -712,8 +715,19 @@ try:
             try:
                 py_compile.compile(str(path), cfile=str(Path(tmpdir) / (rel.replace("/", "__") + "c")), doraise=True)
             except (py_compile.PyCompileError, OSError) as exc:
-                git("checkout", "--quiet", "--detach", pre_sha)
-                clear_completion(root)
+                rollback = (
+                    git("checkout", "--quiet", pre_branch)
+                    if pre_branch
+                    else git("checkout", "--quiet", "--detach", pre_sha)
+                )
+                if rollback.returncode == 0:
+                    clear_completion(root)
+                else:
+                    print(
+                        f"Rollback failed: {rollback.stderr or rollback.stdout or rollback.returncode}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 print(f"Syntax error in {rel}: {exc}", file=sys.stderr, flush=True)
                 sys.exit(1)
 
@@ -851,37 +865,42 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
     delete driverEnv.PYTHONHOME;
     delete driverEnv.VIRTUAL_ENV;
 
-    const child = yield* spawner.spawn(
-      ChildProcess.make(
-        pythonPath,
-        [
-          "-I",
-          "-S",
-          "-u",
-          "-X",
-          "utf8",
-          "-c",
-          PHASE1_DRIVER_PYTHON,
-          input.checkoutRoot,
-          targetSha,
-          input.hermesHome,
-          PHASE1B_DEPS_PYTHON,
-          PHASE2_PYTHON,
-          PHASE2_RECOVERY_PYTHON,
-        ],
-        {
-          cwd: input.checkoutRoot,
-          env: driverEnv,
-          stdin: "ignore",
-        },
-      ),
-    );
+    const child = yield* spawner
+      .spawn(
+        ChildProcess.make(
+          pythonPath,
+          [
+            "-I",
+            "-S",
+            "-u",
+            "-X",
+            "utf8",
+            "-c",
+            PHASE1_DRIVER_PYTHON,
+            input.checkoutRoot,
+            targetSha,
+            input.hermesHome,
+            PHASE1B_DEPS_PYTHON,
+            PHASE2_PYTHON,
+            PHASE2_RECOVERY_PYTHON,
+          ],
+          {
+            cwd: input.checkoutRoot,
+            env: driverEnv,
+            stdin: "ignore",
+          },
+        ),
+      )
+      .pipe(Effect.orElseSucceed(() => null));
+    if (child === null) {
+      return { _tag: "fallback", reason: "driver-spawn-failed" } as const;
+    }
     yield* Effect.addFinalizer(() => child.kill().pipe(Effect.ignore));
 
     const onProgress = input.onProgress;
     const progress = yield* forkProgressPublisher(onProgress, PROGRESS_INTERVAL);
 
-    const [stdout, stderr, code] = yield* Effect.all(
+    const observed = yield* Effect.all(
       [
         collectTailTextWithProgress(
           child.stdout,
@@ -898,15 +917,24 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
         child.exitCode.pipe(Effect.map(Number)),
       ],
       { concurrency: "unbounded" },
+    ).pipe(
+      Effect.tap(() => progress.finish),
+      Effect.orElseSucceed(() => null),
     );
-    yield* progress.finish;
+    if (observed === null) {
+      return {
+        _tag: "failed",
+        output: "Hermes fast update failed while reading driver output.",
+      } as const;
+    }
 
+    const [stdout, stderr, code] = observed;
     const output = `${stdout}${stderr}`;
     if (code === 0) {
       return { _tag: "updated", output } as const;
     }
     if (code === FALLBACK_EXIT_CODE) {
-      return { _tag: "fallback", reason: output.trim() || "precondition-mismatch" } as const;
+      return { _tag: "fallback", reason: "precondition-mismatch" } as const;
     }
     return { _tag: "failed", output } as const;
   }).pipe(Effect.scoped);
@@ -922,12 +950,6 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
             output: "Hermes fast update did not finish in time and was stopped.",
           }) as const,
       ),
-    ),
-    Effect.catch((cause) =>
-      Effect.succeed<HermesFastUpdateResult>({
-        _tag: "fallback",
-        reason: `driver-error:${String(cause)}`,
-      }),
     ),
   );
 });

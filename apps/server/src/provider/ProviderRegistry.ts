@@ -1045,9 +1045,12 @@ export const layer = Layer.effect(
       provider: ProviderDriverKind,
       selectedInstanceId: ProviderInstanceId,
     ) {
-      // Kick the manifest refresh off the update's critical path so a slow/stalled GitHub fetch
-      // never blocks post-update verification by up to 10s.
-      yield* manifestService.refreshInBackground;
+      // Kick a forced manifest refresh off the update's critical path so a slow/stalled GitHub
+      // fetch never blocks post-update verification, then reclassify snapshots once it lands.
+      yield* manifestService.forceRefresh.pipe(
+        Effect.andThen(upsertProviders([], { persist: false })),
+        Effect.forkIn(serviceScope),
+      );
       const instances = (yield* instanceRegistry.listInstances).filter(
         (instance) =>
           instance.driverKind === provider &&

@@ -200,7 +200,9 @@ describe("resolveThreadUsageGroups", () => {
       left:
         group.limits?.kind === "pool"
           ? group.limits.windows.map((window) => window.remainingPercent)
-          : group.limits?.limits.windows.map((window) => 100 - window.usedPercent),
+          : group.limits?.kind === "instance"
+            ? group.limits.limits.windows.map((window) => 100 - window.usedPercent)
+            : undefined,
     }));
 
   it("shows only the thread's provider when no subagent ran elsewhere", () => {

@@ -426,7 +426,9 @@ export function startThreadNotifications(
         // Hermes Tasks already announces mirrored cron runs, so treat them like archived threads.
         archived: state.thread.archivedAt !== null || isHermesTasksAnnouncedTurn(state.raw),
         quiet:
-          state.raw.latestRunStopRequested === true || !inProjectScope(environmentId, state.thread),
+          state.raw.latestRunStopRequested === true ||
+          state.raw.latestRunQuiet === true ||
+          !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }

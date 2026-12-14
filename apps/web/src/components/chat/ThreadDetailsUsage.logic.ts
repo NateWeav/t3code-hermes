@@ -22,6 +22,7 @@ import { providerClients } from "@t3tools/client-runtime/provider-clients";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
+  | { readonly kind: "stale" }
   | { readonly kind: "pool"; readonly windows: readonly LimitPoolWindow[] };
 
 // collectLimitAccounts keys its input by environment; the card reads one, so any id serves.
@@ -130,10 +131,15 @@ function hubPool(
     ],
   ]);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  return pools.length > 0 ? { kind: "pool", windows: pools.flatMap(displayLimitWindows) } : null;
+  const windows = pools
+    .flatMap(displayLimitWindows)
+    .flatMap((window) =>
+      window.currentMembers.length ? [{ ...window, members: window.currentMembers }] : [],
+    );
+  return windows.length > 0 ? { kind: "pool", windows } : { kind: "stale" };
 }
 
-export function poolSources(window: LimitPoolWindow) {
+export function poolSources(window: Pick<LimitPoolWindow, "members">) {
   const hubs = window.members.flatMap(({ account }) =>
     account.environments.length === 0 && account.sourceLabel ? [account.sourceLabel] : [],
   );
@@ -171,6 +177,7 @@ function modelLabel(provider: ServerProvider | undefined, model: string) {
 
 function limitsFingerprint(limits: ThreadDetailsLimits | null) {
   if (limits === null) return "none";
+  if (limits.kind === "stale") return "stale";
   return limits.kind === "pool"
     ? JSON.stringify(limits.windows.map((window) => [window.id, window.remainingPercent]))
     : JSON.stringify([

@@ -6,13 +6,13 @@ import {
   type OrchestrationV2ThreadTokenUsage,
   type ProviderInstanceId,
   type ServerProvider,
-  type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
   type ThreadId,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
   type LimitPace,
+  type LimitPoolMember,
   type LimitPoolWindow,
   paceOf,
   paceRemainingPercent,
@@ -21,9 +21,13 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
+import { groupBy } from "effect/Array";
+import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useLocale, useMessages } from "gt-react";
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
+import { Fragment, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { threadTokenUsage } from "../../state/orchestration";
@@ -34,18 +38,25 @@ import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import {
-  nextPoolReset,
-  poolSources,
-  resolveThreadUsageGroups,
-  type ThreadUsageGroup,
-} from "./ThreadDetailsUsage.logic";
+import { nextPoolReset, poolSources, resolveThreadUsageGroups } from "./ThreadDetailsUsage.logic";
+
+const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
+const isLegacyCollapsed = Schema.is(LegacyCollapsedLimitGroups);
+const CollapsedLimitGroups = Schema.Union([
+  LegacyCollapsedLimitGroups,
+  Schema.Record(Schema.String, Schema.Boolean),
+]);
 
 const PACE_LABEL: Record<LimitPace, string> = {
   ahead: msg("Ahead of pace"),
@@ -65,10 +76,14 @@ export interface ThreadDetailsUsageInput {
 
 export type UsageTone = "error" | "warning" | null;
 
-function limitTone(left: number): UsageTone {
+function limitTone(left: number, ahead: boolean): UsageTone {
   if (left <= 10) return "error";
-  if (left <= 20) return "warning";
+  if (left <= 20 || ahead) return "warning";
   return null;
+}
+
+function openUsageLimits() {
+  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
 }
 
 /**
@@ -84,9 +99,12 @@ export function ThreadDetailsUsage({
   sources,
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
+  const m = useMessages();
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const groups = resolveThreadUsageGroups({
+  const threadGroups = resolveThreadUsageGroups({
     providerInstanceId,
     model,
     subagents,
@@ -94,96 +112,218 @@ export function ThreadDetailsUsage({
     sources,
     now,
   });
-  if (groups.length === 0) return null;
-  const labeled = groups.length > 1 || groups[0]?.primary !== true;
+  const labeled = threadGroups.length > 1 || threadGroups[0]?.primary !== true;
+  const sections = threadGroups.map((threadGroup) => {
+    const { limits: resolved, quotas } = threadGroup;
+    const provider = providers.find((entry) => entry.instanceId === threadGroup.instanceId);
+    const limits = resolved?.kind === "instance" ? resolved.limits : undefined;
+    const notice = limits && limitsNotice(limits, m);
+    const showStatus = resolved?.kind === "stale" || (notice && quotas.length === 0);
+    const windows =
+      resolved?.kind === "pool" ? resolved.windows : notice ? [] : (limits?.windows ?? []);
+    const rows = [
+      ...windows.map((window) => ({
+        key: `${window.kind}:${window.id}`,
+        window,
+        accountLabel: undefined,
+        driver: "members" in window ? window.members[0]?.account.driver : provider?.driver,
+      })),
+      ...quotas.map((quota) => ({ ...quota, driver: provider?.driver })),
+    ];
+    const rowGroups = Object.entries(
+      groupBy(rows, ({ driver, accountLabel }) => JSON.stringify([driver, accountLabel])),
+    ).map(([rowKey, group]) => {
+      const limits = group.map(({ key, window }) => ({
+        key,
+        reading: limitReading(window, now, showUsed),
+      }));
+      // Only native Claude windows use seven_day to distinguish the general allowance.
+      const { driver, accountLabel } = group[0];
+      const weeklyLimits = limits.filter(
+        ({ reading }) =>
+          reading.window.kind === "weekly" &&
+          (accountLabel !== undefined ||
+            driver !== "claudeAgent" ||
+            reading.window.id === "seven_day"),
+      );
+      // The thread's own groups keep their keys so saved collapse state still applies.
+      const key = threadGroup.primary ? rowKey : JSON.stringify([threadGroup.key, rowKey]);
+      return { key, group, limits, weeklyLimits };
+    });
+    return { threadGroup, provider, limits, notice, showStatus, groups: rowGroups };
+  });
+  const groups = sections.flatMap((section) => section.groups);
+  const [saved, setCollapsed] = useLocalStorage(
+    `t3code:thread-details:collapsed-limits:${JSON.stringify([environmentId, providerInstanceId])}`,
+    {},
+    CollapsedLimitGroups,
+  );
+  function collapsedGroups(value: typeof saved) {
+    if (!isLegacyCollapsed(value)) return value;
+    // The old array implicitly marked every other visible group as open.
+    return Object.fromEntries([
+      ...groups.map(({ key }) => [key, false] as const),
+      ...value.map((key) => [key, true] as const),
+    ]);
+  }
+  const collapsed = collapsedGroups(saved);
+  if (threadGroups.length === 0) return null;
 
   return (
     <ThreadDetailsSection
       headingId="thread-details-usage-heading"
       title={gt`Usage limits`}
       showHeading={false}
-      data-thread-details-compact-rows
+      data-thread-details-compact-rows={
+        sections.some((section) => section.limits?.needsUsageAccess || section.showStatus)
+          ? true
+          : undefined
+      }
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        {groups.map((group) => (
-          <Fragment key={group.key}>
+      <div
+        ref={limitsRef}
+        className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs"
+      >
+        {sections.map(({ threadGroup, provider, limits, notice, showStatus, groups }) => (
+          <Fragment key={threadGroup.key}>
             {labeled ? (
               <span className="col-span-3 truncate px-2.5 pt-1.5 pb-0.5 text-muted-foreground/80 first:pt-0">
-                {group.primary ? gt`${{ label: group.label }} (this thread)` : group.label}
+                {threadGroup.primary
+                  ? gt`${{ label: threadGroup.label }} (this thread)`
+                  : threadGroup.label}
               </span>
             ) : null}
-            <GroupRows
-              group={group}
-              now={now}
-              environmentId={environmentId}
-              providers={providers}
-            />
+            {limits?.needsUsageAccess ? (
+              <UsageAccessRow
+                environmentId={environmentId}
+                instanceId={threadGroup.instanceId}
+                providers={providers}
+              />
+            ) : showStatus ? (
+              <UsageRow
+                label={gt({ context: "usage limits row label" })`Limits`}
+                fill={null}
+                tone={null}
+                value={notice ? gt`Unavailable` : gt`Refresh needed`}
+                description={notice ? [notice] : []}
+                tooltip={notice ? <span className="text-foreground">{notice}</span> : null}
+                opensUsage
+              />
+            ) : null}
+            {groups.map(({ key, group, limits, weeklyLimits }) => {
+              const { driver, accountLabel, window: first } = group[0];
+              const pool = "members" in first ? first : null;
+              const label =
+                (driver === provider?.driver && !pool && provider?.displayName?.trim()) ||
+                (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
+              const count = new Set(
+                group.flatMap(({ window }) =>
+                  "members" in window ? window.members.map(({ account }) => account.key) : [],
+                ),
+              ).size;
+              const [weekly] = weeklyLimits;
+              const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
+              const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
+              return (
+                <Collapsible
+                  key={key}
+                  open={!(collapsed[key] ?? Boolean(weekly))}
+                  onOpenChange={(open) =>
+                    setCollapsed((current) => ({ ...collapsedGroups(current), [key]: !open }))
+                  }
+                  className="col-span-3 min-w-0"
+                >
+                  <CollapsibleTrigger render={<ThreadDetailsControl />} className="group/limits">
+                    {driver ? (
+                      <ProviderInstanceIcon
+                        driverKind={driver}
+                        displayName={label}
+                        iconClassName="size-4"
+                      />
+                    ) : null}
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="truncate">{label}</span>
+                      {weekly ? (
+                        <span className="truncate text-xs font-normal text-muted-foreground group-aria-expanded/limits:hidden">
+                          {weekly.reading.window.label}
+                        </span>
+                      ) : null}
+                      {accountLabel ? (
+                        <span className="truncate text-xs font-normal text-muted-foreground">
+                          {accountLabel}
+                        </span>
+                      ) : count > 1 ? (
+                        <span className="hidden truncate text-xs font-normal text-muted-foreground group-aria-expanded/limits:inline">
+                          {m(
+                            msg`${plural(
+                              { count },
+                              {
+                                one: part`${{ count }} account`,
+                                other: part`${{ count }} accounts`,
+                              },
+                            )}`,
+                          )}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="ms-auto flex shrink-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "flex items-center text-xs tabular-nums group-aria-expanded/limits:hidden",
+                          weekly ? "gap-1.5" : "gap-3",
+                        )}
+                      >
+                        {summary.map(({ key, reading: { window, displayed, tone } }) => (
+                          <span key={key} className={limitValueColor(tone)}>
+                            {!weekly && <span className="sr-only">{window.label} </span>}
+                            {displayed}%
+                          </span>
+                        ))}
+                        {overflow > 0 ? (
+                          <span className="text-muted-foreground">+{overflow}</span>
+                        ) : null}
+                      </span>
+                      <span className="sr-only group-aria-expanded/limits:hidden">
+                        {showUsed
+                          ? gt({ context: "consumed usage" })`Used`
+                          : gt({ context: "remaining usage" })`Left`}
+                      </span>
+                      <ChevronDownIcon
+                        aria-hidden
+                        className={cn(
+                          THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+                          "-rotate-90 transition-transform group-aria-expanded/limits:rotate-0 motion-reduce:transition-none rtl:group-aria-[expanded=false]/limits:rotate-90",
+                        )}
+                      />
+                    </span>
+                  </CollapsibleTrigger>
+                  <CollapsiblePanel>
+                    <div className="mx-px flex flex-wrap gap-x-3 gap-y-1 px-2.5 pt-0.5">
+                      {limits.flatMap(({ key, reading }) => {
+                        const { weeklyMembers } = reading;
+                        const props = { anchor: limitsRef, now, showUsed, accountLabel };
+                        if (!weeklyMembers) {
+                          return <LimitRow key={key} {...props} reading={reading} />;
+                        }
+                        return weeklyMembers.map((member) => (
+                          <LimitRow
+                            key={JSON.stringify([key, member.account.key])}
+                            {...props}
+                            member={member}
+                            reading={limitReading(member.window, now, showUsed)}
+                          />
+                        ));
+                      })}
+                    </div>
+                  </CollapsiblePanel>
+                </Collapsible>
+              );
+            })}
           </Fragment>
         ))}
       </div>
     </ThreadDetailsSection>
   );
-}
-
-function GroupRows({
-  group,
-  now,
-  environmentId,
-  providers,
-}: {
-  readonly group: ThreadUsageGroup;
-  readonly now: number;
-  readonly environmentId: EnvironmentId;
-  readonly providers: readonly ServerProvider[];
-}) {
-  const { limits, quotas } = group;
-  return (
-    <>
-      {limits?.kind === "pool" ? (
-        limits.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
-      ) : limits?.limits.needsUsageAccess ? (
-        <UsageAccessRow
-          environmentId={environmentId}
-          instanceId={group.instanceId}
-          providers={providers}
-        />
-      ) : (
-        limits &&
-        (quotas.length === 0 || limitsNotice(limits.limits) === null) && (
-          <InstanceRows limits={limits.limits} now={now} />
-        )
-      )}
-      {quotas.map(({ key, accountLabel, window }) => (
-        <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
-      ))}
-    </>
-  );
-}
-
-function InstanceRows({
-  limits,
-  now,
-}: {
-  readonly limits: ServerProviderUsageLimits;
-  readonly now: number;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const notice = limitsNotice(limits, m);
-  if (notice) {
-    return (
-      <UsageRow
-        label={gt({ context: "usage limits row label" })`Limits`}
-        fill={null}
-        tone={null}
-        value={gt`Unavailable`}
-        description={[notice]}
-        tooltip={<span className="text-foreground">{notice}</span>}
-        opensUsage
-      />
-    );
-  }
-  return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
 }
 
 /** Limits that need T3 to read the agent's sign-in, which the user has not allowed yet. */
@@ -433,122 +573,200 @@ function SubagentTokensRow({
   );
 }
 
-function LimitRow({
-  window,
-  now,
-  accountLabel,
-}: {
-  readonly window: ServerProviderUsageWindow;
-  readonly now: number;
-  readonly accountLabel?: string;
-}) {
-  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const gt = useGT();
-  const m = useMessages();
-  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  const left = remainingPercent(window);
+function limitReading(
+  window: ServerProviderUsageWindow | LimitPoolWindow,
+  now: number,
+  showUsed: boolean,
+) {
+  const pool = "members" in window ? window : null;
+  const weeklyMembers = pool?.kind === "weekly" && pool.columns.length > 1 ? pool.members : null;
+  let left = pool ? pool.remainingPercent : remainingPercent(window);
+  if (weeklyMembers) {
+    // The Usage page weights some plans by capacity. Here each reporting account counts once.
+    const used = weeklyMembers.reduce((sum, member) => sum + member.window.usedPercent, 0);
+    left = Math.round(100 - used / weeklyMembers.length);
+  }
   const displayed = usageLimitDisplayPercent(left, showUsed);
-  const pace = paceOf(window, now);
-  const timeLeft = paceRemainingPercent(window, now);
-  const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
-  const details = [
-    accountLabel || null,
-    pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
-      : null,
-    window.resetsAt && resetsAt > now
-      ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
-      : null,
-  ].filter((detail) => detail !== null);
+  const pace = pool ? pool.pace : paceOf(window, now);
+  const timeLeft = pool ? pool.paceRemainingPercent : paceRemainingPercent(window, now);
+  const next = pool && nextPoolReset(pool, now);
+  // A pooled limit can be ahead on average but refill before it runs out.
+  const untilReset = pool ? next && paceRemainingPercent(next.member.window, now) : timeLeft;
+  const ahead =
+    pace === "ahead" && left > 0 && untilReset !== null && left < untilReset && untilReset < 100;
+  const tone = limitTone(left, ahead);
+  return { window, pool, weeklyMembers, left, displayed, pace, timeLeft, next, ahead, tone };
+}
+
+function limitValueColor(tone: UsageTone) {
+  return tone === "error"
+    ? "text-error-foreground"
+    : tone === "warning"
+      ? "text-warning-foreground"
+      : "text-foreground";
+}
+
+function accountInitials(email: string): string {
+  const [local = "", domain = ""] = email.split("@");
+  return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase() || "?";
+}
+
+function accountHue(email: string): number {
+  let hash = 0;
+  for (let index = 0; index < email.length; index += 1) {
+    hash = (hash * 31 + email.charCodeAt(index)) | 0;
+  }
+  return Math.abs(hash) % 360;
+}
+
+function AccountChip({ email }: { readonly email: string }) {
+  const hue = accountHue(email);
+  const gt = useGT();
   return (
-    <UsageRow
-      label={window.label}
-      fill={displayed}
-      tone={limitTone(left)}
-      tick={timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed)}
-      value={`${displayed}%`}
-      ariaValue={showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`}
-      description={details}
-      opensUsage
-      tooltip={
-        <>
-          <span className="text-foreground">
-            {showUsed
-              ? gt`${{ label: window.label }}: ${{ used: displayed }}% used`
-              : gt`${{ label: window.label }}: ${{ left }}% left`}
-          </span>
-          {details.map((detail) => (
-            <span key={detail} className="text-muted-foreground">
-              {detail}
-            </span>
-          ))}
-        </>
-      }
-    />
+    <span
+      role="img"
+      aria-label={gt`Account ${{ initials: accountInitials(email) }}`}
+      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-3xs leading-none font-semibold"
+      style={{ backgroundColor: `oklch(0.85 0.08 ${hue})`, color: `oklch(0.35 0.1 ${hue})` }}
+    >
+      {accountInitials(email)}
+    </span>
   );
 }
 
-function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly now: number }) {
-  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+function LimitRow({
+  anchor,
+  reading,
+  member,
+  now,
+  accountLabel,
+  showUsed,
+}: {
+  readonly anchor: RefObject<HTMLDivElement | null>;
+  readonly reading: ReturnType<typeof limitReading>;
+  readonly member?: LimitPoolMember;
+  readonly now: number;
+  readonly accountLabel: string | undefined;
+  readonly showUsed: boolean;
+}) {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  const left = window.remainingPercent;
-  const displayed = usageLimitDisplayPercent(left, showUsed);
-  const accounts = window.members.length;
-  const from = poolSources(window);
-  const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
-  const next = nextPoolReset(window, now);
-  const resetsAt = next?.member.window.resetsAt;
+  const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone } = reading;
+  const accounts = pool?.members.length ?? 1;
+  const from = member ? poolSources({ members: [member] }) : pool && poolSources(pool);
+  const name = member?.account.displayName ?? member?.account.email;
+  const chip = name?.includes("@") ? name : null;
+  const identity = chip ? gt`Account ${{ initials: accountInitials(chip) }}` : name;
+  const sourceLabels = from
+    ? [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])]
+    : [];
+  const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
+  const resetsAt = "members" in window ? next?.member.window.resetsAt : window.resetsAt;
+  const resetAt = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   const reset =
-    next && resetsAt
+    resetsAt && resetAt > now
       ? {
-          duration: formatDuration(next.at - now, m),
+          duration: formatDuration(resetAt - now, m),
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
   const details = [
-    window.pace ? m(PACE_LABEL[window.pace]) : null,
-    next && reset
-      ? accounts > 1
+    identity || accountLabel || null,
+    pace && timeLeft !== null
+      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+      : null,
+    reset
+      ? accounts > 1 && next
         ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
         : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);
+  const title = showUsed
+    ? accounts > 1
+      ? gt`${{ label: window.label }}: ${{ used: displayed }}% used across ${{ accounts }} accounts`
+      : gt`${{ label: window.label }}: ${{ used: displayed }}% used`
+    : accounts > 1
+      ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
+      : gt`${{ label: window.label }}: ${{ left }}% left`;
+  const ariaValue = showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`;
+  const descriptionId = useId();
+  const wide = member !== undefined || window.label.length > 9 || window.label.includes("·");
   return (
-    <UsageRow
-      label={window.label}
-      fill={displayed}
-      tone={limitTone(left)}
-      tick={
-        window.paceRemainingPercent === null
-          ? null
-          : usageLimitDisplayPercent(window.paceRemainingPercent, showUsed)
-      }
-      value={`${displayed}%`}
-      ariaValue={showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`}
-      description={details}
-      opensUsage
-      tooltip={
-        <>
-          <span className="text-foreground">
-            {showUsed
-              ? accounts > 1
-                ? gt`${{ label: window.label }}: ${{ used: displayed }}% used across ${{ accounts }} accounts`
-                : gt`${{ label: window.label }}: ${{ used: displayed }}% used`
-              : accounts > 1
-                ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
-                : gt`${{ label: window.label }}: ${{ left }}% left`}
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            to="/usage"
+            onClick={openUsageLimits}
+            aria-label={
+              accounts > 1 ? title : gt`${{ label: window.label }}: ${{ value: ariaValue }}`
+            }
+            aria-describedby={details.length > 0 ? descriptionId : undefined}
+            className={cn(
+              "relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-black/[0.06] data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:active:bg-white/[0.12] dark:data-popup-open:bg-white/[0.08]",
+              wide ? "basis-full" : "basis-[45%]",
+            )}
+          />
+        }
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+        >
+          <span
+            className={cn(
+              "absolute inset-y-0 start-0",
+              tone === "error"
+                ? "bg-error/15"
+                : tone === "warning"
+                  ? "bg-warning/15"
+                  : "bg-foreground/10",
+            )}
+            style={{ width: `${displayed}%` }}
+          />
+          {tick !== null ? (
+            <span
+              className="absolute inset-y-0 w-px border-y-5 border-foreground/50"
+              style={{ insetInlineStart: `clamp(3px, ${tick}%, calc(100% - 4px))` }}
+            />
+          ) : null}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
+          {window.label}
+          {chip ? (
+            <AccountChip email={chip} />
+          ) : name ? (
+            <span className="truncate text-muted-foreground">{name}</span>
+          ) : null}
+        </span>
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-0.5 font-medium tabular-nums",
+            limitValueColor(tone),
+            tone && "light:brightness-85",
+          )}
+        >
+          {ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
+          {displayed}%
+        </span>
+        {details.length > 0 ? (
+          <span id={descriptionId} hidden>
+            {details.join(". ")}
           </span>
+        ) : null}
+      </TooltipTrigger>
+      <TooltipPopup anchor={anchor} side="left" sideOffset={16}>
+        <div className="flex flex-col gap-0.5 text-muted-foreground">
+          <span className="text-foreground">{title}</span>
           {details.map((detail) => (
-            <span key={detail} className="text-muted-foreground">
-              {detail}
-            </span>
+            <span key={detail}>{detail}</span>
           ))}
-        </>
-      }
-    />
+          <span>{gt`Open usage`}</span>
+        </div>
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -596,13 +814,7 @@ export function UsageRow({
       <TooltipTrigger
         render={
           opensUsage ? (
-            <Link
-              to="/usage"
-              onClick={() =>
-                saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" })
-              }
-              {...rowProps}
-            />
+            <Link to="/usage" onClick={openUsageLimits} {...rowProps} />
           ) : (
             <div tabIndex={0} {...rowProps} />
           )

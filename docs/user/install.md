@@ -46,7 +46,8 @@ A server run this way is a plain Node program: `t3-hermes update` and the backgr
 
 Download from [GitHub Releases](https://github.com/NateWeav/t3code-hermes/releases), using the installer for your operating system. On Debian or Ubuntu, install the `.deb` with `sudo apt install ./T3-Hermes-*.deb`. Upstream T3 Code package-manager entries install the upstream app, not Hermes.
 
-- **Linux AppImage**: `chmod +x ./T3-Hermes-*.AppImage && ./T3-Hermes-*.AppImage` (x86_64 and ARM64; check with `uname -m`). The `.deb` self-updates with a password prompt; if your desktop has no password prompt, download the new `.deb` and install it the same way.
+- **Ubuntu and Debian**: Install the `.deb` package. T3 Hermes asks for your password when it installs an update; if your desktop has no password prompt, download the new `.deb` and install it the same way.
+- **Linux AppImage**: Make the file executable and run it directly (`chmod +x ./T3-Hermes-*.AppImage && ./T3-Hermes-*.AppImage`; x86_64 and ARM64, check with `uname -m`). Extracted copies cannot update themselves. If you already extracted the app, point your shortcut to the original AppImage. On Ubuntu or Debian, you can also install the `.deb` and use its launcher.
 
 ### The `t3-hermes` command
 

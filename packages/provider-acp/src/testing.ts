@@ -549,6 +549,9 @@ export const makeFakeAcpRuntime = Effect.fn("AcpTesting.makeFakeAcpRuntime")(fun
     ),
     getModeState: Ref.get(modeStateRef),
     getConfigOptions: SubscriptionRef.get(configOptionsRef),
+    // Fork: the fake never advertises slash commands.
+    getSlashCommands: Effect.undefined,
+    awaitSlashCommands: Effect.never,
     configOptionChanges: SubscriptionRef.changes(configOptionsRef),
     newSession: (activation) =>
       trackActivatedSession(

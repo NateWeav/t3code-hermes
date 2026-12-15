@@ -5120,7 +5120,8 @@ export const WS_RPC_SERVER_OPTIONS = {
 export interface WsConnectionContext {
   readonly session: EnvironmentAuth.AuthenticatedSession;
   readonly clientAnalyticsProps: Readonly<Record<string, unknown>>;
-  readonly settingsClient: ServerSettings.SettingsClient;
+  // Fork: also carries the Hermes usage capabilities `serverGetUsageSummary` reads.
+  readonly settingsClient: ReturnType<typeof readSettingsClient>;
   readonly directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"] | undefined;
   readonly middleware: Layer.Layer<RpcScopeAuthorization | RpcInstrumentation.RpcInstrumentation>;
 }

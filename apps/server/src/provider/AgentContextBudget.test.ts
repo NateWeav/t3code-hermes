@@ -27,6 +27,9 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
+import * as HermesChatHubService from "../hermes/HermesChatHubService.ts";
+import * as HermesChatService from "../hermes/HermesChatService.ts";
+import * as PaperclipService from "../integrations/paperclip/PaperclipService.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as IssueTrackerConnections from "../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../issue/IssueTrackerRegistry.ts";
@@ -43,6 +46,7 @@ import * as PendingSettleScripts from "../orchestration-v2/PendingSettleScripts.
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
+import * as TurnItemPositionStore from "../orchestration-v2/TurnItemPositionStore.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
@@ -299,6 +303,12 @@ const layerPeersAndHandoff = Layer.mergeAll(
   ThreadHandoff.layer,
   HandoffImport.layer,
   ThreadIssueService.layer,
+  // Fork: the Hermes chat and Paperclip toolkits are served beside upstream's.
+  HermesChatService.layer,
+  HermesChatHubService.layer.pipe(
+    Layer.provide(Layer.mergeAll(RuntimeLayer.layerEventSink, TurnItemPositionStore.layer)),
+  ),
+  PaperclipService.layer,
 ).pipe(Layer.provideMerge(layerPeerForwarding));
 
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(

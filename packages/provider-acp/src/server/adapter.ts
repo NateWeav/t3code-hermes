@@ -5722,6 +5722,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             providerTurnId: null,
             parentProviderThreadId: launcher.task.providerThreadId,
             childSessionId: null,
+            wakeTranscript: undefined,
             assistantText: "",
             assistantMessages: new Map(),
             pendingAssistantMessages: new Set(),
@@ -9326,6 +9327,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const continuationOffered = bufferOutcome.offerContinuation
               ? yield* offerContinuationRun(
                   notification.sessionId,
+                  "provider",
                   subagentEnded ? "subagent" : undefined,
                 )
               : false;

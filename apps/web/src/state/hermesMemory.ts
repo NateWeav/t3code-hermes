@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import type { EnvironmentId, HermesMemoryMutateInput } from "@t3tools/contracts";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 
@@ -23,7 +24,7 @@ export function useHermesMemory(environmentId: EnvironmentId | null) {
         return "The request was interrupted. Your draft has been kept.";
       }
       refresh();
-      return formatEnvironmentQueryError(result.cause);
+      return formatEnvironmentQueryError(result.cause, mSource);
     }
     refresh();
     return null;

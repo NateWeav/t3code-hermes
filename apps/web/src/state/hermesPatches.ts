@@ -5,6 +5,7 @@
  *
  * @module state/hermesPatches
  */
+import { mSource } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   applyEveryFittingHermesPatch,
@@ -323,7 +324,7 @@ const patchesEverywhereAtom = Atom.family((environmentIdsKey: string) =>
         isPending: result.waiting && snapshot === null,
         error:
           snapshot === null && result._tag === "Failure"
-            ? formatEnvironmentQueryError(result.cause)
+            ? formatEnvironmentQueryError(result.cause, mSource)
             : null,
         work: get(patchWorkAtom(environmentId)),
       };

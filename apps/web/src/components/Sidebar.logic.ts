@@ -1205,6 +1205,7 @@ export function resolveThreadStatusRing(input: {
         motion: "breathe",
       };
     case "input":
+    case "action":
       return {
         kind: "input",
         colorClass: "text-indigo-500 dark:text-indigo-300",

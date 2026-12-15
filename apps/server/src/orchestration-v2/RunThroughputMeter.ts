@@ -262,10 +262,7 @@ export interface RunThroughputMeterShape {
   /** Marks the run sending its prompt, the request its first response answers. */
   readonly startRun: (run: RunThroughputRunRef) => Effect.Effect<void>;
   /** Feeds a provider event already routed to the run. */
-  readonly observe: (
-    run: RunThroughputRunRef,
-    event: ProviderAdapterEvent,
-  ) => Effect.Effect<void>;
+  readonly observe: (run: RunThroughputRunRef, event: ProviderAdapterEvent) => Effect.Effect<void>;
   readonly endRun: (run: RunThroughputRunRef) => Effect.Effect<void>;
   /** Emits the thread's current throughput (or null) first, then every change. */
   readonly stream: (threadId: ThreadId) => Stream.Stream<OrchestrationV2RunThroughput | null>;

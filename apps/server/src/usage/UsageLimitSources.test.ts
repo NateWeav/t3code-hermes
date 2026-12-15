@@ -548,6 +548,7 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
                 current: Effect.sync(() => current),
                 refresh: Effect.suspend(() => refresh),
                 streamChanges: Stream.empty,
+                limitResetAt: () => Effect.succeed(null),
                 consumeResetCredit: () => Effect.die("unused"),
               }),
             ),

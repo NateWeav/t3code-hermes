@@ -1611,9 +1611,10 @@ const layerEnvironmentToolkit = servedToolkitRegistration(
   EnvironmentHandlers.layer,
 ).pipe(Layer.provide(ThreadCommandExecutor.layer));
 
-const layerPaperclipToolkit = servedToolkitRegistration(PaperclipToolkit, PaperclipHandlers.layer).pipe(
-  Layer.provide(ThreadCommandExecutor.layer),
-);
+const layerPaperclipToolkit = servedToolkitRegistration(
+  PaperclipToolkit,
+  PaperclipHandlers.layer,
+).pipe(Layer.provide(ThreadCommandExecutor.layer));
 
 export const layerHermesChatToolkit = servedToolkitRegistration(
   HermesChatToolkit,

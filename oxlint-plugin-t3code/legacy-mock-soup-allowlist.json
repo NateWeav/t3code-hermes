@@ -182,6 +182,7 @@
   "apps/mobile/src/widgets/useSubscriptionUsage.test.ts",
   "apps/server/src/hermes/HermesChatHubService.test.ts",
   "apps/server/src/hermes/HermesRunService.test.ts",
+  "apps/server/src/mcp/toolkits/core.test.ts",
   "apps/server/src/mcp/toolkits/paperclip/handlers.test.ts",
   "apps/server/src/orchestration-v2/Orchestrator.hermesRun.test.ts",
   "apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.hermesRun.test.ts",

@@ -48,7 +48,7 @@ export function formatUsageContractMismatch(
  */
 export function formatUsageMirror(
   mirror: Pick<MirroredUsage, "label" | "syncedAt" | "readAt">,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   const environment = mirror.label;
   // A copy made seconds ago reads as a minute old rather than as "0 minutes".

@@ -707,10 +707,7 @@ const recordScenario = Effect.fn("recordHermesScenario")(function* (fixtureName:
     explicitOut ??
     (yield* path.fromFileUrl(
       ownVariant?.transcriptFile ??
-        new URL(
-          `../testkit/fixtures/${fixtureName}/hermes_transcript.ndjson`,
-          import.meta.url,
-        ),
+        new URL(`../testkit/fixtures/${fixtureName}/hermes_transcript.ndjson`, import.meta.url),
     ));
   const { entries: transcriptEntries, ...header } = transcript;
   yield* fs.writeFileString(

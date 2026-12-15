@@ -52,10 +52,10 @@ import delegationFixture from "../../provider/acp/fixtures/hermes-delegation.jso
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
-  ProviderAdapterV2RuntimePolicy,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2SessionRuntime,
-  type ProviderAdapterV2TurnInput,
+  ProviderAdapterRuntimePolicy,
+  type ProviderAdapterEvent,
+  type ProviderAdapterSessionRuntime,
+  type ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import type { ProviderContinuationRequest } from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -85,18 +85,18 @@ const decodeRequestLine = Schema.decodeSync(
 const instanceId = ProviderInstanceId.make("hermes-v2-test");
 
 function runtimePolicy(runtimeMode: RuntimeMode, cwd = process.cwd()) {
-  return ProviderAdapterV2RuntimePolicy.make({ runtimeMode, interactionMode: "default", cwd });
+  return ProviderAdapterRuntimePolicy.make({ runtimeMode, interactionMode: "default", cwd });
 }
 
 function turnInput(input: {
   readonly threadId: ThreadId;
   readonly providerThread: OrchestrationV2ProviderThread;
-  readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapterRuntimePolicy;
   readonly now: DateTime.Utc;
   readonly model: string;
   readonly options?: ReadonlyArray<ProviderOptionSelection>;
   readonly ordinal?: number;
-}): ProviderAdapterV2TurnInput {
+}): ProviderAdapterTurnInput {
   const ordinal = input.ordinal ?? 1;
   const suffix = `${input.threadId}:${ordinal}`;
   const modelSelection = {
@@ -144,7 +144,7 @@ function turnInput(input: {
     },
     modelSelection,
     runtimePolicy: input.runtimePolicy,
-  } as ProviderAdapterV2TurnInput;
+  } as ProviderAdapterTurnInput;
 }
 
 /**
@@ -214,9 +214,9 @@ const runMockTurn = (input: {
   readonly stopReports?: ReadonlyArray<MockProcessReport>;
   /** Runs after the first turn ends, before `idleUpdates`: what a caller does between runs. */
   readonly afterTurn?: (input: {
-    readonly session: ProviderAdapterV2SessionRuntime;
+    readonly session: ProviderAdapterSessionRuntime;
     readonly providerThread: OrchestrationV2ProviderThread;
-    readonly events: ReadonlyArray<ProviderAdapterV2Event>;
+    readonly events: ReadonlyArray<ProviderAdapterEvent>;
   }) => Effect.Effect<void, never, Scope.Scope>;
   /** Session updates a second, user-sent prompt delivers, run after `afterTurn`. */
   readonly followUpPromptUpdates?: ReadonlyArray<EffectAcpSchema.SessionUpdate | MockDuringPrompt>;
@@ -380,7 +380,7 @@ const runMockTurn = (input: {
       Stream.takeUntil((event) => event.type === "turn.terminal"),
       Stream.runCollect,
     );
-    const events: Array<ProviderAdapterV2Event> = Array.from(yield* untilTerminal);
+    const events: Array<ProviderAdapterEvent> = Array.from(yield* untilTerminal);
     if (input.afterTurn !== undefined) yield* input.afterTurn({ session, providerThread, events });
     let ordinal = 1;
     if (input.followUpPromptUpdates !== undefined) {
@@ -472,7 +472,7 @@ describe("HermesAdapterV2 flavor", () => {
   });
 
   it("runs a read-only command under a read-only sandbox only when Hermes shows all of it", () => {
-    const readOnly = ProviderAdapterV2RuntimePolicy.make({
+    const readOnly = ProviderAdapterRuntimePolicy.make({
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd: process.cwd(),
@@ -1847,7 +1847,7 @@ const hermesBackgroundStart = (input: {
   ];
 };
 
-const providerThreadRosters = (events: ReadonlyArray<ProviderAdapterV2Event>) =>
+const providerThreadRosters = (events: ReadonlyArray<ProviderAdapterEvent>) =>
   events.flatMap((event) =>
     event.type === "provider_thread.updated"
       ? [event.providerThread.pendingBackgroundTasks ?? []]

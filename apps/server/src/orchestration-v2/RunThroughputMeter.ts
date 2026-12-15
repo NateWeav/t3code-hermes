@@ -7,7 +7,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 
 /**
  * Live output throughput per thread's running turn, from raw deltas at chars ÷ 4. Each delta is
@@ -111,7 +111,7 @@ export function makeRunMeterState(
  */
 function classify(
   meter: RunMeterState,
-  event: Exclude<ProviderAdapterV2Event, { readonly type: "output.measured" }>,
+  event: Exclude<ProviderAdapterEvent, { readonly type: "output.measured" }>,
 ): number | "activity" {
   if (event.type === "output.progress") {
     meter.reportsOwnOutput = true;
@@ -133,7 +133,7 @@ function classify(
 /** Feeds one routed provider event; returns whether the run is now generating. */
 export function observeRunOutput(
   meter: RunMeterState,
-  event: ProviderAdapterV2Event,
+  event: ProviderAdapterEvent,
   nowMs: number,
 ): boolean {
   if (event.type === "output.measured") return measureResponse(meter, event, nowMs);
@@ -175,7 +175,7 @@ function openResponse(meter: RunMeterState, nowMs: number): void {
 
 function measureResponse(
   meter: RunMeterState,
-  event: Extract<ProviderAdapterV2Event, { readonly type: "output.measured" }>,
+  event: Extract<ProviderAdapterEvent, { readonly type: "output.measured" }>,
   nowMs: number,
 ): boolean {
   meter.reportsOwnOutput = true;
@@ -262,10 +262,7 @@ export interface RunThroughputMeterShape {
   /** Marks the run sending its prompt, the request its first response answers. */
   readonly startRun: (run: RunThroughputRunRef) => Effect.Effect<void>;
   /** Feeds a provider event already routed to the run. */
-  readonly observe: (
-    run: RunThroughputRunRef,
-    event: ProviderAdapterV2Event,
-  ) => Effect.Effect<void>;
+  readonly observe: (run: RunThroughputRunRef, event: ProviderAdapterEvent) => Effect.Effect<void>;
   readonly endRun: (run: RunThroughputRunRef) => Effect.Effect<void>;
   /** Emits the thread's current throughput (or null) first, then every change. */
   readonly stream: (threadId: ThreadId) => Stream.Stream<OrchestrationV2RunThroughput | null>;

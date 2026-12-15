@@ -289,10 +289,10 @@ The previous PR's branch, named by
 `git log origin/main --first-parent --merges -1 --format=%s --grep=hermes/upstream-sync-`, ends in
 that commit's first 12 characters.
 
-1. ACP flavor hooks. List the `AcpAdapterV2Flavor` members
+1. ACP flavor hooks. List the `AcpAdapterFlavor` members
    (`packages/provider-acp/src/server/adapter.ts`) that both the ACP Registry
    (`packages/provider-acp-registry/src/server/adapter.ts`) and Antigravity
-   (`apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.ts`) set and
+   (`apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.ts`) set and
    `HermesAdapterV2.ts` does not. These are unset on purpose:
    - `extractSubagentUpdate`: Hermes sets the plural `extractSubagentUpdates`, because one delegate
      call starts several children.

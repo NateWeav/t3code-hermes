@@ -1,5 +1,5 @@
 import type { UsageSource } from "@t3tools/contracts";
-import { mFallback, msg, plural, part } from "gt-i18n";
+import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import {
@@ -11,7 +11,7 @@ import type { MirroredUsage, UsageContractMismatch } from "./usageMerge.ts";
 /** @public */
 export function usageSourceMessages(
   sources: readonly UsageSource[],
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): readonly string[] {
   return usageSourceMessagesWith(sources, (count) =>
     resolve(
@@ -30,7 +30,7 @@ export function usageSourceMessages(
 export function formatUsageContractMismatch(
   environmentLabel: string,
   mismatch: Pick<UsageContractMismatch, "direction">,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   return mismatch.direction === "serverBehind"
     ? resolve(
@@ -48,7 +48,7 @@ export function formatUsageContractMismatch(
  */
 export function formatUsageMirror(
   mirror: Pick<MirroredUsage, "label" | "syncedAt" | "readAt">,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   const environment = mirror.label;
   // A copy made seconds ago reads as a minute old rather than as "0 minutes".
@@ -95,7 +95,7 @@ export function formatRelativeHourShort(
   relativeTo: string,
   timeZone?: string,
   hour12 = true,
-  resolve: M = mFallback,
+  resolve: M = mSource,
   locale?: string,
 ): string {
   return formatRelativeHourShortWith(

@@ -31,8 +31,8 @@ import {
   type AcpSessionModeState,
   type AcpToolCallState,
 } from "@t3tools/provider-acp/server/runtimeModel";
-import type { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
-import type { AcpAdapterV2ExtensionContext } from "@t3tools/provider-acp/server/adapter";
+import type { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { AcpAdapterExtensionContext } from "@t3tools/provider-acp/server/adapter";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { unknownRecord } from "@t3tools/provider-acp/server/clientPolicy";
 
@@ -56,7 +56,7 @@ export function hermesFollowsApprovalPosture(
 }
 
 export function hermesApprovalPosture(
-  policy: Pick<ProviderAdapterV2RuntimePolicy, "runtimeMode" | "approvalPolicy" | "sandboxPolicy">,
+  policy: Pick<ProviderAdapterRuntimePolicy, "runtimeMode" | "approvalPolicy" | "sandboxPolicy">,
 ): HermesApprovalPosture {
   if (policy.approvalPolicy !== undefined && policy.approvalPolicy !== "never") return "ask";
   // T3 can refuse a write the read-only sandbox forbids only if Hermes asks first.
@@ -502,7 +502,7 @@ const HermesProcessReport = Schema.Struct({
 export const registerHermesProcessReports = ({
   runtime,
   reportBackgroundTask,
-}: Pick<AcpAdapterV2ExtensionContext, "runtime" | "reportBackgroundTask">) =>
+}: Pick<AcpAdapterExtensionContext, "runtime" | "reportBackgroundTask">) =>
   runtime.handleExtNotification("_hermes/process", HermesProcessReport, (report) =>
     reportBackgroundTask({
       sessionId: report.sessionId,

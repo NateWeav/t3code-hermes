@@ -8,7 +8,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel";
 
-/** Structurally an `AcpAdapterV2SubagentUpdate`. */
+/** Structurally an `AcpAdapterSubagentUpdate`. */
 export interface HermesSubagentUpdate {
   readonly nativeTaskId: string;
   readonly prompt: string;

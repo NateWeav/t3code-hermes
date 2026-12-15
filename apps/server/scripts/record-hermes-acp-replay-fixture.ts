@@ -38,16 +38,16 @@ import {
 } from "../src/orchestration-v2/Adapters/HermesAdapterV2.ts";
 import { HERMES_PROVIDER } from "../src/orchestration-v2/Adapters/HermesAdapterV2.testkit.ts";
 import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
-import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
-import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
+import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
+import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
 import {
   HERMES_MODEL_SELECTION,
   materializeFixtureInput,
   TOOL_CALL_READ_ONLY_WORKSPACE_ROOT,
-} from "../src/orchestration-v2/testkit/fixtures/shared.ts";
-import * as CommandOutputRecorder from "../src/orchestration-v2/testkit/CommandOutputRecorder.ts";
-import { runOrchestratorV2Scenario } from "../src/orchestration-v2/testkit/OrchestratorScenario.ts";
-import * as ProviderReplayHarness from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+} from "../testkit/fixtures/shared.ts";
+import * as CommandOutputRecorder from "../testkit/CommandOutputRecorder.ts";
+import { runOrchestratorV2Scenario } from "../testkit/OrchestratorScenario.ts";
+import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
 import { makeHermesAcpRuntime } from "../src/provider/acp/HermesAcpSupport.ts";
 import {
   checkLiveOutput,
@@ -561,7 +561,7 @@ const recordScenario = Effect.fn("recordHermesScenario")(function* (fixtureName:
           ...adapter,
           openSession: (input) =>
             adapter.openSession(input).pipe(
-              Effect.map((session): ProviderAdapter.ProviderAdapterV2SessionRuntime => ({
+              Effect.map((session): ProviderAdapter.ProviderAdapterSessionRuntime => ({
                 ...session,
                 events: session.events.pipe(
                   Stream.tap((event) =>
@@ -707,10 +707,7 @@ const recordScenario = Effect.fn("recordHermesScenario")(function* (fixtureName:
     explicitOut ??
     (yield* path.fromFileUrl(
       ownVariant?.transcriptFile ??
-        new URL(
-          `../src/orchestration-v2/testkit/fixtures/${fixtureName}/hermes_transcript.ndjson`,
-          import.meta.url,
-        ),
+        new URL(`../testkit/fixtures/${fixtureName}/hermes_transcript.ndjson`, import.meta.url),
     ));
   const { entries: transcriptEntries, ...header } = transcript;
   yield* fs.writeFileString(

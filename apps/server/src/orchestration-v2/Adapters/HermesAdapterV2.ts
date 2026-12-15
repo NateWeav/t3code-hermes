@@ -76,64 +76,64 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
 import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Flavor,
-  type AcpAdapterV2RuntimeInput,
+  AcpProviderCapabilities,
+  makeAcpAdapter,
+  type AcpAdapterFlavor,
+  type AcpAdapterRuntimeInput,
 } from "@t3tools/provider-acp/server/adapter";
 
 const HERMES_PROVIDER = ProviderDriverKind.make("hermes");
 
 export const HermesProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
+  ...AcpProviderCapabilities,
   sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
+    ...AcpProviderCapabilities.sessions,
     supportsModelSwitchInSession: true,
   },
   subagents: {
-    ...AcpProviderCapabilitiesV2.subagents,
+    ...AcpProviderCapabilities.subagents,
     supportsSubagents: true,
     emitsSubagentLifecycle: true,
   },
   streaming: {
-    ...AcpProviderCapabilitiesV2.streaming,
+    ...AcpProviderCapabilities.streaming,
     // With the `acp-terminal-output` patch; stock Hermes sends a command's output whole when it ends.
     streamsToolOutput: true,
   },
   approvals: {
-    ...AcpProviderCapabilitiesV2.approvals,
+    ...AcpProviderCapabilities.approvals,
     approvalsCanOriginateFromSubagents: true,
   },
   tools: {
-    ...AcpProviderCapabilitiesV2.tools,
+    ...AcpProviderCapabilities.tools,
     supportsMcpTools: true,
     supportsBackgroundWait: true,
   },
   checkpointing: {
-    ...AcpProviderCapabilitiesV2.checkpointing,
+    ...AcpProviderCapabilities.checkpointing,
     // `rewindSession` (`/undo N`) truncates the native session, so the next turn resumes it.
     providerCanRollbackConversation: true,
   },
 } satisfies OrchestrationV2ProviderCapabilities;
 
 export interface HermesAdapterV2Options {
-  readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
+  readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];
   readonly settings: HermesSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly childProcessSpawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly selfInvocation: SelfInvocation;
-  readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
-  readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
+  readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
+  readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   /** Replaces the `hermes acp` spawn; tests point it at the mock agent. */
-  readonly makeRuntime?: AcpAdapterV2Flavor["makeRuntime"];
-  readonly assertComplete?: AcpAdapterV2Flavor["assertComplete"];
-  readonly testHooks?: Parameters<typeof makeAcpAdapterV2>[0]["testHooks"];
+  readonly makeRuntime?: AcpAdapterFlavor["makeRuntime"];
+  readonly assertComplete?: AcpAdapterFlavor["assertComplete"];
+  readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
   /** Keep a `hermes acp` booting for the next session to adopt. */
   readonly spareRuntime?: boolean;
 }
 
 type HermesLaunchPolicy = Pick<
-  ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  ProviderAdapter.ProviderAdapterRuntimePolicy,
   "runtimeMode" | "approvalPolicy" | "sandboxPolicy"
 >;
 
@@ -169,7 +169,7 @@ interface HermesFlavorServices {
   readonly path: Path.Path;
 }
 
-function hermesRuntimeLauncher(options: HermesAdapterV2Options): AcpAdapterV2Flavor["makeRuntime"] {
+function hermesRuntimeLauncher(options: HermesAdapterV2Options): AcpAdapterFlavor["makeRuntime"] {
   return (
     options.makeRuntime ??
     (({ runtimePolicy, processEnvironment: _processEnvironment, ...runtimeInput }) =>
@@ -183,7 +183,7 @@ function hermesRuntimeLauncher(options: HermesAdapterV2Options): AcpAdapterV2Fla
 }
 
 /** What a spare launches with; the adopting session binds its own before the first request. */
-function hermesSpareRuntimeInput(runtimeMode: RuntimeMode): AcpAdapterV2RuntimeInput {
+function hermesSpareRuntimeInput(runtimeMode: RuntimeMode): AcpAdapterRuntimeInput {
   return {
     cwd: process.cwd(),
     runtimePolicy: { runtimeMode, interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE, cwd: null },
@@ -198,7 +198,7 @@ function hermesSpareRuntimeInput(runtimeMode: RuntimeMode): AcpAdapterV2RuntimeI
 export function makeHermesAcpAdapterFlavor(
   options: HermesAdapterV2Options &
     HermesFlavorServices & { readonly spares?: HermesSpareRuntime.HermesSpareRuntimes },
-): AcpAdapterV2Flavor {
+): AcpAdapterFlavor {
   // Hermes reads reasoning effort from one `config.yaml` per profile, so
   // concurrent sessions serialize the write and the rebuild that reads it.
   const reasoningConfigPermit = Semaphore.makeUnsafe(1);
@@ -217,7 +217,7 @@ export function makeHermesAcpAdapterFlavor(
   const ignoreClarifyCall = makeHermesClarifyCallFilter();
   const launchRuntime = hermesRuntimeLauncher(options);
   const adoptOrLaunchRuntime = Effect.fn("HermesAdapterV2.makeRuntime")(function* (
-    input: AcpAdapterV2RuntimeInput,
+    input: AcpAdapterRuntimeInput,
   ) {
     const {
       runtimePolicy,
@@ -419,7 +419,7 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
           idleTimeout: "30 minutes",
         })
       : undefined;
-  return yield* makeAcpAdapterV2({
+  return yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeHermesAcpAdapterFlavor({
       ...options,

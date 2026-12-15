@@ -7,10 +7,10 @@
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 
-import { ClaudeProviderCapabilitiesV2 } from "../src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "../src/orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { ClaudeProviderCapabilities } from "../src/orchestration-v2/Adapters/ClaudeAdapter.ts";
+import { CodexProviderCapabilities } from "../src/orchestration-v2/Adapters/CodexAdapter.ts";
 import { HermesProviderCapabilitiesV2 } from "../src/orchestration-v2/Adapters/HermesAdapterV2.ts";
-import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
+import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
 
 const assertionIds = new Map<unknown, number>();
 const assertionId = (assertOutput: unknown) => {
@@ -35,8 +35,8 @@ const inventory = {
     })),
   })),
   capabilities: {
-    claudeAgent: ClaudeProviderCapabilitiesV2,
-    codex: CodexProviderCapabilitiesV2,
+    claudeAgent: ClaudeProviderCapabilities,
+    codex: CodexProviderCapabilities,
     hermes: HermesProviderCapabilitiesV2,
   },
 };

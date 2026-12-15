@@ -43,6 +43,7 @@ import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
+import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -118,7 +119,7 @@ export function ThreadDetailsUsage({
     const provider = providers.find((entry) => entry.instanceId === threadGroup.instanceId);
     const limits = resolved?.kind === "instance" ? resolved.limits : undefined;
     const notice = limits && limitsNotice(limits, m);
-    const showStatus = resolved?.kind === "stale" || (notice && quotas.length === 0);
+    const showStatus = notice && quotas.length === 0;
     const windows =
       resolved?.kind === "pool" ? resolved.windows : notice ? [] : (limits?.windows ?? []);
     const rows = [
@@ -175,7 +176,7 @@ export function ThreadDetailsUsage({
       title={gt`Usage limits`}
       showHeading={false}
       data-thread-details-compact-rows={
-        sections.some((section) => section.limits?.needsUsageAccess || section.showStatus)
+        sections.some((section) => section.limits?.needsUsageAccess || section.groups.length === 0)
           ? true
           : undefined
       }
@@ -199,14 +200,14 @@ export function ThreadDetailsUsage({
                 instanceId={threadGroup.instanceId}
                 providers={providers}
               />
-            ) : showStatus ? (
+            ) : showStatus && notice ? (
               <UsageRow
                 label={gt({ context: "usage limits row label" })`Limits`}
                 fill={null}
                 tone={null}
-                value={notice ? gt`Unavailable` : gt`Refresh needed`}
-                description={notice ? [notice] : []}
-                tooltip={notice ? <span className="text-foreground">{notice}</span> : null}
+                value={gt`Unavailable`}
+                description={[notice]}
+                tooltip={<span className="text-foreground">{notice}</span>}
                 opensUsage
               />
             ) : null}
@@ -216,11 +217,7 @@ export function ThreadDetailsUsage({
               const label =
                 (driver === provider?.driver && !pool && provider?.displayName?.trim()) ||
                 (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
-              const count = new Set(
-                group.flatMap(({ window }) =>
-                  "members" in window ? window.members.map(({ account }) => account.key) : [],
-                ),
-              ).size;
+              const count = pool?.columns.length ?? 1;
               const [weekly] = weeklyLimits;
               const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
               const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
@@ -579,7 +576,10 @@ function limitReading(
   showUsed: boolean,
 ) {
   const pool = "members" in window ? window : null;
-  const weeklyMembers = pool?.kind === "weekly" && pool.columns.length > 1 ? pool.members : null;
+  const weeklyMembers =
+    pool?.kind === "weekly" && pool.columns.length > 1
+      ? pool.columns.filter((column) => column.window !== null)
+      : null;
   let left = pool ? pool.remainingPercent : remainingPercent(window);
   if (weeklyMembers) {
     // The Usage page weights some plans by capacity. Here each reporting account counts once.
@@ -604,34 +604,6 @@ function limitValueColor(tone: UsageTone) {
     : tone === "warning"
       ? "text-warning-foreground"
       : "text-foreground";
-}
-
-function accountInitials(email: string): string {
-  const [local = "", domain = ""] = email.split("@");
-  return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase() || "?";
-}
-
-function accountHue(email: string): number {
-  let hash = 0;
-  for (let index = 0; index < email.length; index += 1) {
-    hash = (hash * 31 + email.charCodeAt(index)) | 0;
-  }
-  return Math.abs(hash) % 360;
-}
-
-function AccountChip({ email }: { readonly email: string }) {
-  const hue = accountHue(email);
-  const gt = useGT();
-  return (
-    <span
-      role="img"
-      aria-label={gt`Account ${{ initials: accountInitials(email) }}`}
-      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-3xs leading-none font-semibold"
-      style={{ backgroundColor: `oklch(0.85 0.08 ${hue})`, color: `oklch(0.35 0.1 ${hue})` }}
-    >
-      {accountInitials(email)}
-    </span>
-  );
 }
 
 function LimitRow({

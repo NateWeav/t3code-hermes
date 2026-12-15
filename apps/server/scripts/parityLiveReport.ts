@@ -14,8 +14,8 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import type {
   OrchestratorReplayFixture,
   ProviderOrchestratorReplayVariant,
-} from "../src/orchestration-v2/testkit/fixtures/shared.ts";
-import type { OrchestratorV2ScenarioResult } from "../src/orchestration-v2/testkit/OrchestratorScenario.ts";
+} from "../testkit/fixtures/shared.ts";
+import type { OrchestratorV2ScenarioResult } from "../testkit/OrchestratorScenario.ts";
 
 export interface ParityLiveTurn {
   /** Each is milliseconds after `startTurn` was called; null when it never happened. */
@@ -54,7 +54,7 @@ interface OpenTurn {
   status: string | null;
 }
 
-function isTextEvent(event: ProviderAdapter.ProviderAdapterV2Event): boolean {
+function isTextEvent(event: ProviderAdapter.ProviderAdapterEvent): boolean {
   switch (event.type) {
     case "message.updated":
       return event.message.role === "assistant";
@@ -67,7 +67,7 @@ function isTextEvent(event: ProviderAdapter.ProviderAdapterV2Event): boolean {
   }
 }
 
-function isActivityEvent(event: ProviderAdapter.ProviderAdapterV2Event): boolean {
+function isActivityEvent(event: ProviderAdapter.ProviderAdapterEvent): boolean {
   switch (event.type) {
     case "message.updated":
       return event.message.role === "assistant";
@@ -94,7 +94,7 @@ export function makeParityLiveTimer(now: () => number = () => performance.now())
   const interruptMs: Array<number | null> = [];
   const openTurn = () => turns.find((turn) => turn.terminalAt === null);
 
-  const observe = (event: ProviderAdapter.ProviderAdapterV2Event) => {
+  const observe = (event: ProviderAdapter.ProviderAdapterEvent) => {
     const at = now();
     const turn = openTurn();
     if (turn === undefined) return;
@@ -116,15 +116,15 @@ export function makeParityLiveTimer(now: () => number = () => performance.now())
 
   /** Times sessions and turns of every session the adapter opens. */
   const wrapAdapter = (
-    adapter: ProviderAdapter.ProviderAdapterV2["Service"],
-  ): ProviderAdapter.ProviderAdapterV2["Service"] => ({
+    adapter: ProviderAdapter.ProviderAdapter["Service"],
+  ): ProviderAdapter.ProviderAdapter["Service"] => ({
     ...adapter,
     openSession: (input) =>
       Effect.suspend(() => {
         const openedAt = now();
         return adapter.openSession(input).pipe(
           Effect.tap(() => Effect.sync(() => sessionOpenMs.push(Math.round(now() - openedAt)))),
-          Effect.map((session): ProviderAdapter.ProviderAdapterV2SessionRuntime => ({
+          Effect.map((session): ProviderAdapter.ProviderAdapterSessionRuntime => ({
             ...session,
             events: session.events.pipe(Stream.tap((event) => Effect.sync(() => observe(event)))),
             startTurn: (turnInput) =>

@@ -269,7 +269,7 @@ describe("thread notifications", () => {
       state.latestRunId = latestRunId;
       await app.render();
       await app.complete();
-      expect(state.add).toHaveBeenCalledTimes(alerts);
+      await vi.waitFor(() => expect(state.add).toHaveBeenCalledTimes(alerts));
     },
   );
 
@@ -278,7 +278,7 @@ describe("thread notifications", () => {
     state.watchingPullRequest = true;
     await app.render();
     await app.complete();
-    expect(state.add).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(state.add).toHaveBeenCalledTimes(1));
     expect(state.add).toHaveBeenLastCalledWith(
       expect.objectContaining({ title: "Thread completed" }),
     );

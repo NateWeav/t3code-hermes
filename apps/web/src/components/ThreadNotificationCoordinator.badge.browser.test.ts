@@ -312,10 +312,10 @@ it.each(["off", "sound", "denied"])(
     if (condition === "denied") TestNotification.permission = "denied";
     app.start();
     complete();
+    await vi.waitFor(() => expect(state.badge).toHaveBeenLastCalledWith(1));
     expect(TestNotification.sent).toHaveLength(0);
-    expect(state.badge).toHaveBeenLastCalledWith(1);
     window.dispatchEvent(new Event("focus"));
-    expect(lastBadge()).toBe(0);
+    await vi.waitFor(() => expect(lastBadge()).toBe(0));
   },
 );
 
@@ -326,11 +326,17 @@ it("with status dots on, colors the badge by the most severe alert and blinks on
   app.start();
   complete("one");
   state.shells.set("two", shell({ hasPendingApprovals: true }));
-  expect(state.badge).toHaveBeenLastCalledWith(2, { kind: "input", blink: true });
+  await vi.waitFor(() =>
+    expect(state.badge).toHaveBeenLastCalledWith(2, { kind: "input", blink: true }),
+  );
   state.shells.set("two", shell({ latestTurn: { ...thread.latestTurn, state: "error" } }));
-  expect(state.badge).toHaveBeenLastCalledWith(2, { kind: "failed", blink: true });
+  await vi.waitFor(() =>
+    expect(state.badge).toHaveBeenLastCalledWith(2, { kind: "failed", blink: true }),
+  );
   complete("one", "2026-09-13T08:01:00Z");
-  expect(state.badge).toHaveBeenLastCalledWith(2, { kind: "failed", blink: false });
+  await vi.waitFor(() =>
+    expect(state.badge).toHaveBeenLastCalledWith(2, { kind: "failed", blink: false }),
+  );
 });
 
 it("keeps the plain count badge while status dots are off, and redraws when toggled", async () => {
@@ -338,13 +344,15 @@ it("keeps the plain count badge while status dots are off, and redraws when togg
   state.mode = "off";
   app.start();
   state.shells.set("one", shell({ hasPendingApprovals: true }));
-  expect(state.badge).toHaveBeenLastCalledWith(1);
+  await vi.waitFor(() => expect(state.badge).toHaveBeenLastCalledWith(1));
   state.dots = true;
   app.changeSettings();
-  expect(state.badge).toHaveBeenLastCalledWith(1, { kind: "input", blink: false });
+  await vi.waitFor(() =>
+    expect(state.badge).toHaveBeenLastCalledWith(1, { kind: "input", blink: false }),
+  );
   state.dots = false;
   app.changeSettings();
-  expect(state.badge).toHaveBeenLastCalledWith(1);
+  await vi.waitFor(() => expect(state.badge).toHaveBeenLastCalledWith(1));
 });
 
 it.each(["focused", "archived"])("does not show visual alerts when %s", async (condition) => {
@@ -371,10 +379,11 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
     await using app = setup();
     app.start();
     state.shells.set("one", shell({ [flag]: true }));
-    expect(lastBadge()).toBe(1);
+    await vi.waitFor(() => expect(lastBadge()).toBe(1));
+    await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
     const notification = TestNotification.sent[0]!;
     window.dispatchEvent(new Event("focus"));
-    expect(lastBadge()).toBe(0);
+    await vi.waitFor(() => expect(lastBadge()).toBe(0));
     expect(notification.close).toHaveBeenCalled();
   },
 );
@@ -384,9 +393,9 @@ it("drops badges for removed environments", async () => {
   app.start();
   state.shells.set("one", shell({ hasPendingApprovals: true }));
   state.shells.set("two", shell({ hasPendingUserInput: true }));
-  expect(lastBadge()).toBe(2);
+  await vi.waitFor(() => expect(lastBadge()).toBe(2));
   app.setEnvironmentIds(["one"]);
-  expect(lastBadge()).toBe(1);
+  await vi.waitFor(() => expect(lastBadge()).toBe(1));
 });
 
 it.each(["hasPendingApprovals"] as const)(

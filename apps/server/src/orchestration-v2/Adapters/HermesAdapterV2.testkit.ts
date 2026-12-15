@@ -21,7 +21,7 @@ import {
   decodeAcpReplayTranscript,
   makeAcpReplayCompletenessAssertion,
   makeAcpReplayRuntime,
-} from "./AcpAdapterV2.testkit.ts";
+} from "./AcpAdapter.testkit.ts";
 import { makeHermesAdapterV2 } from "./HermesAdapterV2.ts";
 
 export const HERMES_PROVIDER = ProviderDriverKind.make("hermes");

@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   make,
   makeRunMeterState,
@@ -20,7 +20,7 @@ const threadId = ThreadId.make("thread-1");
 const runId = RunId.make("run-1");
 const at = DateTime.makeUnsafe("2026-10-05T00:00:00.000Z");
 
-function progress(chars: number): ProviderAdapterV2Event {
+function progress(chars: number): ProviderAdapterEvent {
   return {
     type: "output.progress",
     driver: ProviderDriverKind.make("claudeAgent"),
@@ -30,7 +30,7 @@ function progress(chars: number): ProviderAdapterV2Event {
   };
 }
 
-function measured(tokens: number, durationMs: number): ProviderAdapterV2Event {
+function measured(tokens: number, durationMs: number): ProviderAdapterEvent {
   return {
     type: "output.measured",
     driver: ProviderDriverKind.make("claudeAgent"),
@@ -44,7 +44,7 @@ function measured(tokens: number, durationMs: number): ProviderAdapterV2Event {
 function assistantText(
   chars: number,
   options: { readonly runId?: RunId; readonly threadId?: ThreadId } = {},
-): ProviderAdapterV2Event {
+): ProviderAdapterEvent {
   return {
     type: "turn_item.updated",
     driver: ProviderDriverKind.make("hermes"),
@@ -71,7 +71,7 @@ function assistantText(
   };
 }
 
-function toolCall(): ProviderAdapterV2Event {
+function toolCall(): ProviderAdapterEvent {
   return {
     type: "turn_item.updated",
     driver: ProviderDriverKind.make("hermes"),
@@ -99,7 +99,7 @@ function toolCall(): ProviderAdapterV2Event {
 /** Feeds `[atMs, event]` pairs in order. */
 function feed(
   meter: RunMeterState,
-  events: ReadonlyArray<readonly [number, ProviderAdapterV2Event]>,
+  events: ReadonlyArray<readonly [number, ProviderAdapterEvent]>,
 ) {
   for (const [atMs, event] of events) observeRunOutput(meter, event, atMs);
 }

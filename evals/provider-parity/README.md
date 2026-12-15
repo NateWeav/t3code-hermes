@@ -58,7 +58,7 @@ One live sample of every scenario takes about 15 minutes. The stack suite takes 
 ## Climb it
 
 1. Run with `--live` and read **Next steps** in `summary.md`. They are ranked by headline points gained.
-2. A scenario that passes live but has no fixture is free points: record it into the fixtures with `node scripts/record-hermes-acp-replay-fixture.ts --hermes-home ~/.hermes-bench --scenario <name>` from `apps/server`, then add a `hermes` variant to [the fixture registry](../../apps/server/src/orchestration-v2/testkit/fixtures/index.ts) using the assertion the live run passed.
+2. A scenario that passes live but has no fixture is free points: record it into the fixtures with `node scripts/record-hermes-acp-replay-fixture.ts --hermes-home ~/.hermes-bench --scenario <name>` from `apps/server`, then add a `hermes` variant to [the fixture registry](../../apps/server/testkit/fixtures/index.ts) using the assertion the live run passed.
 3. A scenario that fails live is a real gap. Fix it in the Hermes adapter or ACP support, or with a Hermes patch under `infra/hermes/`, then record it.
 4. A `twin` scenario needs a Hermes-worded prompt: add a `hermes_<name>` fixture whose hermes variant reuses the reference assertion, and set `twin` in `scenarios.ts`.
 5. Rerun with `--baseline` and show the delta in the PR. No facet may regress.

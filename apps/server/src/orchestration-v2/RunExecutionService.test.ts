@@ -29,7 +29,7 @@ it("routes only enrolled workflow members and nested subagents after the root tu
   const childCreated = (
     childThreadId: ThreadId,
     parentThreadId = threadId,
-  ): ProviderAdapter.ProviderAdapterV2Event =>
+  ): ProviderAdapter.ProviderAdapterEvent =>
     ({
       type: "app_thread.created",
       driver,
@@ -41,7 +41,7 @@ it("routes only enrolled workflow members and nested subagents after the root tu
           rootThreadId: threadId,
         },
       },
-    }) as ProviderAdapter.ProviderAdapterV2Event;
+    }) as ProviderAdapter.ProviderAdapterEvent;
   const earlyChild = ThreadId.make("thread:late-child:early");
   const lateChild = ThreadId.make("thread:late-child:late");
 

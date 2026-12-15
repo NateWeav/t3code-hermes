@@ -44,9 +44,9 @@ export function readInventory(): Inventory {
 }
 
 const REPLAY_TEST_FILES: Readonly<Record<string, string>> = {
-  hermes: "apps/server/src/orchestration-v2/testkit/HermesReplayFixtures.integration.test.ts",
-  claudeAgent: "apps/server/src/orchestration-v2/testkit/ClaudeReplayFixtures.integration.test.ts",
-  codex: "apps/server/src/orchestration-v2/testkit/CodexReplayFixtures.integration.test.ts",
+  hermes: "apps/server/replays/Hermes.replay.test.ts",
+  claudeAgent: "apps/server/replays/Claude.replay.test.ts",
+  codex: "apps/server/replays/Codex.replay.test.ts",
 };
 const REPLAY_TITLE = /^runs (.+?)\/([A-Za-z]+) through OrchestratorV2 using deterministic replay$/u;
 

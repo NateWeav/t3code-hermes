@@ -894,11 +894,6 @@ describe("ProviderInstanceRegistry — OpenCode Go usage source", () => {
     Layer.provide(OpenCodeServerLedger.layerTest),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Layer.provideMerge(
-      Layer.mock(CodexInstallation.CodexInstallation)({
-        managedDirectory: "unused-managed-installation",
-      }),
-    ),
-    Layer.provideMerge(
       Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
         getEnvironmentId: Effect.succeed(
           EnvironmentId.make("00000000-0000-4000-8000-000000000001"),
@@ -908,6 +903,11 @@ describe("ProviderInstanceRegistry — OpenCode Go usage source", () => {
   );
   const layerBaseDeps = AntigravityInstallation.AntigravityInstallation.layer.pipe(
     Layer.provideMerge(ServerSecretStore.layer),
+    Layer.provideMerge(
+      CodexInstallation.CodexInstallation.layer.pipe(
+        Layer.provide(Layer.succeed(HostProcess.Environment, {})),
+      ),
+    ),
     Layer.provideMerge(
       ServerConfig.layerTest(process.cwd(), {
         prefix: "provider-instance-registry-all-drivers-test",

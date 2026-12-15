@@ -65,6 +65,7 @@ import * as McpClientInput from "./McpClientInput.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
+import * as McpSessionRegistryTestkit from "./McpSessionRegistry.testkit.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
@@ -1186,10 +1187,16 @@ it.effect("keeps a thread's tool result ids and the call limit its transport dec
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(Layer.succeedContext(sessionsContext)),
         Layer.provide(
-          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
-            resolve: () =>
-              Effect.succeed(providerScope as McpInvocationContext.McpThreadInvocationScope),
-          }),
+          Layer.effect(
+            McpSessionRegistry.McpSessionRegistry,
+            Effect.map(McpSessionRegistry.McpSessionRegistry, (registry) =>
+              McpSessionRegistry.McpSessionRegistry.of({
+                ...registry,
+                resolve: () =>
+                  Effect.succeed(providerScope as McpInvocationContext.McpThreadInvocationScope),
+              }),
+            ),
+          ).pipe(Layer.provide(McpSessionRegistryTestkit.layer)),
         ),
       );
       yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(

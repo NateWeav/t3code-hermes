@@ -123,7 +123,11 @@ same change after upstream made the SSH backend drop a silent peer (`d2ecc0d4e7`
 commands on the host (`d64bf48142`). Its `db9f3792a8` version (`main`, 2026-12-10) is the same change after
 upstream unified the CLI, gateway, TUI and profile-scope `terminal.*` bridges on one map in
 `hermes_cli/terminal_env.py` (`52dc8158ca`): `ssh_sync_files` joins that map, and its test asserts it
-there instead of in each surface's former copy.
+there instead of in each surface's former copy. Its `4596a3ebbf` version (`main`, 2026-12-16)
+drops its `terminal_backends/backends.py` change, since upstream now passes `ssh_sync_files` to
+`SSHEnvironment` itself for named SSH machines (`8c3de149ed`); upstream still sets it only from a
+machine's overrides, so the patch keeps the `terminal.ssh_sync_files` config key, its env bridge,
+and the ACP remote-cwd change.
 
 After applying the patch, stop that home's gateway (`HERMES_HOME=<home> hermes gateway stop`) so the
 next `hermes acp` starts one with the patched code, and restart the T3 Code server. Terminal changes
@@ -561,7 +565,8 @@ the same again on the `c700d85c43` versions of the patches it builds on; its `2a
 moved the approval gate (`074383f218`); its `9dcc0aec47` version (`main`, 2026-12-08) is the same
 again on the `9dcc0aec47` versions of the patches it builds on, after upstream ran `device="user"`
 tool calls on the user's computer (`7887037d80`) and closed an editor's approval card when the prompt
-settles elsewhere (`48e5655532`).
+settles elsewhere (`48e5655532`); its `4596a3ebbf` version (`main`, 2026-12-16) is the same change
+after upstream tagged a command approval with the named SSH machine it runs on (`8c3de149ed`).
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -624,7 +629,9 @@ re-baselined on upstream's desktop preview-pane prompt (`07a3fae04e`, `2a0aa6411
 version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined on upstream's
 `manage_connections` schema (`322b7d71e5`, `a5de1ff79a`, `a3dd43eddb`). Its `f66040252c` version
 (`main`, 2026-12-12) is the same change, with the snapshot re-baselined after upstream moved the
-`google-workspace` skill out of the bundled set (`94d7120b67`). Run the patch's
+`google-workspace` skill out of the bundled set (`94d7120b67`). Its `4596a3ebbf` version (`main`,
+2026-12-16) is the same change, with the snapshot re-baselined on upstream's tool-search text
+(`8dd0b8d93b`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

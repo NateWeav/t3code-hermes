@@ -87,7 +87,7 @@ export function UsageAlertsSection(props: {
       <SettingsRow
         {...searchableSetting("usage-alerts")}
         devicePreference
-        description={gt`Ring threads in the sidebar and show a banner with a Pause button when a provider or model nears a usage limit. Orange past your threshold, red once the limit is spent.`}
+        description={gt`Ring threads in the sidebar and show a banner with a Pause button when a provider or model nears a usage limit. Orange past your threshold, pulsing faster once the limit is spent.`}
         resetAction={
           Equal.equals(alerts, defaults) ? null : (
             <SettingResetButton

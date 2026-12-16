@@ -20703,7 +20703,7 @@
   "b3f11f03195b5d6b": "Weekly",
   "9cdef6d684681d39": "Monthly",
   "e85e3bb3fc18125d": "Other limits",
-  "05b62903a3521a15": "Ring threads in the sidebar and show a banner with a Pause button when a provider or model nears a usage limit. Orange past your threshold, red once the limit is spent.",
+  "fcda94b5cfc7213a": "Ring threads in the sidebar and show a banner with a Pause button when a provider or model nears a usage limit. Orange past your threshold, pulsing faster once the limit is spent.",
   "a16edab840ed1728": "Reset usage alerts to default",
   "5d79cf24037addee": "Threads to warn",
   "1c84b812d31fca21": "Every thread on a matching provider or model, or only the ones running on it now.",

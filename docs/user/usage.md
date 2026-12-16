@@ -77,7 +77,7 @@ A file with any invalid record is skipped as a whole and reported under the Usag
 Turn on **Settings → General → Usage alerts** to be warned before a subscription runs out, on this device only.
 
 - **Alerts**: Each alert covers one or more providers (Claude, Codex…) or one or more models. A model alert matches the model however a hub or agent prefixes it, so `claude-opus-5-5` also matches `custom:cliproxy:claude-opus-5-5`. Per limit window (Session, Weekly, Monthly, Other) set the room left at which it warns; Off ignores that window. When several alerts cover a thread, the earliest-warning threshold wins.
-- **Sidebar**: A matching thread's card pulses orange once a window is at or below its threshold and turns solid red when the window is spent. This outranks the status ring and shows even with status rings off.
+- **Sidebar**: A matching thread's card breathes orange once a window is at or below its threshold and pulses a deeper orange, faster, when the window is spent. This outranks the status ring and shows even with status rings off.
 - **Banner**: The open thread shows a warning above the composer with the windows that tripped, styled like the Usage card. **Pause** stops the running turn, like the Stop button. Dismissing it hides it until the alert changes.
 - **Threads to warn**: **All matching threads** (default) warns before you start a turn; **Running threads only** marks only threads working on the model right now.
 - Limits come from the same sources as **Usage → Limits**, so alerts need a provider or hub that reports subscription limits.

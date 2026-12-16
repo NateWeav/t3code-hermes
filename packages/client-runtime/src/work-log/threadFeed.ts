@@ -3407,7 +3407,7 @@ export function buildThreadFeed(
         runId: item.runId,
         widgetId: homeWidgetId,
       };
-      projectedEntriesCache.set(row, { attemptId, locale, entries: [entry] });
+      projectedEntriesCache.set(row, { attemptId, agentActivityKey, locale, entries: [entry] });
       entries.push(entry);
       entryRows.push(index);
       continue;

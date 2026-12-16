@@ -486,7 +486,10 @@ same change on upstream's buffered steer parts, which now carry the mode a steer
 (`3f9bb112ff`), and beside the Stop decision upstream's turn-end settlement now returns
 (`e70928564c`). A steer the stop gate delivers after a text answer is framed as upstream frames a
 steer after a tool batch, so a spoken one stays a voice aside. Its Stop test reads the settlement,
-and upstream's test of asides a voice turn ended before taking opens intake as a running turn has it. Restart the Hermes gateway after applying it: the
+and upstream's test of asides a voice turn ended before taking opens intake as a running turn has it.
+Its `f40cda1702` version (`main`, 2026-12-15) is the same change beside the turn-completion observer
+upstream now opens as a turn starts (`2906d8f3f6`); `acp-unprompted-turns` and
+`acp-command-approval` stack on it unchanged. Restart the Hermes gateway after applying it: the
 gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is
@@ -785,10 +788,9 @@ the tests pass (40) on both, and nine of them fail when `_maybe_reset` is stubbe
 2026-12-01) has the tests record the delegation interrupt on `agent.subagents.background`, where
 upstream moved `tools.async_delegation` (`4ae91d1a13`). A gateway still serves the plugin's old
 import name through `hermes_agent.compat`, but Hermes's test suite refuses old names, so the tests
-bind it as the gateway does. The plugin is unchanged. Every
-version of this patch only adds files, so all of them fit any checkout: one that contains neither
-version's commit (older than `778dc708c237`, such as `v0.23.1`) is one the Patches tab cannot
-pick a version for, and it refuses. Update Hermes, or apply `778dc708c237.patch` with `git apply`.
+bind it as the gateway does. The plugin is unchanged. The patch
+only adds files, so it fits any checkout, and with one version listed the Patches tab applies it to
+a checkout older than that version's commit too, such as `v0.23.1`.
 Hermes discovers the plugin as `bundled`, disabled until enabled, and once enabled it silences the
 gateway's retired-`session_reset` warning. Drop the patch if Hermes takes the plugin into its own
 `plugins/`.

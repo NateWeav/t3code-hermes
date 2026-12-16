@@ -66,6 +66,7 @@ const clientSettings: ClientSettings = {
   persistComposerContextStrip: true,
   providerModelPreferences: {},
   sidebarStatusRings: true,
+  usageAlerts: { enabled: false, threads: "all", rules: [] },
   tabStatusDots: true,
   showSkillActivityRows: true,
   showMemoryActivityRows: true,

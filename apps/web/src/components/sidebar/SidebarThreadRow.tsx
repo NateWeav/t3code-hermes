@@ -120,6 +120,7 @@ import {
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
   resolveThreadStatusRing,
+  resolveUsageAlertRing,
   type SidebarSection,
   resolveThreadLastVisitedAt,
   resolveWorkingStartedAt,
@@ -931,6 +932,8 @@ type SidebarThreadRowProps = {
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   /** Settings > Appearance > Motion; off by default, which draws no rings at all. */
   statusRings: boolean;
+  /** Fork: Settings > Usage alerts; the thread's alert outranks its status ring. */
+  usageAlertLevel?: "low" | "out" | null | undefined;
   /** Labs > Boring sidebar; draws the thread's machine icon in the folder row's leading indent. */
   folderMachineIcon?: boolean | undefined;
   timestampFormat: TimestampFormat;
@@ -1137,7 +1140,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.wokeAt,
     gt,
   );
-  const statusRing = props.statusRings ? resolveThreadStatusRing({ status, isUnread }) : null;
+  const statusRing =
+    resolveUsageAlertRing(props.usageAlertLevel ?? null) ??
+    (props.statusRings ? resolveThreadStatusRing({ status, isUnread }) : null);
   const shouldRecede = shouldRecedeThreadListRow({
     status,
     isUnread,

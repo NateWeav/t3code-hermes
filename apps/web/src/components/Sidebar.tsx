@@ -61,6 +61,7 @@ import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSear
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
   threadRuntimeCanArchive,
+  threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import {
@@ -150,6 +151,8 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
+import { usageAlertAppliesToThread } from "../usageAlerts";
+import { useUsageAlertLookup } from "../useUsageAlerts";
 import {
   useEnvironmentIdentities,
   useConnectedEnvironmentIds,
@@ -1013,6 +1016,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   const statusRings = useClientSettings((s) => s.sidebarStatusRings);
+  const usageAlertThreads = useClientSettings((s) => s.usageAlerts.threads);
+  const usageAlertFor = useUsageAlertLookup();
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const {
@@ -4009,6 +4014,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             EMPTY_PROVIDER_ENTRIES
                           }
                           statusRings={statusRings}
+                          usageAlertLevel={
+                            usageAlertAppliesToThread(
+                              { threads: usageAlertThreads },
+                              threadRuntimeIsActive(thread.runtime),
+                            )
+                              ? (usageAlertFor(thread.environmentId, {
+                                  providerInstanceId:
+                                    thread.runtime?.providerInstanceId ??
+                                    thread.modelSelection.instanceId,
+                                  model: thread.modelSelection.model,
+                                })?.level ?? null)
+                              : null
+                          }
                           folderMachineIcon={folderRow !== undefined && folderRowMachineIcons}
                           timestampFormat={timestampFormat}
                           onThreadClick={handleThreadClickStable}

@@ -29,11 +29,6 @@
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-central-ssh-execution/da9c2bd62fa5.patch"
-        },
-        {
-          "hermesCommit": "ae2a81ccc00e9b7c06301523e5bb09608397149c",
-          "hermesCommitDate": "2026-11-16T19:28:45Z",
-          "file": "acp-central-ssh-execution/ae2a81ccc00e.patch"
         }
       ]
     },
@@ -148,11 +143,6 @@
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-reasoning-once/da9c2bd62fa5.patch"
-        },
-        {
-          "hermesCommit": "ae2a81ccc00e9b7c06301523e5bb09608397149c",
-          "hermesCommitDate": "2026-11-16T19:28:45Z",
-          "file": "acp-reasoning-once/ae2a81ccc00e.patch"
         }
       ]
     },
@@ -404,11 +394,6 @@
           "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
           "hermesCommitDate": "2026-11-18T00:18:16Z",
           "file": "acp-subagent-model-continue/da9c2bd62fa5.patch"
-        },
-        {
-          "hermesCommit": "ae2a81ccc00e9b7c06301523e5bb09608397149c",
-          "hermesCommitDate": "2026-11-16T19:28:45Z",
-          "file": "acp-subagent-model-continue/ae2a81ccc00e.patch"
         }
       ]
     },
@@ -417,6 +402,11 @@
       "title": "Subagent approvals",
       "neededFor": "Approvals that show under the subagent that asked, as Codex's do. Without it, a subagent's approval reaches you as if its parent had asked.",
       "versions": [
+        {
+          "hermesCommit": "fbf419de31bff71c6d8a1800d65ca05f3414e8ff",
+          "hermesCommitDate": "2026-12-16T21:08:44Z",
+          "file": "acp-subagent-approvals/fbf419de31bf.patch"
+        },
         {
           "hermesCommit": "c6cb6ebd52beed79dbced4f00bfd9f4b173a6682",
           "hermesCommitDate": "2026-12-07T22:57:30Z",
@@ -507,6 +497,11 @@
       "title": "Session reset policy",
       "neededFor": "Idle and daily resets of gateway conversations (Discord, Telegram and the like) from your config's session_reset block. Applying it also turns the plugin on in your Hermes config. Without it, Hermes v0.23 and later ignores session_reset, and a chat only starts over on /new or /reset.",
       "versions": [
+        {
+          "hermesCommit": "fbf419de31bff71c6d8a1800d65ca05f3414e8ff",
+          "hermesCommitDate": "2026-12-16T21:08:44Z",
+          "file": "session-reset-policy/fbf419de31bf.patch"
+        },
         {
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",

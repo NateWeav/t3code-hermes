@@ -256,7 +256,10 @@ upstream moved the approval gate (`074383f218`), on the `2a99d9c5d7` versions of
 Its `c6cb6ebd52` version (`main`, 2026-12-07) is the same change after upstream raised every gateway
 approval card through `GatewayACPAgent._ask_card`, which closes the card when the prompt settles
 elsewhere (`48e5655532`): the subagent `_meta` now passes through that helper to
-`request_permission`.
+`request_permission`. Its `fbf419de31` version (`main`, 2026-12-16) is the same change after
+upstream gave `delegated_child_context` a keyword-only `delegation_id` that keeps a child's
+execute_code kernels across compression (`9da81b60af`, `41ded8e316`): `subagent_id` is now a
+keyword beside it.
 
 ## `acp-fast-mode`
 
@@ -795,7 +798,9 @@ the tests pass (40) on both, and nine of them fail when `_maybe_reset` is stubbe
 2026-12-01) has the tests record the delegation interrupt on `agent.subagents.background`, where
 upstream moved `tools.async_delegation` (`4ae91d1a13`). A gateway still serves the plugin's old
 import name through `hermes_agent.compat`, but Hermes's test suite refuses old names, so the tests
-bind it as the gateway does. The plugin is unchanged. The patch
+bind it as the gateway does. Its `fbf419de31` version (`main`, 2026-12-16) lets the test's stand-in
+for `_hm_stop_owner_turn` take the `arrival` keyword upstream's `/new` funnel now passes
+(`f4906e2500`). The plugin is unchanged. The patch
 only adds files, so it fits any checkout, and with one version listed the Patches tab applies it to
 a checkout older than that version's commit too, such as `v0.23.1`.
 Hermes discovers the plugin as `bundled`, disabled until enabled, and once enabled it silences the

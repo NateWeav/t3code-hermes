@@ -594,6 +594,8 @@ export interface AcpAdapterFlavor {
   readonly modelOptionArrivesLate?: boolean;
   /** Reopen a session with `session/resume` when the agent offers both it and `session/load`. */
   readonly preferResumeSession?: boolean;
+  /** How long an idle session stays open before T3 releases the agent process. */
+  readonly idleTimeoutMs?: number;
   /**
    * Cancel a freshly resumed session before its first restart-continuation prompt when no detached
    * subagents are running, clearing any auto-resume the agent started before `session/resume`
@@ -14625,6 +14627,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             return providerSession;
           },
           canResumeAfterRestart: canLoadSession || canResumeSession,
+          ...(flavor.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: flavor.idleTimeoutMs }),
           events: Stream.fromEffectRepeat(Queue.take(events)),
           // A closed runtime sees no wake turn, so nothing would release its marks. Until a wake or
           // an end does, the root run keeps ingesting so the roster's clear lands on it.

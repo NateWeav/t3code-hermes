@@ -113,13 +113,32 @@ export function assertBackgroundSubagentAfterRootOutput(
     (message) => message.id === projection.runs[1]?.userMessageId,
   );
   assert.equal(`${wakeMessage?.createdBy}:${wakeMessage?.creationSource}`, "agent:provider");
-  assert.isFalse(
-    result.domainEvents.some(
-      (event) =>
-        event.type === "provider-thread.updated" &&
-        (event.payload.pendingBackgroundTasks?.length ?? 0) > 0,
-    ),
+  // Claude lists the ended subagent's owed wake until its continuation runs; Hermes lists none.
+  const owedWakeKinds = forScenario(transcript, {
+    claude_background_subagent_after_root: ["background_task"],
+    hermes_background_subagent_after_root: [],
+  });
+  const continuationEndIndex = result.domainEvents.findIndex(
+    (event) =>
+      event.type === "run.updated" &&
+      event.payload.id === projection.runs[1]?.id &&
+      event.payload.status === "completed",
   );
+  const rosters = result.domainEvents.flatMap((event, index) =>
+    event.type === "provider-thread.updated"
+      ? [{ index, tasks: event.payload.pendingBackgroundTasks ?? [] }]
+      : [],
+  );
+  for (const { index, tasks } of rosters) {
+    if (tasks.length === 0) continue;
+    assert.isBelow(index, continuationEndIndex, "pending work outlives the wake's run");
+    assert.deepEqual(
+      tasks.map((task) => task.kind),
+      owedWakeKinds,
+      "only the subagent's owed wake is pending",
+    );
+  }
+  assert.deepEqual(rosters.at(-1)?.tasks ?? [], []);
   assert.deepEqual(backgroundNotifications(projection), [
     {
       summary: `Subagent "${reportLabel(subagent.title ?? undefined)}" finished`,

@@ -8,7 +8,7 @@ import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 
 import { ClaudeProviderCapabilities } from "../src/orchestration-v2/Adapters/ClaudeAdapter.ts";
-import { CodexProviderCapabilities } from "../src/orchestration-v2/Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilities } from "../src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { HermesProviderCapabilitiesV2 } from "../src/orchestration-v2/Adapters/HermesAdapterV2.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
 

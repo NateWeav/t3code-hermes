@@ -3948,7 +3948,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         const turn = yield* thread.startTurn("Continue.");
         const terminal = yield* turn.awaitTerminal();
         assert.deepEqual(lookups, [
-          { driver: CodexAdapter.CODEX_DRIVER_KIND, model: CODEX_TEST_MODEL_SELECTION.model },
+          { driver: CODEX_DRIVER_KIND, model: CODEX_TEST_MODEL_SELECTION.model },
         ]);
         assert.equal(
           controller.requests().some((r) => r.method === "turn/interrupt"),

@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
 
+import { randomUUID } from "../../lib/utils";
 import { useEnvironmentProviders } from "../../state/environments";
 import {
   newUsageAlertRule,
@@ -105,7 +106,7 @@ export function UsageAlertsSection(props: {
                 // The first switch-on starts with one entry to fill in.
                 rules:
                   checked && alerts.rules.length === 0
-                    ? [newUsageAlertRule(crypto.randomUUID())]
+                    ? [newUsageAlertRule(randomUUID())]
                     : alerts.rules,
               })
             }
@@ -161,9 +162,7 @@ export function UsageAlertsSection(props: {
             <Button
               size="sm"
               variant="outline"
-              onClick={() =>
-                update({ rules: [...alerts.rules, newUsageAlertRule(crypto.randomUUID())] })
-              }
+              onClick={() => update({ rules: [...alerts.rules, newUsageAlertRule(randomUUID())] })}
             >
               <PlusIcon aria-hidden />
               <T>Add alert</T>

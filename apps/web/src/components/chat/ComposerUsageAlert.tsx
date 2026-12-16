@@ -5,6 +5,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import type { UsageAlert } from "../../usageAlerts";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
@@ -73,38 +74,42 @@ function UsageAlertMeters({
           ? gt`${{ label: window.label }}: ${{ used: displayed }}% used`
           : gt`${{ label: window.label }}: ${{ left: displayed }}% left`;
         return (
-          <span
+          <SharedTooltipTrigger
             key={window.id}
-            role="meter"
-            aria-label={label}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={displayed}
-            title={m(msg`Alerts at ${{ threshold: window.threshold }}% left`)}
-            className="relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow basis-[45%] items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
-            >
+            label={m(msg`Alerts at ${{ threshold: window.threshold }}% left`)}
+            render={
               <span
-                className={cn(
-                  "absolute inset-y-0 start-0",
-                  tone === "error" ? "bg-error/15" : "bg-warning/15",
-                )}
-                style={{ width: `${displayed}%` }}
-              />
-            </span>
-            <span className="min-w-0 truncate">{window.label}</span>
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center font-medium tabular-nums light:brightness-85",
-                tone === "error" ? "text-error-foreground" : "text-warning-foreground",
-              )}
-            >
-              {displayed}%
-            </span>
-          </span>
+                role="meter"
+                aria-label={label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={displayed}
+                className="relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow basis-[45%] items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80"
+              >
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+                >
+                  <span
+                    className={cn(
+                      "absolute inset-y-0 start-0",
+                      tone === "error" ? "bg-error/15" : "bg-warning/15",
+                    )}
+                    style={{ width: `${displayed}%` }}
+                  />
+                </span>
+                <span className="min-w-0 truncate">{window.label}</span>
+                <span
+                  className={cn(
+                    "inline-flex shrink-0 items-center font-medium tabular-nums light:brightness-85",
+                    tone === "error" ? "text-error-foreground" : "text-warning-foreground",
+                  )}
+                >
+                  {displayed}%
+                </span>
+              </span>
+            }
+          />
         );
       })}
     </ComposerBanner.Body>

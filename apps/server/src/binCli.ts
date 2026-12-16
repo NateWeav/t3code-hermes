@@ -262,7 +262,7 @@ function makeSubcommandEntries(
     },
     {
       name: "install",
-      description: "Install this version as the `t3` command.",
+      description: "Install this version as the `t3-hermes` command.",
       load: () => import("./cli/install.ts").then((m) => m.installCommand),
     },
     {

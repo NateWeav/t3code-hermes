@@ -18,7 +18,7 @@ const APP_BUNDLE_ID = isDevelopment
   ? `com.nateweav.t3hermes.dev.${devBundleIdSuffix || "local"}`
   : "com.nateweav.t3hermes";
 const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
-const LAUNCHER_VERSION = 21;
+const LAUNCHER_VERSION = 22;
 const developmentMacIconPngPath = NodePath.join(repoRoot, "assets", "hermes", "macos-1024.png");
 const productionMacIconPngPath = NodePath.join(repoRoot, "assets", "hermes", "macos-1024.png");
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher script has no Effect runtime.
@@ -263,9 +263,7 @@ function resolveMacBundleInfoPlistStrings(executableName) {
     CFBundleExecutable: executableName,
     CFBundleIconFile: "icon.icns",
     NSScreenCaptureUsageDescription:
-      "T3 Hermes uses screen access for window snapshots and to start chat minimap audio sync. Sync stops video immediately.",
-    NSAudioCaptureUsageDescription:
-      "The chat minimap reacts to system audio, including calls and alerts. Audio stays on this Mac and is never saved.",
+      "T3 Hermes captures the active window when you use the snapshot shortcut.",
     NSDocumentsFolderUsageDescription: "T3 Hermes reads project files you open in the desktop app.",
   };
 }

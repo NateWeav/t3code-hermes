@@ -272,7 +272,7 @@ import * as HindsightAgentMemory from "./integrations/hindsight/HindsightAgentMe
 import * as HindsightService from "./integrations/hindsight/HindsightService.ts";
 import * as PaperclipService from "./integrations/paperclip/PaperclipService.ts";
 import * as AntigravityUsage from "./provider/Drivers/AntigravityUsage.ts";
-import { MuseUsageHome } from "@t3tools/provider-muse/server";
+import * as MuseUsageHome from "@t3tools/provider-muse/server/MuseUsageHome";
 import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAccountReader";
 import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
 import * as UsageMirrorSync from "./usage/UsageMirrorSync.ts";

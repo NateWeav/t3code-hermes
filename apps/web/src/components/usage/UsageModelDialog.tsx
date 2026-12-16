@@ -3,7 +3,10 @@ import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFor
 import { isModelCostUnknown, type ModelRow } from "@t3tools/shared/usageMerge";
 import type { UsageChartGrain } from "@t3tools/shared/usagePeriods";
 
-import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import {
+  mergeAnsweredUsage,
+  type EnvironmentUsageStatus,
+} from "@t3tools/client-runtime/state/usage-selection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { Button } from "../ui/button";
 import {

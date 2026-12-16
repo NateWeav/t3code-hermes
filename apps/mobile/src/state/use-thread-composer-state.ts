@@ -325,6 +325,12 @@ export function useThreadComposerState(input: {
     AsyncResult.isSuccess(preferencesResult) &&
     preferencesResult.value.showMemoryActivityRows === true;
   const [feedCache] = useState(createThreadFeedCache);
+  const pendingAcknowledgments = selectPendingAcknowledgedMessages(acknowledgedMessages, {
+    threadKey: selectedThreadKey,
+    queuedMessages: selectedThreadQueuedMessages,
+    sequence: selectedThreadSequence,
+    projectedMessages: selectedThreadMessages,
+  });
   const selectedThreadFeed = (() => {
     const pendingCreation =
       pendingCreationMessage !== null &&
@@ -339,12 +345,6 @@ export function useThreadComposerState(input: {
       cache: feedCache,
       resolve,
       locale,
-    });
-    const pendingAcknowledgments = selectPendingAcknowledgedMessages(acknowledgedMessages, {
-      threadKey: selectedThreadKey,
-      queuedMessages: selectedThreadQueuedMessages,
-      sequence: selectedThreadSequence,
-      projectedMessages: selectedThreadMessages,
     });
     return appendAcceptedThreadMessages(
       feed,
@@ -518,8 +518,11 @@ export function useThreadComposerState(input: {
       : null,
   );
   // A fresh session cannot see what the suggestion refers to; a queued edit owns the composer.
+  // A sent message is not yet a run, so the last run's suggestion would return until it starts.
   const promptSuggestion =
     activeThreadBusy ||
+    selectedThreadQueuedMessages.length > 0 ||
+    pendingAcknowledgments.length > 0 ||
     isCompacting ||
     queuedRunEdit !== null ||
     selectedDraft.freshContext === true

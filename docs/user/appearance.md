@@ -28,6 +28,10 @@ Turn on **Settings → Appearance → Render math** (per device) to render LaTeX
 
 Sidebars, the right panel, and the terminal drawer open immediately by default. Adjust **Settings → Appearance → Panel animations** (0–400 ms) to enable transitions, unless OS reduced motion is enabled.
 
+In the desktop app, the marks along the left edge of chat follow system audio by default. The minimap appears after your second message. It needs room beside the conversation to animate. Hover over a mark to pause the animation and preview a message. Click to jump to it.
+
+System audio includes calls and alerts. Audio stays on your device and is never saved. Starting sync requires screen access. Video stops immediately. Turn off **Settings → Appearance → Sync minimap to system audio** to stop capture, or turn it back on to retry after granting access.
+
 Turn on **Tab status dots** to mark the browser tab with a colored dot instead of a count while
 threads wait in the background: green when a turn finishes, amber when one needs your input or
 approval, and red when one fails. Amber and red blink a few times when they arrive, then stay solid;

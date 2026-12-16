@@ -2,6 +2,7 @@
  * Pinned threads that collect Hermes gateway conversations from the Discord channels each hub
  * names. Saved whole because settings deep-merge replaces arrays.
  */
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   DEFAULT_RUNTIME_MODE,
@@ -16,10 +17,10 @@ import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { newThreadId } from "~/lib/utils";
 import { resolveAppModelSelectionState } from "~/modelSelection";
-import { useProjects, useThreadShells } from "~/state/entities";
+import { useProjects } from "~/state/entities";
 import { useEnvironmentProviders } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
-import { threadEnvironment } from "~/state/threads";
+import { environmentThreadShells, threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
@@ -86,7 +87,7 @@ function HermesHubsControls({ environmentId }: { readonly environmentId: Environ
     const hubName = hub.name.trim().toLowerCase();
     return projects.find((project) => project.title.trim().toLowerCase() === hubName);
   };
-  const pinnedThreads = useThreadShells().filter(
+  const pinnedThreads = useAtomValue(environmentThreadShells.threadShellsAtom).filter(
     (thread) =>
       thread.environmentId === environmentId &&
       thread.pinnedAt !== null &&

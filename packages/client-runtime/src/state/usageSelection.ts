@@ -7,7 +7,12 @@ import {
   type UsageSummary,
 } from "@t3tools/contracts";
 import { withoutUsageProviders } from "./usage.ts";
-import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
+import {
+  mergeUsage,
+  selectEnvironmentUsage as selectContributingUsage,
+  type EnvironmentUsage,
+  type MergedUsage,
+} from "@t3tools/shared/usageMerge";
 
 /** One environment's answer for a usage window, as a usage page lists it. */
 export interface EnvironmentUsageStatus {
@@ -47,7 +52,7 @@ export function mergeAnsweredUsage(
 
 const NO_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
 
-/** The selected environments (all for `null`) and their merged usage without hidden providers. */
+/** The selected environments (all for `null`), the answers counted for them, and their merged usage without hidden providers. */
 export function selectEnvironmentUsage(
   environments: readonly EnvironmentUsageStatus[],
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
@@ -57,11 +62,14 @@ export function selectEnvironmentUsage(
     selectedEnvironmentIds === null
       ? environments
       : environments.filter((environment) => selectedEnvironmentIds.has(environment.environmentId));
+  // Fork: a selected machine that is offline is answered for by the copy another environment keeps.
+  const contributing = selectContributingUsage(environments, selectedEnvironmentIds);
   return {
     environments,
     selectedEnvironmentIds,
     hiddenProviders,
     selectedEnvironments,
-    merged: mergeAnsweredUsage(withoutUsageProviders(selectedEnvironments, hiddenProviders)),
+    contributing,
+    merged: mergeAnsweredUsage(withoutUsageProviders(contributing, hiddenProviders)),
   };
 }

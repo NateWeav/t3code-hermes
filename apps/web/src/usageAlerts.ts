@@ -10,7 +10,7 @@ import { collectThreadUsageLimits, remainingPercent } from "@t3tools/shared/usag
 /**
  * Fork: usage alerts. A rule names providers (driver kinds) or model slugs and, per limit window
  * kind, the room left at which a thread on them should warn. Orange once a window crosses its
- * threshold, red once it is spent.
+ * threshold, a deeper orange with a faster pulse once it is spent.
  */
 export type UsageAlertLevel = "low" | "out";
 

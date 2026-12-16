@@ -408,6 +408,9 @@ import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEn
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
+import { usageAlertBannerItem } from "./chat/ComposerUsageAlert";
+import { providerClients } from "./settings/providerDriverMeta";
+import { resolveTargetUsageAlert, usageAlertAppliesToThread } from "../usageAlerts";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
@@ -2275,6 +2278,30 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const onInterruptStable = useStableCallback(onInterrupt);
+  // Fork: usage alerts. Dismissing one hides it until the alert reads differently.
+  const usageAlertSettings = useClientSettings((s) => s.usageAlerts);
+  const usageLimitsShowUsed = useClientSettings((s) => s.usageLimitsShowUsed);
+  const usageAlertNowMinute = useNowMinute();
+  const usageAlert =
+    usageAlertSettings.enabled &&
+    usageAlertAppliesToThread(usageAlertSettings, threadRuntimeIsActive(activeThread?.runtime))
+      ? resolveTargetUsageAlert(
+          usageAlertSettings,
+          { providerInstanceId: activeProviderInstanceId, model: activeUsageModel },
+          providerStatuses,
+          serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+          Date.parse(`${usageAlertNowMinute}:00Z`),
+        )
+      : null;
+  const usageAlertKey =
+    usageAlert === null
+      ? null
+      : JSON.stringify([
+          activeProviderInstanceId,
+          usageAlert.level,
+          usageAlert.windows.map((window) => [window.id, window.resetsAt]),
+        ]);
+  const [dismissedUsageAlert, setDismissedUsageAlert] = useState<string | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
   useEffect(
     () => (embedded || poppedOut ? undefined : subscribeSnapShotComposerFocus(focusComposerStable)),
@@ -3186,6 +3213,27 @@ export default function ChatView(props: ChatViewProps) {
     );
     const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
+    const usageAlertItems =
+      usageAlert !== null && usageAlertKey !== dismissedUsageAlert
+        ? [
+            usageAlertBannerItem(
+              {
+                alert: usageAlert,
+                providerLabel:
+                  activeProviderStatus?.displayName?.trim() ||
+                  (activeProviderStatus
+                    ? (providerClients.get(activeProviderStatus.driver)?.label ??
+                      activeProviderStatus.driver)
+                    : gt`This provider`),
+                showUsed: usageLimitsShowUsed,
+                canPause: canInterruptRunningThread,
+                onPause: () => void onInterruptStable(),
+                onDismiss: () => setDismissedUsageAlert(usageAlertKey),
+              },
+              messages,
+            ),
+          ]
+        : [];
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
     // An approval's feedback goes to that approval; the armed session waits for the next message.
     const freshSessionItems =
@@ -3206,6 +3254,7 @@ export default function ChatView(props: ChatViewProps) {
         ...fallbackItems,
         ...limitRecoveryItems,
         ...extensionStatusItems,
+        ...usageAlertItems,
         ...usageLimitsItems,
         ...projectCloneItems,
         ...freshSessionItems,
@@ -3219,6 +3268,7 @@ export default function ChatView(props: ChatViewProps) {
       ...fallbackItems,
       ...limitRecoveryItems,
       ...extensionStatusItems,
+      ...usageAlertItems,
       ...usageLimitsItems,
       ...projectCloneItems,
       ...freshSessionItems,

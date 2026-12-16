@@ -948,6 +948,14 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "usage-alerts",
+    title: msg("Usage alerts"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("usage limits quota warning alert threshold ring pause running low out of usage"),
+    ],
+  },
+  {
     id: "usage-limits-show-used",
     title: msg("Show usage consumed"),
     to: "/settings/general",

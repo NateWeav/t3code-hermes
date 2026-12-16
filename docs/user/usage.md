@@ -72,6 +72,16 @@ A file with any invalid record is skipped as a whole and reported under the Usag
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
 
+## Usage alerts (Hermes fork)
+
+Turn on **Settings → General → Usage alerts** to be warned before a subscription runs out, on this device only.
+
+- **Alerts**: Each alert covers one or more providers (Claude, Codex…) or one or more models. A model alert matches the model however a hub or agent prefixes it, so `claude-opus-5-5` also matches `custom:cliproxy:claude-opus-5-5`. Per limit window (Session, Weekly, Monthly, Other) set the room left at which it warns; Off ignores that window. When several alerts cover a thread, the earliest-warning threshold wins.
+- **Sidebar**: A matching thread's card pulses orange once a window is at or below its threshold and turns solid red when the window is spent. This outranks the status ring and shows even with status rings off.
+- **Banner**: The open thread shows a warning above the composer with the windows that tripped, styled like the Usage card. **Pause** stops the running turn, like the Stop button. Dismissing it hides it until the alert changes.
+- **Threads to warn**: **All matching threads** (default) warns before you start a turn; **Running threads only** marks only threads working on the model right now.
+- Limits come from the same sources as **Usage → Limits**, so alerts need a provider or hub that reports subscription limits.
+
 ## Connect a CLIProxyAPI hub
 
 Open **Settings → Providers → Usage providers → Add hub** (on mobile, **Settings → Environments → CLIProxyAPI hubs → Add hub**) and enter the hub URL and management key. T3 adds the hub to every connected environment you manage, so use a URL they can all reach; an environment that was offline or paired later shows the hub as missing until you add it again with its key. Removing a hub removes it everywhere. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.

@@ -104,6 +104,7 @@ import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { UsageAlertsSection } from "./UsageAlertsSettings";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -501,6 +502,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(!Equal.equals(settings.glassSurfaces, DEFAULT_UNIFIED_SETTINGS.glassSurfaces)
       ? [gt`Glass surfaces`]
       : []),
+    ...(!Equal.equals(settings.usageAlerts, DEFAULT_UNIFIED_SETTINGS.usageAlerts)
+      ? [gt`Usage alerts`]
+      : []),
     ...(settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme
       ? [gt`Diff colors`]
       : []),
@@ -760,6 +764,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       glassSurfaces: DEFAULT_UNIFIED_SETTINGS.glassSurfaces,
+      usageAlerts: DEFAULT_UNIFIED_SETTINGS.usageAlerts,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
@@ -1292,6 +1297,11 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <UsageAlertsSection
+        usageAlerts={settings.usageAlerts}
+        onChange={(usageAlerts) => updateSettings({ usageAlerts })}
+      />
     </SettingsPageContainer>
   );
 }

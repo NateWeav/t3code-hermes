@@ -1152,10 +1152,31 @@ export function resolveAdjacentThreadId<T>(input: {
 }
 
 export interface ThreadStatusRing {
-  kind: ThreadListStatus | "done";
+  kind: ThreadListStatus | "done" | "usage-low" | "usage-out";
   colorClass: string;
   dashed: boolean;
   motion: "travel" | "breathe" | "alarm" | "none";
+}
+
+/**
+ * Fork: a usage alert outranks the status ring. Orange pulses while a window is under its
+ * threshold; solid red once it is spent, when nothing more can run on it.
+ */
+export function resolveUsageAlertRing(level: "low" | "out" | null): ThreadStatusRing | null {
+  if (level === null) return null;
+  return level === "out"
+    ? {
+        kind: "usage-out",
+        colorClass: "text-red-500 dark:text-red-400",
+        dashed: false,
+        motion: "none",
+      }
+    : {
+        kind: "usage-low",
+        colorClass: "text-orange-500 dark:text-orange-400",
+        dashed: false,
+        motion: "breathe",
+      };
 }
 
 export function resolveThreadStatusRing(input: {

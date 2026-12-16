@@ -197,6 +197,34 @@ export const GlassSurfaces = Schema.Struct({
 });
 export type GlassSurfaces = typeof GlassSurfaces.Type;
 
+/** Fork: alert once a matched window has this many percent left, or fewer. 0 means never. */
+export const UsageAlertThreshold = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }));
+/**
+ * Fork: one usage alert. An empty scope list matches nothing, so a new entry stays quiet until
+ * the user picks a provider or model. Thresholds are keyed by window kind ("session", "weekly"…).
+ */
+export const UsageAlertRule = Schema.Struct({
+  id: Schema.String,
+  scope: Schema.Literals(["provider", "model"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("provider" as const)),
+  ),
+  /** Provider driver kinds for a provider scope, model slugs for a model scope. */
+  targets: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  thresholds: Schema.Record(Schema.String, UsageAlertThreshold).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+});
+export type UsageAlertRule = typeof UsageAlertRule.Type;
+export const UsageAlerts = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Which threads carry the ring: every thread on a matched model, or only running ones. */
+  threads: Schema.Literals(["all", "running"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("all" as const)),
+  ),
+  rules: Schema.Array(UsageAlertRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+});
+export type UsageAlerts = typeof UsageAlerts.Type;
+
 export const MIN_APPEARANCE_CONTRAST = 50;
 export const MAX_APPEARANCE_CONTRAST = 200;
 export const AppearanceContrast = Schema.Int.check(
@@ -637,6 +665,8 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   sidebarStatusRings: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Fork: warn on threads whose provider or model is running low on usage. Off by default. */
+  usageAlerts: UsageAlerts.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Name skill loads and edits in the work log instead of "Read file". Fork opt-in. */
   showSkillActivityRows: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Name memory reads and writes in the work log. Fork opt-in. */

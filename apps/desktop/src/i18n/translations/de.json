@@ -28,16 +28,8 @@
     " ist verfügbar. Sie enthält möglicherweise eine Korrektur."
   ],
   "72dea87608e4858d": ["Auf ", ["version"], " aktualisieren"],
-  "f5d6ce2d99bfd656": [
-    ["version"],
-    " wird heruntergeladen. T3 Code startet neu, wenn der Download fertig ist."
-  ],
-  "0bd4046617777107": [
-    ["version"],
-    " wird heruntergeladen (",
-    ["percent"],
-    " %). T3 Code startet neu, wenn der Download fertig ist."
-  ],
+  "6c20f0e321c37953": [["version"], " wird heruntergeladen."],
+  "c94fd55a1205c79a": [["version"], " wird heruntergeladen (", ["percent"], " %)."],
   "542df728e6d87def": "Auf der Releases-Seite findest du Updates.",
   "c53bda742e62e95f": "Releases öffnen",
   "d9798df2bfdb7606": "Die verwaltete Richtlinie deiner Organisation hat den Start von T3 Code verhindert. Sende die folgenden Details an deinen IT-Administrator.",
@@ -56,24 +48,33 @@
   "4f12f349194f1c68": "Das WSL-Backend ist weiterhin nicht verfügbar",
   "fd59b67ffc2f9e8b": "T3 Hermes verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
   "1d2cdba7f33a334f": "Das WSL-Backend konnte nicht starten",
-  "6a7f03ca4eef6fcb": "Es wird auf das Windows-Backend ausgewichen, damit T3 Hermes sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
-  "59ec01e9613c8b51": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3-hermes update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3-hermes service uninstall` aus und installiere ihn optional mit `t3-hermes service install` aus einer aktuellen CLI neu. Verwende `npx t3-hermes@nightly`, wenn `t3-hermes` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln.",
-  "40f87dcad1eebefd": [
+  "2d5bb9013b044daa": [
+    "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3-hermes update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3-hermes service uninstall` aus und installiere ihn optional mit `t3-hermes service install` aus einer aktuellen CLI neu. Verwende `npx t3-hermes@nightly`, wenn `t3-hermes` fehlt oder veraltet ist, und übergib jedem Befehl `",
+    ["flag"],
+    "`. Öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln."
+  ],
+  "57be9f7a42648d60": [
     "Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
     ", Version ",
     ["version"],
-    "). Stoppe ihn mit `t3-hermes service uninstall` und übergib dabei `--base-dir` mit diesem T3-Home, und öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln."
+    "). Stoppe ihn mit `",
+    ["command"],
+    "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "357f4aac269ba7ad": [
+  "80084991dd33eae6": [
     "Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
-    "). Stoppe ihn mit `t3-hermes service uninstall` und übergib dabei `--base-dir` mit diesem T3-Home, und öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln."
+    "). Stoppe ihn mit `",
+    ["command"],
+    "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln."
   ],
+  "6a7f03ca4eef6fcb": "Es wird auf das Windows-Backend ausgewichen, damit T3 Hermes sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
+  "59ec01e9613c8b51": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3-hermes update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3-hermes service uninstall` aus und installiere ihn optional mit `t3-hermes service install` aus einer aktuellen CLI neu. Verwende `npx t3-hermes@nightly`, wenn `t3-hermes` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates T3HERMES_HOME setzen und mit dem laufenden Server koppeln.",
   "a6b7a13096249ffc": [
     "Ein anderer T3-Code-Server (zum Beispiel `t3-hermes serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
     ["pid"],

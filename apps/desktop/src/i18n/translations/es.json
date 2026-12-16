@@ -28,18 +28,8 @@
     " está disponible. Puede incluir una corrección."
   ],
   "72dea87608e4858d": ["Actualizar a ", ["version"]],
-  "f5d6ce2d99bfd656": [
-    "Descargando ",
-    ["version"],
-    ". T3 Code se reiniciará cuando termine la descarga."
-  ],
-  "0bd4046617777107": [
-    "Descargando ",
-    ["version"],
-    " (",
-    ["percent"],
-    " %). T3 Code se reiniciará cuando termine la descarga."
-  ],
+  "6c20f0e321c37953": ["Descargando ", ["version"], "."],
+  "c94fd55a1205c79a": ["Descargando ", ["version"], " (", ["percent"], " %)."],
   "542df728e6d87def": "Busca actualizaciones en la página de versiones.",
   "c53bda742e62e95f": "Abrir versiones",
   "d9798df2bfdb7606": "La política gestionada de tu organización impidió que T3 Code se iniciara. Envía los detalles de abajo a tu administrador de TI.",
@@ -58,24 +48,33 @@
   "4f12f349194f1c68": "El backend de WSL sigue sin estar disponible",
   "fd59b67ffc2f9e8b": "T3 Hermes usará el backend de Windows en este inicio y volverá a intentar WSL la próxima vez que se abra la app.",
   "1d2cdba7f33a334f": "No se pudo iniciar el backend de WSL",
-  "6a7f03ca4eef6fcb": "Se usa el backend de Windows para que T3 Hermes pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Compartir y acceso cuando la distro de WSL esté arreglada.",
-  "59ec01e9613c8b51": "Otro servidor de T3 Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3-hermes update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3-hermes service uninstall` y, si quieres, reinstálalo con `t3-hermes service install` desde una CLI actual. Usa `npx t3-hermes@nightly` si falta `t3-hermes` o está desactualizado, y pasa `--base-dir` con el directorio de T3 del servicio a cada comando. Después vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución.",
-  "40f87dcad1eebefd": [
+  "2d5bb9013b044daa": [
+    "Otro servidor de T3 Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3-hermes update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3-hermes service uninstall` y, si quieres, reinstálalo con `t3-hermes service install` desde una CLI actual. Usa `npx t3-hermes@nightly` si falta `t3-hermes` o está desactualizado, y pasa `",
+    ["flag"],
+    "` a cada comando. Después vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución."
+  ],
+  "57be9f7a42648d60": [
     "El servicio en segundo plano de T3 Code está usando este directorio de T3 (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
     ", versión ",
     ["version"],
-    "). Detenlo con `t3-hermes service uninstall`, pasando `--base-dir` con este directorio de T3, y vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución."
+    "). Detenlo con `",
+    ["command"],
+    "` y vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución."
   ],
-  "357f4aac269ba7ad": [
+  "80084991dd33eae6": [
     "El servicio en segundo plano de T3 Code está usando este directorio de T3 (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
-    "). Detenlo con `t3-hermes service uninstall`, pasando `--base-dir` con este directorio de T3, y vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución."
+    "). Detenlo con `",
+    ["command"],
+    "` y vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución."
   ],
+  "6a7f03ca4eef6fcb": "Se usa el backend de Windows para que T3 Hermes pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Compartir y acceso cuando la distro de WSL esté arreglada.",
+  "59ec01e9613c8b51": "Otro servidor de T3 Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3-hermes update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3-hermes service uninstall` y, si quieres, reinstálalo con `t3-hermes service install` desde una CLI actual. Usa `npx t3-hermes@nightly` si falta `t3-hermes` o está desactualizado, y pasa `--base-dir` con el directorio de T3 del servicio a cada comando. Después vuelve a abrir T3 Code. También puedes definir otro T3HERMES_HOME y emparejarte con el servidor en ejecución.",
   "a6b7a13096249ffc": [
     "Otro servidor de T3 Code (por ejemplo, `t3-hermes serve` o uno iniciado por SSH) está usando este directorio de T3 (PID ",
     ["pid"],

@@ -6,6 +6,11 @@
       "neededFor": "Hermes homes whose config runs tools on an SSH host without copying credentials, skills, or cache to it.",
       "versions": [
         {
+          "hermesCommit": "4596a3ebbf5a7a1f849062dbbe60d587a288d00c",
+          "hermesCommitDate": "2026-12-16T11:39:47Z",
+          "file": "acp-central-ssh-execution/4596a3ebbf5a.patch"
+        },
+        {
           "hermesCommit": "db9f3792a806c77e907e30e0c21784c1f1164894",
           "hermesCommitDate": "2026-12-10T17:51:38Z",
           "file": "acp-central-ssh-execution/db9f3792a806.patch"
@@ -319,6 +324,11 @@
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
         {
+          "hermesCommit": "4596a3ebbf5a7a1f849062dbbe60d587a288d00c",
+          "hermesCommitDate": "2026-12-16T11:39:47Z",
+          "file": "acp-command-approval/4596a3ebbf5a.patch"
+        },
+        {
           "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
           "hermesCommitDate": "2026-12-08T10:14:17Z",
           "file": "acp-command-approval/9dcc0aec470f.patch"
@@ -355,6 +365,11 @@
       "title": "Subagent models and follow-ups",
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
+        {
+          "hermesCommit": "4596a3ebbf5a7a1f849062dbbe60d587a288d00c",
+          "hermesCommitDate": "2026-12-16T11:39:47Z",
+          "file": "acp-subagent-model-continue/4596a3ebbf5a.patch"
+        },
         {
           "hermesCommit": "f66040252c5b74ba8e4529f36663907f4ed063fa",
           "hermesCommitDate": "2026-12-12T21:43:11Z",

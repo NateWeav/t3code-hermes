@@ -20,6 +20,7 @@ import {
   pinOrderKeyBetween,
   resolveSidebarSweepKeys,
   resolveThreadStatusRing,
+  resolveUsageAlertRing,
   resolveThreadStatusPill,
   resolveSidebarDropTarget,
   sidebarMarkerId,
@@ -114,6 +115,21 @@ describe("withoutRemovedCheckout", () => {
     { why: "a removed worktree", thread: worktree, isRepo: false, project: null, to: removed },
   ])("$why", ({ thread, isRepo, project, to }) => {
     expect(withoutRemovedCheckout(thread, { isRepo }, project)).toEqual(to);
+  });
+});
+
+describe("resolveUsageAlertRing", () => {
+  it("breathes orange when low and pulses a deeper orange when spent, never failure red", () => {
+    expect(resolveUsageAlertRing(null)).toBeNull();
+    expect(resolveUsageAlertRing("low")).toMatchObject({
+      kind: "usage-low",
+      motion: "breathe",
+      colorClass: "text-orange-500 dark:text-orange-400",
+    });
+    const out = resolveUsageAlertRing("out");
+    expect(out).toMatchObject({ kind: "usage-out", motion: "alarm" });
+    expect(out?.colorClass).toContain("orange");
+    expect(out?.colorClass).not.toContain("red");
   });
 });
 

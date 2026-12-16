@@ -1159,17 +1159,18 @@ export interface ThreadStatusRing {
 }
 
 /**
- * Fork: a usage alert outranks the status ring. Orange pulses while a window is under its
- * threshold; solid red once it is spent, when nothing more can run on it.
+ * Fork: a usage alert outranks the status ring. Orange breathes while a window is under its
+ * threshold; once it is spent, a deeper orange pulses faster. Both stay clear of the red
+ * failure ring, so a spent quota never reads as a failed run.
  */
 export function resolveUsageAlertRing(level: "low" | "out" | null): ThreadStatusRing | null {
   if (level === null) return null;
   return level === "out"
     ? {
         kind: "usage-out",
-        colorClass: "text-red-500 dark:text-red-400",
+        colorClass: "text-orange-600 dark:text-orange-500",
         dashed: false,
-        motion: "none",
+        motion: "alarm",
       }
     : {
         kind: "usage-low",

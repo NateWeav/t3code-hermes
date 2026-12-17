@@ -634,7 +634,8 @@ version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined 
 (`main`, 2026-12-12) is the same change, with the snapshot re-baselined after upstream moved the
 `google-workspace` skill out of the bundled set (`94d7120b67`). Its `4596a3ebbf` version (`main`,
 2026-12-16) is the same change, with the snapshot re-baselined on upstream's tool-search text
-(`8dd0b8d93b`). Run the patch's
+(`8dd0b8d93b`). Its `c2f4dd97f0` version (`main`, 2026-12-17) is the same change, with the snapshot
+re-baselined on upstream's shorter desktop Claude prompt (`1b495bf270`, `9bbd3b36ae`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

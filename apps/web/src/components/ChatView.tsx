@@ -278,6 +278,7 @@ import {
   useEnvironmentSettings,
 } from "../hooks/useSettings";
 import { useDeadlinePassed, useNowAfterDeadlines } from "../hooks/useDeadline";
+import { useNowMinute } from "../hooks/useNowMinute";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";

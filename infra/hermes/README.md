@@ -398,7 +398,8 @@ its `a15b971039` version (`main`, 2026-11-24) adds the capability after upstream
 2026-12-01) is the same change on `acp-editor-delegation`'s `c700d85c43` version; its `2a99d9c5d7`
 version (`main`, 2026-12-02) is the same on that patch's `2a99d9c5d7` version; its `9dcc0aec47`
 version (`main`, 2026-12-08) is the same on that patch's `9dcc0aec47` version, after upstream closed
-an editor's approval card when the prompt settles elsewhere (`48e5655532`).
+an editor's approval card when the prompt settles elsewhere (`48e5655532`); its `111c23a347` version
+(`main`, 2026-12-17) adds the capability after upstream's `slash-exec-attachments-v1` (`0aa5ca03ed`).
 Restart the Hermes gateway after applying it: the gateway decides the session's tools.
 Run the patch's `tests/acp_adapter/test_gateway_editor_clarify_toolset.py` in a scratch checkout,
 as for `acp-delegation-progress`.
@@ -569,7 +570,9 @@ moved the approval gate (`074383f218`); its `9dcc0aec47` version (`main`, 2026-1
 again on the `9dcc0aec47` versions of the patches it builds on, after upstream ran `device="user"`
 tool calls on the user's computer (`7887037d80`) and closed an editor's approval card when the prompt
 settles elsewhere (`48e5655532`); its `4596a3ebbf` version (`main`, 2026-12-16) is the same change
-after upstream tagged a command approval with the named SSH machine it runs on (`8c3de149ed`).
+after upstream tagged a command approval with the named SSH machine it runs on (`8c3de149ed`); its
+`111c23a347` version (`main`, 2026-12-17) adds the capability after upstream's
+`slash-exec-attachments-v1` (`0aa5ca03ed`) and `acp-editor-clarify`'s `111c23a347` version.
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.

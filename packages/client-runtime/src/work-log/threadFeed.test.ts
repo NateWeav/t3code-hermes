@@ -175,6 +175,16 @@ it("names Hermes skill rows only once the user opts into them", () => {
     name: "release-notes",
   });
   expect(shown ? workEntryRowLabel(shown.workEntry) : null).toBe("Loaded skill release-notes");
+
+  // A cached feed must re-derive when the setting flips on unchanged rows.
+  const cache = createThreadFeedCache();
+  const rows = [projected(userMessage(), 0), { ...row, position: 1 }];
+  const cachedActivity = (agentActivityRows: { skills: boolean; memory: boolean }) =>
+    buildThreadFeed(rows, { agentActivityRows, cache }).flatMap((entry) =>
+      entry.type === "activity-group" ? entry.activities : [],
+    )[0]?.workEntry.agentActivity;
+  expect(cachedActivity({ skills: false, memory: false })).toBeUndefined();
+  expect(cachedActivity({ skills: true, memory: false })).toEqual(shown?.workEntry.agentActivity);
 });
 
 it("shows a compact command as one mobile divider before, during, and after compaction", () => {

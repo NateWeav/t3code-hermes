@@ -3382,6 +3382,7 @@ export function buildThreadFeed(
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
+    previous.agentActivityKey === agentActivityKey &&
     previous.restarts.length > 0
   ) {
     return previous.feed;

@@ -440,6 +440,8 @@ const migrationEntries = [
     "HomeWidgetInlineWorkOutput",
     () => import("./Migrations/149_HomeWidgetInlineWorkOutput.ts"),
   ],
+  [150, "ActiveThreadGroupIndex", () => import("./Migrations/150_ActiveThreadGroupIndex.ts")],
+  [151, "WebhookTaskDueIndex", () => import("./Migrations/151_WebhookTaskDueIndex.ts")],
   // Fork: never add fork migrations here. Any id this fork takes is one upstream
   // will assign later, and the migrator would skip upstream's migration at it
   // (see reconcileForkMigrations).

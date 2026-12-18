@@ -165,7 +165,10 @@ annotation for `bound_tool_progress` in `tools/context.py` (`0229d11868`).
 Its `28e866ada7` version (`main`, 2026-12-18) is the same change after upstream registers every unit
 of a `delegate_task` call before launching any (`03c49b530e`): the finalization observer
 now travels in each unit's registration fields (`_unit_fields`) instead of the removed `_dispatch_admitted`,
-and its test dispatches through those fields rather than the removed `_dispatch_unit`.
+and its test dispatches through those fields rather than the removed `_dispatch_unit`. From this version a
+call is evicted from the viewer's bounded call list only once its children finished (unless every older call
+still has one running), and a child past the per-call cap is never recorded as the call's, so a live
+background child keeps its progress and its approvals keep naming its call.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -648,7 +651,9 @@ version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined 
 `google-workspace` skill out of the bundled set (`94d7120b67`). Its `4596a3ebbf` version (`main`,
 2026-12-16) is the same change, with the snapshot re-baselined on upstream's tool-search text
 (`8dd0b8d93b`). Its `c2f4dd97f0` version (`main`, 2026-12-17) is the same change, with the snapshot
-re-baselined on upstream's shorter desktop Claude prompt (`1b495bf270`, `9bbd3b36ae`). Run the patch's
+re-baselined on upstream's shorter desktop Claude prompt (`1b495bf270`, `9bbd3b36ae`). Its `28e866ada7`
+version (`main`, 2026-12-18) is the same change on `acp-delegation-progress`'s `28e866ada7` version, which checks the
+child cap before the viewer records ownership. Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

@@ -82,10 +82,11 @@ which refuses when it can't tell them apart.
 SSH host without launching T3 or Hermes on that target.
 
 Hermes already has an SSH terminal backend, but its default behavior mirrors local credentials,
-skills, and cache into the remote user's `~/.hermes`. This patch adds
-`terminal.ssh_sync_files: false`, which keeps those files on the central Hermes host. It also keeps
-an ACP session's tools in the profile's remote `terminal.cwd` when T3 reopens the session from a
-different project folder: T3's folder is a path on the central host, which the target does not have.
+skills, and cache into the remote user's `~/.hermes`. Hermes's `terminal.ssh_sync_files: false`
+keeps those files on the central Hermes host. This patch lets such a target go without `scp`, and
+keeps an ACP session's tools in the profile's remote `terminal.cwd` when T3 reopens the session from
+a different project folder: T3's folder is a path on the central host, which the target does not
+have.
 
 The gateway runs the tools from its Hermes home's `config.yaml` (and `.env`). Terminal variables on
 the T3 provider instance never reach it, and a Hermes with only those set runs its tools on the
@@ -113,21 +114,17 @@ HERMES_HOME=/home/aeris/.hermes/profiles/aeris-core
 The remote target needs only SSH, Bash, and the project toolchain (not even `scp`). It does not need
 Node, T3, the Hermes binary, provider credentials, memories, or a `.hermes` directory.
 
-Upstream already carries half of this: `SSHEnvironment` takes `sync_files`, used by Hermes's own SSH
-workspace browser. The patch exposes it as config and keeps ACP tools at the remote cwd. Its
-`da9c2bd62f` version (`main`, 2026-11-18) is the same change, with its test reading the session's
-policy row through upstream's `policy_key` test helper now that the old session store is gone
-(`be3d6affc8`). Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change in `terminal_backends/`, where upstream
-moved the terminal backends (`b85ac0f579`). Its `9dcc0aec47` version (`main`, 2026-12-08) is the
-same change after upstream made the SSH backend drop a silent peer (`d2ecc0d4e7`) and kill timed-out
-commands on the host (`d64bf48142`). Its `db9f3792a8` version (`main`, 2026-12-10) is the same change after
-upstream unified the CLI, gateway, TUI and profile-scope `terminal.*` bridges on one map in
-`hermes_cli/terminal_env.py` (`52dc8158ca`): `ssh_sync_files` joins that map, and its test asserts it
-there instead of in each surface's former copy. Its `4596a3ebbf` version (`main`, 2026-12-16)
-drops its `terminal_backends/backends.py` change, since upstream now passes `ssh_sync_files` to
-`SSHEnvironment` itself for named SSH machines (`8c3de149ed`); upstream still sets it only from a
-machine's overrides, so the patch keeps the `terminal.ssh_sync_files` config key, its env bridge,
-and the ACP remote-cwd change.
+Earlier versions also added the config key itself. Its `2a99d9c5d7` version (`main`,
+2026-12-02) is the change in `terminal_backends/`, where upstream moved the terminal backends
+(`b85ac0f579`). Its `9dcc0aec47` version (`main`, 2026-12-08) is the same change after upstream made
+the SSH backend drop a silent peer (`d2ecc0d4e7`) and kill timed-out commands on the host
+(`d64bf48142`). Its `db9f3792a8` version (`main`, 2026-12-10) adds `ssh_sync_files` to the one
+`terminal.*` bridge map upstream unified in `hermes_cli/terminal_env.py` (`52dc8158ca`). Its
+`4596a3ebbf` version (`main`, 2026-12-16) drops its `terminal_backends/backends.py` change, since
+upstream passes `ssh_sync_files` to `SSHEnvironment` itself (`8c3de149ed`). Its `364f658202`
+version (`main`, 2026-12-18) drops the `terminal.ssh_sync_files` config key, its env bridge, and
+their tests, since upstream now defines and bridges the key on every surface (`9b57a85c8f`); it keeps
+the optional `scp` check and the ACP remote-cwd change.
 
 After applying the patch, stop that home's gateway (`HERMES_HOME=<home> hermes gateway stop`) so the
 next `hermes acp` starts one with the patched code, and restart the T3 Code server. Terminal changes

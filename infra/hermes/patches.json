@@ -6,6 +6,11 @@
       "neededFor": "Hermes homes whose config runs tools on an SSH host without copying credentials, skills, or cache to it.",
       "versions": [
         {
+          "hermesCommit": "364f6582025d4c9c85690e1030924699f175b02d",
+          "hermesCommitDate": "2026-12-18T05:08:39Z",
+          "file": "acp-central-ssh-execution/364f6582025d.patch"
+        },
+        {
           "hermesCommit": "4596a3ebbf5a7a1f849062dbbe60d587a288d00c",
           "hermesCommitDate": "2026-12-16T11:39:47Z",
           "file": "acp-central-ssh-execution/4596a3ebbf5a.patch"
@@ -24,11 +29,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-central-ssh-execution/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-central-ssh-execution/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -51,11 +51,6 @@
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
           "file": "acp-delegation-progress/c700d85c4354.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-delegation-progress/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -88,11 +83,6 @@
           "hermesCommit": "a15b9710395aa1c4858fb6dd9e4c5014c5ced4e9",
           "hermesCommitDate": "2026-11-24T00:15:41Z",
           "file": "acp-editor-delegation/a15b97103955.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-editor-delegation/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -167,11 +157,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-launch-yolo-resume/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-launch-yolo-resume/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -204,11 +189,6 @@
           "hermesCommit": "a15b9710395aa1c4858fb6dd9e4c5014c5ced4e9",
           "hermesCommitDate": "2026-11-24T00:15:41Z",
           "file": "acp-editor-clarify/a15b97103955.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-editor-clarify/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -256,11 +236,6 @@
           "hermesCommit": "502009cc3fe7be2d7bb9a42c1670c14ac0ad9e7b",
           "hermesCommitDate": "2026-11-19T11:31:38Z",
           "file": "acp-terminal-output/502009cc3fe7.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-terminal-output/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -352,11 +327,6 @@
           "hermesCommit": "a15b9710395aa1c4858fb6dd9e4c5014c5ced4e9",
           "hermesCommitDate": "2026-11-24T00:15:41Z",
           "file": "acp-command-approval/a15b97103955.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-command-approval/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -404,11 +374,6 @@
           "hermesCommit": "ccd8fab2fa1d830a46cfeefe47c155d5d6a9aeea",
           "hermesCommitDate": "2026-11-26T03:33:38Z",
           "file": "acp-subagent-model-continue/ccd8fab2fa1d.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-subagent-model-continue/da9c2bd62fa5.patch"
         }
       ]
     },
@@ -460,11 +425,6 @@
           "hermesCommit": "0e8e42164063bf426af328ef94e2001dcaf9db1f",
           "hermesCommitDate": "2026-11-18T11:40:34Z",
           "file": "acp-model-picker-reuse/0e8e42164063.patch"
-        },
-        {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-model-picker-reuse/da9c2bd62fa5.patch"
         }
       ]
     },

@@ -498,8 +498,12 @@ Its `f40cda1702` version (`main`, 2026-12-15) is the same change beside the turn
 upstream now opens as a turn starts (`2906d8f3f6`); `acp-unprompted-turns` and
 `acp-command-approval` stack on it unchanged. Its `7243d96d4d` version (`main`, 2026-12-18) is the
 same change beside the shutdown label upstream now keeps on a Stop latched before a turn adopts its
-agent (`18740c4a4e`); `acp-unprompted-turns` and `acp-command-approval` stack on it unchanged.
-Restart the Hermes gateway after applying it: the gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
+agent (`18740c4a4e`). It also leaves a steer buffered when the turn has no model call left
+(iteration budget spent, or a Stop requested), as upstream's finite-turn gate does, so the finalizer
+hands it back as the next prompt instead of the turn taking it with nothing left to answer it.
+`acp-unprompted-turns` and `acp-command-approval` stack on it unchanged. Restart the Hermes gateway
+after applying it: the gateway runs the turns that read steers. The patch's
+`tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is
 refused. Run it with `tests/agent/test_steer.py`, `tests/agent/test_steer_stop_finalizer.py` and

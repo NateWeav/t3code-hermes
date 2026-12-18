@@ -193,7 +193,7 @@ index 53565c48bd..072d553e18 100644
          self._steer_leftover_voices = [part.voice for part in leftover]  # voice_turn_route.note_leftover_aside
          return "\n".join(part.text for part in leftover) or None
 diff --git a/agent/turn_stop_gates.py b/agent/turn_stop_gates.py
-index 28d91861d8..13000c35ae 100644
+index 28d91861d8..ded0e0ad58 100644
 --- a/agent/turn_stop_gates.py
 +++ b/agent/turn_stop_gates.py
 @@ -1,10 +1,11 @@
@@ -227,7 +227,7 @@ index 28d91861d8..13000c35ae 100644
      are user-role rows appended only after the assistant answer row, so role alternation
      holds. Hook lookups are imported lazily from their origin modules (tests patch them
      there)."""
-@@ -234,6 +236,28 @@ def apply_stop_gates(
+@@ -234,6 +236,31 @@ def apply_stop_gates(
              "(kanban_complete/kanban_request_review/kanban_block) — nudging to finish"
          )
          return verdict
@@ -235,8 +235,11 @@ index 28d91861d8..13000c35ae 100644
 +    # Last, so no gate continues the turn after intake closed: a steer sent while the model wrote this
 +    # answer. Like the late-LSP note, the answer stays as a durable interim row and the steer becomes
 +    # its own user row, so the model answers it in this turn instead of a follow-up turn.
++    # With no model call left to answer it, the steer stays buffered and the finalizer hands it back.
++    from agent.turn_finite_completions import _can_continue_turn
++
 +    _drain = getattr(agent, "_drain_final_steer", None)
-+    _steer = _drain() if callable(_drain) else None
++    _steer = _drain() if callable(_drain) and _can_continue_turn(agent) else None
 +    if isinstance(_steer, str) and _steer:
 +        from agent.voice_turn_route import spoken_steer_row
 +
@@ -485,7 +488,7 @@ index d9725145c0..0b4d6afb37 100644
          steered_requests = _scripted(agent, script)
          second = agent.run_conversation("second task", conversation_history=first["messages"])
 diff --git a/tests/agent/test_steer_stop_finalizer.py b/tests/agent/test_steer_stop_finalizer.py
-index f5d1689bca..8c8988a447 100644
+index f5d1689bca..74d437bae4 100644
 --- a/tests/agent/test_steer_stop_finalizer.py
 +++ b/tests/agent/test_steer_stop_finalizer.py
 @@ -113,17 +113,23 @@ def test_user_stop_during_finalizer_cleanup_schedules_no_new_prompt(tmp_path):
@@ -547,6 +550,35 @@ index f5d1689bca..8c8988a447 100644
      finally:
          db.close()
  
+@@ -192,3 +203,28 @@ def test_stop_arriving_during_turn_end_settlement_is_not_cleared(tmp_path, end_t
+         assert agent.withdraw_steer("transfer-1") is True  # never read: its owner still withdraws it
+     finally:
+         db.close()
++
++
++def test_steer_sent_during_the_last_allowed_model_call_is_handed_back(tmp_path):
++    """No model call is left to answer a steer the final answer missed: it comes back as the next prompt."""
++    db = SessionDB(tmp_path / "state.db")
++    try:
++        agent = _agent(db)
++        agent.max_iterations = 1
++        requests = []
++
++        def call(api_kwargs):
++            assert agent.steer("accepted steer") is True
++            assert agent.steer("accepted steer", ticket="transfer-1") is True
++            requests.append(api_kwargs["messages"])
++            return _mock_response(content="finished")
++
++        agent._interruptible_api_call = call
++        result = agent.run_conversation("first")
++        assert len(requests) == 1
++        assert result["final_response"] == "finished"
++        assert not any(STEER_MARKER_OPEN in str(m.get("content")) for m in result["messages"])
++        assert result.get("pending_steer") == "accepted steer"
++        assert agent.withdraw_steer("transfer-1") is True, "unread: its owner reclaims it"
++    finally:
++        db.close()
 diff --git a/tests/agent/test_voice_turn_route.py b/tests/agent/test_voice_turn_route.py
 index 84dcfdf968..c401c94945 100644
 --- a/tests/agent/test_voice_turn_route.py

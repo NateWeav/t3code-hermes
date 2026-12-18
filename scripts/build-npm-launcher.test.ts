@@ -346,7 +346,7 @@ fs.readFileSync = (file, ...rest) => {
         yield* fs.remove(path.join(staleOnlyDir, "t3"));
         const repaired = yield* run(process.execPath, [launcher, "--version"], {
           cwd: root,
-          env: { ...env, T3CODE_HOME: staleOnlyHome },
+          env: { ...env, T3HERMES_HOME: staleOnlyHome },
         });
         assert.equal(repaired.stdout.trim(), VERSION, repaired.stderr);
         assert.equal(repaired.exitCode, 0);

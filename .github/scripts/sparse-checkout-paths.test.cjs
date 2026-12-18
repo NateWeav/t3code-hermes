@@ -34,8 +34,10 @@ function sparseJobs(workflow, tracked) {
             .filter(Boolean)
         : [inline];
       const files = new Set();
-      for (const line of block.replace(listed, "").split("\n")) {
-        const text = line.trim();
+      const body = block.replace(listed, "").replace(/\\\n\s*/g, " ");
+      for (const line of body.split("\n")) {
+        // Pathspecs after `git diff/log --` are read from history, not the checkout.
+        const text = line.trim().replace(/(\bgit\s+(?:diff|log)\b.*?\s)--\s.*$/, "$1");
         // Comments and messages name files for people, not for the step to read.
         if (/^(#|echo\b|printf\b|core\.(debug|info|notice|warning|error)\()/.test(text)) continue;
         for (const token of text.match(/[\w.@/-]+/g) ?? []) {
@@ -97,6 +99,8 @@ jobs:
           node scripts/kept.ts
           bash scripts/verify.sh
           echo "see docs/guide.md" >&2
+          git diff --name-only HEAD^1 HEAD -- \\
+            scripts/verify.sh docs/guide.md
           jq .version package.json
   cone:
     steps:

@@ -198,6 +198,11 @@
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
         {
+          "hermesCommit": "7243d96d4d07acd5cd4537120da11ed61cd4a16a",
+          "hermesCommitDate": "2026-12-18T12:50:40Z",
+          "file": "acp-terminal-output/7243d96d4d07.patch"
+        },
+        {
           "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
           "hermesCommitDate": "2026-12-08T10:14:17Z",
           "file": "acp-terminal-output/9dcc0aec470f.patch"
@@ -244,6 +249,11 @@
       "title": "Steering a running turn",
       "neededFor": "A message you send while Hermes is working reaching the running turn, as it does for Claude and Codex. Without it, T3 stops the turn and starts it again with your message.",
       "versions": [
+        {
+          "hermesCommit": "7243d96d4d07acd5cd4537120da11ed61cd4a16a",
+          "hermesCommitDate": "2026-12-18T12:50:40Z",
+          "file": "acp-active-steering/7243d96d4d07.patch"
+        },
         {
           "hermesCommit": "f40cda1702fdb63bb2cbd82ec4744b5778a7d0eb",
           "hermesCommitDate": "2026-12-15T22:47:22Z",
@@ -433,6 +443,11 @@
       "title": "Context length reuse",
       "neededFor": "Faster thread starts on a custom model endpoint that publishes no context length. Without it, Hermes asks the endpoint for the model's context window on every agent build, and a new thread waits for those requests, several seconds when the endpoint is slow to answer.",
       "versions": [
+        {
+          "hermesCommit": "7243d96d4d07acd5cd4537120da11ed61cd4a16a",
+          "hermesCommitDate": "2026-12-18T12:50:40Z",
+          "file": "acp-context-length-reuse/7243d96d4d07.patch"
+        },
         {
           "hermesCommit": "6c0c00d8fa7b162b282155d4a40be26a01dfda7f",
           "hermesCommitDate": "2026-12-10T19:03:17Z",

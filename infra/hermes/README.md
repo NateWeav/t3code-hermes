@@ -451,6 +451,8 @@ same `with` that binds the live-output sink.
 Its `9dcc0aec47` version (`main`, 2026-12-08) is the same change after upstream fired `on_tool_start`
 just before that `with` (`2b76d088da`), and stacks on the `9dcc0aec47` versions of
 `acp-editor-delegation` and `acp-editor-clarify`.
+Its `7243d96d4d` version (`main`, 2026-12-18) is the same change after upstream replaced the data-use
+collector in that `with` with one that carries all of a call's dispatch facts (`b3b4d4ab1a`).
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch
@@ -494,8 +496,14 @@ steer after a tool batch, so a spoken one stays a voice aside. Its Stop test rea
 and upstream's test of asides a voice turn ended before taking opens intake as a running turn has it.
 Its `f40cda1702` version (`main`, 2026-12-15) is the same change beside the turn-completion observer
 upstream now opens as a turn starts (`2906d8f3f6`); `acp-unprompted-turns` and
-`acp-command-approval` stack on it unchanged. Restart the Hermes gateway after applying it: the
-gateway runs the turns that read steers. The patch's `tests/acp_adapter/test_gateway_active_steer.py`
+`acp-command-approval` stack on it unchanged. Its `7243d96d4d` version (`main`, 2026-12-18) is the
+same change beside the shutdown label upstream now keeps on a Stop latched before a turn adopts its
+agent (`18740c4a4e`). It also leaves a steer buffered when the turn has no model call left
+(iteration budget spent, or a Stop requested), as upstream's finite-turn gate does, so the finalizer
+hands it back as the next prompt instead of the turn taking it with nothing left to answer it.
+`acp-unprompted-turns` and `acp-command-approval` stack on it unchanged. Restart the Hermes gateway
+after applying it: the gateway runs the turns that read steers. The patch's
+`tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
 after its prompt reaches that turn, which makes no tool call, and one sent after the turn ended is
 refused. Run it with `tests/agent/test_steer.py`, `tests/agent/test_steer_stop_finalizer.py` and
@@ -700,7 +708,9 @@ it would hand the next turn a guess. An offline read still reuses a window a tur
 now records such a match as unconfirmed so it is never saved as the endpoint's window (`6ef8804be7`,
 `400d4920ca`), and the memo replays that mark, as it replays a default's, on each reuse. Its
 `6c0c00d8fa` version (`main`, 2026-12-10) is the same change beside upstream's relocated llama.cpp
-`/props` probe (`63d0b2bfe1`). Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
+`/props` probe (`63d0b2bfe1`). Its `7243d96d4d` version (`main`, 2026-12-18) is the same change
+after upstream moved `parse_context_limit_from_error` to `agent/model_metadata_cache.py`
+(`e5e153dfe6`). Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
 as for `acp-delegation-progress`.
 
 ## `acp-background-processes`

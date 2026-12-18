@@ -486,10 +486,10 @@ index 0000000000..daf9f33f56
 +    assert complete.status == "completed" and complete.raw_output == result
 diff --git a/tests/acp_adapter/test_gateway_delegation_progress.py b/tests/acp_adapter/test_gateway_delegation_progress.py
 new file mode 100644
-index 0000000000..345478b347
+index 0000000000..ce0addf607
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_delegation_progress.py
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,502 @@
 +"""Subagent progress reaches an editor through ``hermes acp``, which is a viewer of the gateway daemon.
 +
 +The owner publishes each child's ``subagent.*`` frame (``gateway/local_viewer_events.py``); the viewer projects it
@@ -513,7 +513,7 @@ index 0000000000..345478b347
 +from acp_adapter.gateway_server import GatewayACPAgent
 +from acp_adapter.server import HermesACPAgent
 +from agent.subagents import background as ad
-+from agent.subagents.batch import _dispatch_unit
++from agent.subagents.batch import _run_registered_unit, _unit_fields
 +from agent.subagents.progress import _build_child_progress_callback
 +from agent.subagents.registry import _register_subagent, _unregister_subagent
 +from agent.tool_executor import _dispatch_authorized_once, _ManagedToolResult, _ToolCallRef
@@ -794,8 +794,10 @@ index 0000000000..345478b347
 +            children.append(owner.child(index, task["goal"], delegation_id=delegation_id))
 +        unit = SimpleNamespace(
 +            children=[(i, tasks[i], c) for i, c in enumerate(children)], task_list=tasks, context=None,
-+            top_role="leaf", creds={"model": "test/parent"}, live_writers=[])
-+        return json.dumps(_dispatch_unit(unit, delegation_id, None, {"session_key": ""}))
++            top_role="leaf", creds={"model": "test/parent"}, live_writers=[], unit_id=delegation_id)
++        return json.dumps(ad.dispatch_async_delegation_batch(
++            goals=list(goals), context=None, toolsets=None, role="leaf", session_key="",
++            runner=lambda: _run_registered_unit(unit), **_unit_fields(unit, delegation_id)))
 +
 +    args = delegate_args(*goals)
 +    result = run_as_tool_call(owner, "call_1", args, dispatch)

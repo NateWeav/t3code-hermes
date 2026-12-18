@@ -164,7 +164,8 @@ Its `748600bffe` version (`main`, 2026-12-04) is the same change beside upstream
 annotation for `bound_tool_progress` in `tools/context.py` (`0229d11868`).
 Its `28e866ada7` version (`main`, 2026-12-18) is the same change after upstream registers every unit
 of a `delegate_task` call before launching any (`03c49b530e`): the finalization observer
-now travels in each unit's registration fields (`_unit_fields`) instead of the removed `_dispatch_admitted`.
+now travels in each unit's registration fields (`_unit_fields`) instead of the removed `_dispatch_admitted`,
+and its test dispatches through those fields rather than the removed `_dispatch_unit`.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 

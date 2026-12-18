@@ -65,6 +65,11 @@
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
         {
+          "hermesCommit": "7beccd595945a797f6be1877958b9ae859261be0",
+          "hermesCommitDate": "2026-12-18T19:08:35Z",
+          "file": "acp-editor-delegation/7beccd595945.patch"
+        },
+        {
           "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
           "hermesCommitDate": "2026-12-08T10:14:17Z",
           "file": "acp-editor-delegation/9dcc0aec470f.patch"

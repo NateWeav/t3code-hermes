@@ -1,5 +1,5 @@
 diff --git a/acp_adapter/gateway_delegation.py b/acp_adapter/gateway_delegation.py
-index 32e33a80e8..ed87f86734 100644
+index 32e33a80e8..8b9b293ea1 100644
 --- a/acp_adapter/gateway_delegation.py
 +++ b/acp_adapter/gateway_delegation.py
 @@ -6,7 +6,8 @@ call carrying a bounded per-child snapshot in ``raw_output["hermesDelegation"]``
@@ -12,7 +12,7 @@ index 32e33a80e8..ed87f86734 100644
  """
  from __future__ import annotations
  
-@@ -50,9 +51,11 @@ class DelegationProgress:
+@@ -50,9 +51,12 @@ class DelegationProgress:
          self.parents = {}  # (session, tool_call_id) -> {"children": {child key: state}, "ids": {subagent_id}}
          self.owners = {}  # (session, subagent_id) -> parent key
  
@@ -21,12 +21,13 @@ index 32e33a80e8..ed87f86734 100644
          self._forget((sid, call_id))
 -        self.parents[(sid, call_id)] = {"children": {}, "ids": set()}
 +        named = args.get("subagent_id") if isinstance(args, dict) else None
-+        continues = named if isinstance(named, str) and str(args.get("action") or "").strip().lower() == "continue" else None
++        continuing = isinstance(named, str) and str(args.get("action") or "").strip().lower() == "continue"
++        continues = named.strip() if continuing else None  # as continue_subagent resolves it
 +        self.parents[(sid, call_id)] = {"children": {}, "ids": set(), "continues": continues}
          if len(self.parents) > _MAX_PARENTS:
              # Evict the oldest call whose children all finished, so a live background child keeps its owner;
              # only when every older call still has one running does the oldest go regardless.
-@@ -88,8 +91,12 @@ class DelegationProgress:
+@@ -88,8 +92,12 @@ class DelegationProgress:
          if child_key not in children and len(children) >= _MAX_CHILDREN:
              return None
          if subagent_id is not None:
@@ -69,7 +70,7 @@ index 7b75fa11b5..10ab1a9230 100644
      "goal", "context", "index", "output_schema", "images", "group", "role", "toolsets",
      "acp_command", "acp_args", "provider", "model", "base_url", "api_key", "api_mode",
 diff --git a/agent/subagents/routes.py b/agent/subagents/routes.py
-index 1f535e2229..86191757a4 100644
+index 1f535e2229..f8c34f01f9 100644
 --- a/agent/subagents/routes.py
 +++ b/agent/subagents/routes.py
 @@ -40,8 +40,9 @@ class TaskRoute:
@@ -84,7 +85,7 @@ index 1f535e2229..86191757a4 100644
      request: Optional[dict[str, Any]] = None
      # A route's standing instructions (appended to the child's system prompt) and its toolset cap (intersected
      # with the parent's: narrowing only). Inspired by Muse Code's custom agent definitions (prompt + tools).
-@@ -336,6 +337,90 @@ def _route_one(provider: DelegationProvider, declared: dict[str, dict[str, Any]]
+@@ -336,6 +337,94 @@ def _route_one(provider: DelegationProvider, declared: dict[str, dict[str, Any]]
          raise DelegationRouteError(f"Task {index}: delegation backend '{provider.name}' failed: {exc}") from exc
  
  
@@ -150,6 +151,10 @@ index 1f535e2229..86191757a4 100644
 +        raise DelegationRouteError(
 +            f"Task {index}: your administrator sets the subagent model ({pinned} in the managed config), so a "
 +            f"task cannot name one. Omit 'model'.")
++    if route.get("profile"):
++        raise DelegationRouteError(
++            f"Task {index}: subagents run as profile '{route['profile']}', which picks their model, so a task "
++            f"cannot name one. Omit 'model'.")
 +    try:
 +        rows = _routable_models(parent_agent)
 +    except Exception as exc:
@@ -175,7 +180,7 @@ index 1f535e2229..86191757a4 100644
  def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, Any], parent_agent: Any,
                          ) -> tuple[list[TaskRoute], Optional[str]]:
      """One :class:`TaskRoute` per task from the backend the session's ``delegate_task`` was built from (else
-@@ -356,7 +441,10 @@ def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, An
+@@ -356,7 +445,10 @@ def resolve_task_routes(task_list: list[dict[str, Any]], config: Mapping[str, An
          try:
              route = _route_one(provider, declared, i, task, config)
              _check_backend_effort(i, route, config)
@@ -189,10 +194,10 @@ index 1f535e2229..86191757a4 100644
                  from agent.subagents.toolsets import route_cap_error
 diff --git a/tests/acp_adapter/test_gateway_delegation_continue.py b/tests/acp_adapter/test_gateway_delegation_continue.py
 new file mode 100644
-index 0000000000..6090155f5c
+index 0000000000..754c9221ec
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_delegation_continue.py
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,147 @@
 +"""``delegate_task(action="continue")`` reaches an editor through ``hermes acp``, the gateway viewer.
 +
 +Hermes runs a finished child again on its own session; the viewer reports that run on the ``continue`` call, so an
@@ -302,7 +307,8 @@ index 0000000000..6090155f5c
 +
 +
 +@pytest.mark.asyncio
-+async def test_a_finished_child_answers_a_follow_up_on_its_own_session(tmp_path, registry, children):
++@pytest.mark.parametrize("pad", ["", " "], ids=["exact-id", "padded-id"])
++async def test_a_finished_child_answers_a_follow_up_on_its_own_session(tmp_path, registry, children, pad):
 +    async with editor_session() as (agent, owner, updates, settle):
 +        assert type(agent) is GatewayACPAgent  # what `hermes acp` builds
 +        arm(owner, tmp_path)
@@ -310,7 +316,8 @@ index 0000000000..6090155f5c
 +        (subagent_id,) = spawned["subagent_ids"]
 +        registry.run(0)
 +
-+        follow_up = {"action": "continue", "subagent_id": subagent_id, "message": "Reply with exactly: A_SECOND"}
++        follow_up = {"action": "continue", "subagent_id": f"{pad}{subagent_id}{pad}",
++                     "message": "Reply with exactly: A_SECOND"}
 +        continued = call(owner, "call_2", **follow_up)
 +        assert continued["status"] == "dispatched" and continued["subagent_ids"] == [subagent_id]
 +        registry.run(1)
@@ -447,10 +454,10 @@ index e3e3296642..4502cac0b9 100644
                "properties": {},
 diff --git a/tests/gateway/test_delegation_task_model.py b/tests/gateway/test_delegation_task_model.py
 new file mode 100644
-index 0000000000..7fe85c32fd
+index 0000000000..593ec79328
 --- /dev/null
 +++ b/tests/gateway/test_delegation_task_model.py
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,221 @@
 +"""A ``delegate_task`` task's own ``model``, on the gateway path.
 +
 +A gateway session's agent runs ``delegate_task`` from its turn, and the turn publishes each child's
@@ -658,6 +665,20 @@ index 0000000000..7fe85c32fd
 +
 +    assert (chosen["model"], chosen["base_url"]) == ("qwen3-local", LOCAL)
 +    assert (default["model"], default["base_url"]) == ("claude-sonnet-5-5", PROXY)
++
++
++def test_a_profile_route_refuses_a_task_model(profile):
++    """A ``delegation.profile`` child runs on that profile's own model, which would silently override a task's
++    ``model``: the task is refused instead (``default`` is this profile, whose model is claude-haiku-5-5)."""
++    profile(delegation={"profile": "default"})
++    result, (routed,) = Owner().delegate([
++        {"goal": "a task naming its own model", "model": "qwen3-local"},
++        {"goal": "a task taking the profile's model"},
++    ])
++
++    (refused,) = result["refused"]
++    assert refused["task_index"] == 0 and "subagents run as profile 'default'" in refused["error"]
++    assert routed["model"] == "claude-haiku-5-5"
 diff --git a/tools/delegate_task_tool.py b/tools/delegate_task_tool.py
 index 37a7affe67..1628aa615c 100644
 --- a/tools/delegate_task_tool.py

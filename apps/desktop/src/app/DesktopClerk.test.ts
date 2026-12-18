@@ -44,10 +44,10 @@ import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopClerk from "./DesktopClerk.ts";
+import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopPreReadyFileSystem from "./DesktopPreReadyFileSystem.ts";
-import * as DesktopState from "./DesktopState.ts";
 
 const ignoreWebLinks = DesktopWebLinks.DesktopWebLinks.of({
   receive: () => Effect.void,
@@ -222,10 +222,63 @@ describe("DesktopClerk", () => {
         Effect.provideService(ElectronApp.ElectronApp, electronApp),
         Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
         Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+        Effect.provide(DesktopState.layer),
         Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
       );
     },
   );
+
+  it.effect("reopens a launch that arrives while shutdown has closed every window", () => {
+    storageMock.mockReturnValue(storageAdapter);
+    createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const relaunches: Array<unknown> = [];
+    const reveal = vi.fn();
+    const revealed = Promise.withResolvers<void>();
+    const electronApp = {
+      on: (eventName: string, listener: (...args: unknown[]) => void) =>
+        Effect.sync(() => {
+          listeners.set(eventName, listener);
+        }),
+      relaunch: (options: unknown) => Effect.sync(() => relaunches.push(options)),
+    } as unknown as ElectronApp.ElectronApp["Service"];
+    const electronWindow = {
+      currentMainOrFirst: Effect.succeedSome({ id: 1 }),
+      reveal: () =>
+        Effect.sync(() => {
+          reveal();
+          revealed.resolve();
+        }),
+    } as unknown as ElectronWindow.ElectronWindow["Service"];
+    const launcher = { stageLabel: "Dev", execPath: "/opt/T3 Code/t3code" };
+
+    return Effect.gen(function* () {
+      const clerk = yield* DesktopClerk.DesktopClerk;
+      const state = yield* DesktopState.DesktopState;
+      yield* clerk.configure();
+      // A restart or update install also sets quitting, but keeps the window and owns the exit.
+      yield* Ref.set(state.quitting, true);
+      listeners.get("second-instance")!({}, ["t3code"], "/tmp", launcher);
+      yield* Effect.promise(() => revealed.promise);
+      assert.deepEqual(relaunches, []);
+      assert.equal(reveal.mock.calls.length, 1);
+
+      yield* Ref.set(state.quitClosedWindows, true);
+      listeners.get("second-instance")!({}, ["t3code", "--flag"], "/tmp", launcher);
+      listeners.get("second-instance")!({}, ["t3code", "--again"], "/tmp", launcher);
+
+      assert.deepEqual(relaunches, [{ execPath: launcher.execPath, args: ["--flag"] }]);
+      assert.equal(reveal.mock.calls.length, 1);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layerDesktopClerk(true, [], "darwin", undefined, undefined, listeners)),
+      Effect.provideService(ElectronApp.ElectronApp, electronApp),
+      Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
+      Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+      Effect.provide(DesktopState.layer),
+      Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
+    );
+  });
 
   it.effect("delivers each queued startup link once, before later links", () => {
     storageMock.mockReturnValue(storageAdapter);
@@ -265,6 +318,7 @@ describe("DesktopClerk", () => {
         ElectronWindow.ElectronWindow,
         {} as ElectronWindow.ElectronWindow["Service"],
       ),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(
         DesktopWebLinks.DesktopWebLinks,
         DesktopWebLinks.DesktopWebLinks.of({
@@ -276,39 +330,6 @@ describe("DesktopClerk", () => {
           setRendererReady: () => Effect.void,
         }),
       ),
-    );
-  });
-
-  it.effect("does not reveal the window when a second instance launches during quit", () => {
-    storageMock.mockReturnValue(storageAdapter);
-    createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
-    const listeners = new Map<string, (...args: unknown[]) => void>();
-    const reveal = vi.fn();
-    const electronApp = {
-      on: (eventName: string, listener: (...args: unknown[]) => void) =>
-        Effect.sync(() => {
-          listeners.set(eventName, listener);
-        }),
-    } as unknown as ElectronApp.ElectronApp["Service"];
-    const electronWindow = {
-      currentMainOrFirst: Effect.succeedSome({ id: 1 }),
-      reveal: () => Effect.sync(reveal),
-    } as unknown as ElectronWindow.ElectronWindow["Service"];
-
-    return Effect.gen(function* () {
-      const clerk = yield* DesktopClerk.DesktopClerk;
-      const state = yield* DesktopState.DesktopState;
-      yield* clerk.configure();
-      yield* Ref.set(state.quitting, true);
-      listeners.get("second-instance")!({}, ["t3"]);
-      assert.equal(reveal.mock.calls.length, 0);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(layerDesktopClerk(true, [], "linux", undefined, undefined, listeners)),
-      Effect.provideService(ElectronApp.ElectronApp, electronApp),
-      Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
-      Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
-      Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
     );
   });
 
@@ -431,6 +452,7 @@ describe("DesktopClerk", () => {
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronDialog.ElectronDialog, electronDialog),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
     );
   });
@@ -479,6 +501,7 @@ it.effect(
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
     );
   },
@@ -567,6 +590,7 @@ it.effect.each(["startup", "open-url", "early-second-instance"] as const)(
           ElectronWindow.ElectronWindow,
           {} as ElectronWindow.ElectronWindow["Service"],
         ),
+        Effect.provide(DesktopState.layer),
         Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
       );
     }),
@@ -619,6 +643,7 @@ it.effect("hands web and app links to the renderer and leaves other links alone"
         ElectronWindow.ElectronWindow,
         {} as ElectronWindow.ElectronWindow["Service"],
       ),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(
         DesktopWebLinks.DesktopWebLinks,
         DesktopWebLinks.DesktopWebLinks.of({

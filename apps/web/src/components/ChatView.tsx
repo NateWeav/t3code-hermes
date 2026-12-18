@@ -153,6 +153,7 @@ import {
   resolveThreadSyncPhase,
   shouldShowLoadEarlierControl,
   type CodexFeedbackSubmission,
+  resolveLatestForkTarget,
 } from "@t3tools/client-runtime/state/threads";
 import {
   parseScopedThreadKey,
@@ -324,6 +325,7 @@ import {
 } from "../state/server";
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import {
   resolveProviderMentionSkillsForCwd,
@@ -333,7 +335,7 @@ import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../s
 import {
   type EnvironmentPresentation,
   useEnvironment,
-  useEnvironmentProviders,
+  useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
   usePrimaryEnvironment,
 } from "../state/environments";
@@ -671,7 +673,7 @@ export default function ChatView(props: ChatViewProps) {
     reportFailure: false,
   });
   const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
+  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const primaryEnvironment = usePrimaryEnvironment();
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
@@ -1803,6 +1805,7 @@ export default function ChatView(props: ChatViewProps) {
     clearFor: clearUsageLimitsFor,
   } = useUsageLimitsPanel({
     environmentId,
+    providerEnvironmentId,
     threadKey: routeThreadKey,
     panelKey: usageLimitsKey,
     providerInstanceId: activeProviderInstanceId,
@@ -3157,11 +3160,9 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   // While a question, approval or queued edit owns the composer, its text belongs to that, not the next send.
-  const freshSessionCommandAvailable =
-    freshSessionAvailable &&
-    activePendingApproval === null &&
-    pendingUserInputs.length === 0 &&
-    !queuedRunEdit.isEditing;
+  const canRunThreadCommand =
+    activePendingApproval === null && pendingUserInputs.length === 0 && !queuedRunEdit.isEditing;
+  const freshSessionCommandAvailable = freshSessionAvailable && canRunThreadCommand;
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
   const composerSendHeld = useComposerSendHeld(composerDraftTargetKey);
   const cancelHeldSendStable = useStableCallback(() => {
@@ -3617,6 +3618,32 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget,
       setThreadError,
     });
+  const forkEnabled = Boolean(
+    activeThread &&
+    canRunThreadCommand &&
+    canOperateThread &&
+    !embedded &&
+    !activeEnvironmentUnavailable,
+  );
+  const forkTargetAtom = environmentThreadDetails.latestForkTargetAtom(
+    forkEnabled ? routeThreadDetailRef : null,
+  );
+  const canStillFork = useStableCallback(
+    (draftKey: string) => forkEnabled && composerDraftTargetKey === draftKey,
+  );
+  const forkTarget = useAtomValue(forkTargetAtom);
+  const forkLatest = useStableCallback(async (consumeCommand: () => boolean) => {
+    const target = await resolveLatestForkTarget(
+      appAtomRegistry,
+      forkTargetAtom,
+      threadEnvironment.loadEarlierHistory,
+    );
+    if (currentRouteThreadKeyRef.current !== routeThreadKey) return;
+    if (!target || !canStillFork(composerDraftTargetKey))
+      toastManager.add({ type: "info", title: messages(FORK_UNAVAILABLE) });
+    else if (consumeCommand()) await onForkFromRunStable(target);
+  });
+  const onForkLatest = forkTarget ? forkLatest : undefined;
   const onCompactContext = () => {
     if (compactDisabled) return;
     void sendStandaloneCommand("/compact", gt`Failed to compact context.`);
@@ -3712,6 +3739,7 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationDurationMs,
     keepFullHistory,
     freshSessionAvailable: freshSessionCommandAvailable,
+    onForkLatest,
     resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
@@ -4595,6 +4623,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
+                                onForkLatest={onForkLatest}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
@@ -4875,7 +4904,6 @@ export default function ChatView(props: ChatViewProps) {
                     providerInstanceId: activeProviderInstanceId,
                     model: activeUsageModel,
                     subagents: serverProjection?.subagents ?? EMPTY_SUBAGENTS,
-                    providers: providerStatuses,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}

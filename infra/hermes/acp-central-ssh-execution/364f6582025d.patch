@@ -1,5 +1,5 @@
 diff --git a/gateway/session_mutation_policy.py b/gateway/session_mutation_policy.py
-index ac60a245bed..6dacffd2059 100644
+index ac60a245bed..871eaf6574c 100644
 --- a/gateway/session_mutation_policy.py
 +++ b/gateway/session_mutation_policy.py
 @@ -42,9 +42,10 @@ async def prepare_reasoning(authority, live, payload, prepared):
@@ -15,12 +15,13 @@ index ac60a245bed..6dacffd2059 100644
      from hermes_constants import translate_cwd_for_wsl_backend
      from tui_gateway import git_probe
      old = restore_policy(prepared['snapshot']['receipt']['policy'])
-@@ -57,7 +58,8 @@ async def prepare_workspace(authority, live, payload, prepared):
+@@ -57,7 +58,9 @@ async def prepare_workspace(authority, live, payload, prepared):
          return cwd, git_probe.branch(cwd), git_probe.common_repo_root(cwd)
      cwd, branch, root = await asyncio.to_thread(probe)
      terminal = json.loads(old.terminal_json)
 -    terminal['TERMINAL_CWD'] = cwd
-+    if not keeps_remote_cwd(old.source, terminal):
++    # A TERMINAL_CWD equal to the session's folder is an earlier move's, not a configured remote cwd.
++    if terminal.get('TERMINAL_CWD') == old.cwd or not keeps_remote_cwd(old.source, terminal):
 +        terminal['TERMINAL_CWD'] = cwd
      policy = replace(old, cwd=cwd, terminal_json=json.dumps(terminal))
      return _rebind(authority, prepared, old, policy, git={'branch': branch, 'root': root})
@@ -134,10 +135,10 @@ index 00000000000..aebb0ecba5f
 +        assert 'result' in loaded, loaded
 +        assert _frozen(daemon[0], sid) == (str(second), '/srv/app')
 diff --git a/tests/gateway/test_session_resume_config_refresh.py b/tests/gateway/test_session_resume_config_refresh.py
-index 463c2966501..dec67b61e41 100644
+index 463c2966501..4eda6e0cafd 100644
 --- a/tests/gateway/test_session_resume_config_refresh.py
 +++ b/tests/gateway/test_session_resume_config_refresh.py
-@@ -277,6 +277,44 @@ async def test_resume_keeps_a_moved_workspace_on_a_backend_with_its_own_cwd(tmp_
+@@ -277,6 +277,47 @@ async def test_resume_keeps_a_moved_workspace_on_a_backend_with_its_own_cwd(tmp_
          store.close_all_db_handles()
  
  
@@ -150,22 +151,25 @@ index 463c2966501..dec67b61e41 100644
 +async def test_an_editor_move_keeps_an_ssh_backends_configured_remote_cwd(
 +        tmp_path, monkeypatch, source, remote_cwd, expected):
 +    """An ACP editor names a folder on the gateway host. An ssh backend configured with its own ``terminal.cwd``
-+    keeps that remote directory through the move and the resume refresh that follows; the policy cwd still moves."""
++    keeps that remote directory through each move and the resume refresh that follows; the policy cwd still
++    moves. Without one, the terminal follows every move, not just the first."""
 +    home = _home(monkeypatch)
 +    remote = 'terminal: {backend: ssh, ssh_host: box.invalid, ssh_user: me%s}\n' % (
 +        f', cwd: {remote_cwd}' if remote_cwd else '')
 +    (home / 'config.yaml').write_text(BEFORE.replace('terminal: {backend: local}\n', remote))
-+    moved = tmp_path / 'project'
++    first, moved = tmp_path / 'first', tmp_path / 'project'
++    first.mkdir()
 +    moved.mkdir()
 +    store, authority = await _owner_authority(home)
 +    owner = _connect(authority)
 +    later = _connect(authority)
 +    try:
 +        sid = (await _call(owner, 'session.create', request_id='w', source=source, cwd=str(tmp_path)))['session_id']
-+        await _mutate(owner, store, sid, 'move', 'workspace', {'cwd': str(moved)})
-+        policy = _policy(authority, sid)
-+        assert (policy.cwd, json.loads(policy.terminal_json).get('TERMINAL_CWD')) == (
-+            str(moved), str(moved) if expected == 'moved' else expected)
++        for step, folder in enumerate((first, moved)):
++            await _mutate(owner, store, sid, f'move-{step}', 'workspace', {'cwd': str(folder)})
++            policy = _policy(authority, sid)
++            assert (policy.cwd, json.loads(policy.terminal_json).get('TERMINAL_CWD')) == (
++                str(folder), str(folder) if expected == 'moved' else expected)
 +        (home / 'config.yaml').write_text(AFTER.replace('terminal: {backend: docker}\n', remote))
 +        await _call(later, 'session.resume', session_id=sid)
 +        policy = _policy(authority, sid)

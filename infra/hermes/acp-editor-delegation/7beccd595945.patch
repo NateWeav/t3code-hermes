@@ -365,10 +365,10 @@ index caf674a124..f50d8cf0a6 100644
          )
 diff --git a/tests/acp_adapter/test_gateway_editor_delegation.py b/tests/acp_adapter/test_gateway_editor_delegation.py
 new file mode 100644
-index 0000000000..627f697244
+index 0000000000..61379133f2
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_editor_delegation.py
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,216 @@
 +"""An editor that asks for it gets foreground delegation and nested subagents in its ACP sessions.
 +
 +Real gateway daemon, real ``hermes acp`` stdio process (``acp_adapter.entry``, the ``GatewayACPAgent`` viewer),
@@ -550,6 +550,20 @@ index 0000000000..627f697244
 +
 +@pytest.mark.platforms("linux")
 +@pytest.mark.asyncio
++@pytest.mark.parametrize("daemon", [{"delegation": {"gateway_mode": "inline"}}], indirect=True, ids=["inline"])
++async def test_an_inline_profile_still_nests_to_the_depth_the_session_asked_for(daemon, tmp_path, scripted):
++    """The inline tool build skips the session's ``delegate_task`` rewrite, but its depth still freezes there."""
++    scripted.root_call = {"tasks": [{"goal": "LEVEL1_TASK: delegate one level down if you can, then report"}]}
++    async with editor(daemon, tmp_path) as acp:
++        sid = await _session(acp, tmp_path, {"foreground": True, "maxSpawnDepth": 3})
++        reply = await asyncio.wait_for(_prompt(acp, sid), 120)
++        assert reply.get("result", {}).get("stopReason") == "end_turn", reply
++    assert max(call["level"] for call in scripted.calls) == 3
++    assert "LEAF_ANSWER" in _at(scripted, 0)[-1]["results"][-1]
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
 +async def test_stopping_the_turn_stops_its_foreground_subagents(daemon, tmp_path, scripted):
 +    scripted.root_call = {"tasks": [{"goal": "HANG_TASK: take your time"}]}
 +    async with editor(daemon, tmp_path) as acp:
@@ -599,17 +613,18 @@ index 20076fe022..37a7affe67 100644
  _MODEL_HIDDEN_TASK_FIELDS = {"acp_command", "acp_args"}
  
 diff --git a/tools/toolsets.py b/tools/toolsets.py
-index 25a1efed1c..47c38ea3ca 100644
+index 25a1efed1c..574b40930f 100644
 --- a/tools/toolsets.py
 +++ b/tools/toolsets.py
-@@ -548,7 +548,10 @@ def agent_tool_surface(agent: Any, tools: list[dict[str, Any]]) -> list[dict[str
+@@ -548,7 +548,11 @@ def agent_tool_surface(agent: Any, tools: list[dict[str, Any]]) -> list[dict[str
      tools = [tool for tool in tools if (tool.get("function") or {}).get("name") not in drops] if drops else list(tools)
      tools = apply_device_parameter(agent, tools, selected=lambda: _select_tool_names(
          getattr(agent, "enabled_toolsets", None), getattr(agent, "disabled_toolsets", None), quiet_mode=True))
 -    return oneshot_tool_schemas(tools) if agent_is_oneshot(agent) or agent_joins_delegation(agent) else tools
++    from agent.subagents.session_delegation import session_delegation, session_tool_schemas
++    session_delegation(agent)  # freeze the negotiated depth while the build scope is open, inline sessions too
 +    if agent_is_oneshot(agent) or agent_joins_delegation(agent):
 +        return oneshot_tool_schemas(tools)
-+    from agent.subagents.session_delegation import session_tool_schemas
 +    return session_tool_schemas(agent, tools)
  
  

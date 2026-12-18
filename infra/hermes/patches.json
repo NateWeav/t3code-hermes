@@ -65,6 +65,11 @@
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
         {
+          "hermesCommit": "951eee5fbe381659f13a544f92582a9fe0d7b131",
+          "hermesCommitDate": "2026-12-18T20:56:51Z",
+          "file": "acp-editor-delegation/951eee5fbe38.patch"
+        },
+        {
           "hermesCommit": "7beccd595945a797f6be1877958b9ae859261be0",
           "hermesCommitDate": "2026-12-18T19:08:35Z",
           "file": "acp-editor-delegation/7beccd595945.patch"
@@ -355,6 +360,11 @@
       "title": "Subagent models and follow-ups",
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
+        {
+          "hermesCommit": "951eee5fbe381659f13a544f92582a9fe0d7b131",
+          "hermesCommitDate": "2026-12-18T20:56:51Z",
+          "file": "acp-subagent-model-continue/951eee5fbe38.patch"
+        },
         {
           "hermesCommit": "28e866ada7806192857b13ad8eb68d9e262f2dae",
           "hermesCommitDate": "2026-12-18T14:15:52Z",

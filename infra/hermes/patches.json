@@ -38,6 +38,11 @@
       "neededFor": "Live progress for subagents Hermes delegates to. Without it, background subagents show as idle once dispatched.",
       "versions": [
         {
+          "hermesCommit": "28e866ada7806192857b13ad8eb68d9e262f2dae",
+          "hermesCommitDate": "2026-12-18T14:15:52Z",
+          "file": "acp-delegation-progress/28e866ada780.patch"
+        },
+        {
           "hermesCommit": "748600bffe26774373816926246710b2f2475cde",
           "hermesCommitDate": "2026-12-04T22:23:56Z",
           "file": "acp-delegation-progress/748600bffe26.patch"
@@ -346,6 +351,11 @@
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
         {
+          "hermesCommit": "28e866ada7806192857b13ad8eb68d9e262f2dae",
+          "hermesCommitDate": "2026-12-18T14:15:52Z",
+          "file": "acp-subagent-model-continue/28e866ada780.patch"
+        },
+        {
           "hermesCommit": "c2f4dd97f0cc6fa264f2b5ba0effd1f0e1e3f717",
           "hermesCommitDate": "2026-12-17T09:13:31Z",
           "file": "acp-subagent-model-continue/c2f4dd97f0cc.patch"
@@ -392,6 +402,11 @@
       "title": "Subagent approvals",
       "neededFor": "Approvals that show under the subagent that asked, as Codex's do. Without it, a subagent's approval reaches you as if its parent had asked.",
       "versions": [
+        {
+          "hermesCommit": "28e866ada7806192857b13ad8eb68d9e262f2dae",
+          "hermesCommitDate": "2026-12-18T14:15:52Z",
+          "file": "acp-subagent-approvals/28e866ada780.patch"
+        },
         {
           "hermesCommit": "fbf419de31bff71c6d8a1800d65ca05f3414e8ff",
           "hermesCommitDate": "2026-12-16T21:08:44Z",

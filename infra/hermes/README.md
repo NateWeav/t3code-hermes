@@ -162,6 +162,9 @@ Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with its test 
 `terminal_backends/` (`ea4f672368`), since Hermes's test suite refuses moved module names.
 Its `748600bffe` version (`main`, 2026-12-04) is the same change beside upstream's return-type
 annotation for `bound_tool_progress` in `tools/context.py` (`0229d11868`).
+Its `28e866ada7` version (`main`, 2026-12-18) is the same change after upstream registers every unit
+of a `delegate_task` call before launching any (`03c49b530e`): the finalization observer
+now travels in each unit's registration fields (`_unit_fields`) instead of the removed `_dispatch_admitted`.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -256,7 +259,8 @@ elsewhere (`48e5655532`): the subagent `_meta` now passes through that helper to
 `request_permission`. Its `fbf419de31` version (`main`, 2026-12-16) is the same change after
 upstream gave `delegated_child_context` a keyword-only `delegation_id` that keeps a child's
 execute_code kernels across compression (`9da81b60af`, `41ded8e316`): `subagent_id` is now a
-keyword beside it.
+keyword beside it. Its `28e866ada7` version (`main`, 2026-12-18) is the same change beside upstream's
+restored-prompt deadline stamps in `gateway/session_pending_controls.py` (`ffd59c92cb`).
 
 ## `acp-fast-mode`
 

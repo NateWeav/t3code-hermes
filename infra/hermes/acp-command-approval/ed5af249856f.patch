@@ -119,7 +119,7 @@ index 7df3ed38bc..f44852e242 100644
      """True for an interactive CLI/ACP session (contextvar first, env fallback)."""
      ctx_val = _hermes_interactive_ctx.get()
 diff --git a/approval/gate.py b/approval/gate.py
-index ef2aff3df9..f40e21d942 100644
+index ef2aff3df9..2fad8d84d3 100644
 --- a/approval/gate.py
 +++ b/approval/gate.py
 @@ -1106,7 +1106,7 @@ def _human_decision(spec: _GateSpec, *, description: str, pattern_key: str, **as
@@ -149,21 +149,20 @@ index ef2aff3df9..f40e21d942 100644
                  "allow_session": not one_shot,
              }
              if smart_denied:
-@@ -1546,6 +1546,13 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
+@@ -1546,6 +1546,12 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
  
      session_key = get_current_session_key()
      findings = _command_findings(command)
 +    # An ACP editor that asked for approvals consents to every command, as to every edit. Only the
 +    # session's own turn can reach it: a delegated child or side task has no notifier and keeps the rule above.
-+    editor_asks = (not findings and approval_context.editor_asks_before_commands()
-+                   and _gateway_notify_cb(session_key) is not None)
-+    if editor_asks:
++    editor_asks = approval_context.editor_asks_before_commands() and _gateway_notify_cb(session_key) is not None
++    if editor_asks and not findings:
 +        # Per command, so "Allow for session" covers that command only.
 +        findings = [("editor_command:" + hashlib.sha256(command.encode("utf-8")).hexdigest()[:16], "shell command")]
      scopes = {key: _approval_scope(session_key, key) for key, _ in findings}
      pending = _pending_findings(findings, lambda key: scopes[key] is not None)
      if pending is None:
-@@ -1554,7 +1561,8 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
+@@ -1554,7 +1560,8 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
      from tools.user_device.binding import current_machine_id  # health: allow PLC0415 -- breaks circular import with tools.terminal_tool
      if machine_id := current_machine_id():
          description = f"[machine: {machine_id}] {description}"
@@ -173,7 +172,7 @@ index ef2aff3df9..f40e21d942 100644
      return _human_decision(
          _COMMAND_GATE, command=command, description=description,
          pattern_key=keys[0], pattern_keys=keys,
-@@ -1563,7 +1571,9 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
+@@ -1563,7 +1570,9 @@ def _command_guards(command: str, env_type: str, approval_callback, has_host_acc
          # Key on the finding too (as _approval_scope does), so a detection-budget trip on a command the
          # hardline scan finished still reaches a human.
          is_cli=is_cli, is_gateway=is_gateway, is_ask=is_ask,
@@ -184,7 +183,7 @@ index ef2aff3df9..f40e21d942 100644
      )
  
  
-@@ -1650,7 +1660,9 @@ def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_h
+@@ -1650,10 +1659,13 @@ def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_h
      # A gateway-run local CLI/TUI/Desktop session's own turns keep that interactive-CLI rule: the script's terminal()
      # calls reach the session's own prompt per call, so no whole-script prompt. Injected and automation turns keep the
      # gate (cron/-q resolved above; messaging/API unchanged).
@@ -195,6 +194,19 @@ index ef2aff3df9..f40e21d942 100644
          return _approved()
  
      session_key = get_current_session_key()
++    editor_asks = approval_context.editor_asks_before_commands() and _gateway_notify_cb(session_key) is not None
+     # Without this, "Approve session" / "Always" choices are stored but never
+     # consulted, so every execute_code call re-prompts (#39275).
+     if is_approved(session_key, pattern_key):
+@@ -1672,7 +1684,7 @@ def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_h
+         gate_spec, command=command, description=description, pattern_key=pattern_key,
+         pattern_keys=[pattern_key], session_key=session_key,
+         approval_callback=approval_callback, is_cli=is_cli, is_gateway=is_gateway, is_ask=is_ask,
+-        smart=approval_mode == "smart",
++        smart=approval_mode == "smart" and not editor_asks, permanent=not editor_asks,
+         pending_body=lambda: f"**Code:**\n```python\n{redact_approval_display(script)}\n```",
+     )
+ 
 diff --git a/gateway/session_controls.py b/gateway/session_controls.py
 index cda86e3c94..aaabc38a5a 100644
 --- a/gateway/session_controls.py
@@ -265,10 +277,10 @@ index d7433ac9b0..b77ea67122 100644
          reset_edit_approval_requester(token)
 diff --git a/tests/acp_adapter/test_gateway_command_approval.py b/tests/acp_adapter/test_gateway_command_approval.py
 new file mode 100644
-index 0000000000..75829118d9
+index 0000000000..bf4b3b622b
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_command_approval.py
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,249 @@
 +"""An ACP editor that asks to approve every shell command, and an edit's diff when nothing asks, over a
 +real daemon and ``hermes acp``."""
 +import asyncio
@@ -481,3 +493,40 @@ index 0000000000..75829118d9
 +    # Hermes runs a command its scan does not flag unasked, as it does for any fork.
 +    assert result['approved'] is True, result
 +    assert notified == []
++
++
++@pytest.mark.parametrize('gate', ['command', 'execute_code'])
++def test_the_guardian_never_answers_for_an_editor_that_asked(gate, monkeypatch):
++    from approval import context as approval_context, gate as approval
++
++    session_key = 'test-editor-guardian'
++    for key in ('HERMES_CRON_SESSION', 'HERMES_YOLO_MODE', 'HERMES_INTERACTIVE'):
++        monkeypatch.delenv(key, raising=False)
++    monkeypatch.setenv('HERMES_GATEWAY_SESSION', '1')
++    monkeypatch.setenv('HERMES_SESSION_KEY', session_key)
++    monkeypatch.setattr(approval, '_YOLO_MODE_FROZEN', False)
++    monkeypatch.setattr(approval, '_is_local_viewer_turn', lambda: True)
++    monkeypatch.setattr(approval_context, '_get_approval_config', lambda: {'mode': 'smart', 'timeout': 5})
++    guardian = []
++    monkeypatch.setattr(approval, '_smart_verdict', lambda *a, **k: guardian.append(a) or 'approve')
++    notified = []
++
++    def notify(data):
++        notified.append(data)
++        approval.resolve_gateway_approval(session_key, 'deny')
++
++    approval.clear_session(session_key)
++    approval.register_gateway_notify(session_key, notify)
++    token = approval_context.set_editor_command_approval(True)
++    try:
++        # A command the scan flags, and a script: both reach the editor, not the guardian.
++        result = (approval.check_all_command_guards('rm -rf .git', 'local') if gate == 'command'
++                  else approval.check_execute_code_guard('import os', 'local'))
++    finally:
++        approval_context.reset_editor_command_approval(token)
++        approval.unregister_gateway_notify(session_key)
++        approval.clear_session(session_key)
++
++    assert guardian == [], 'the guardian answered in the editor\'s place'
++    assert len(notified) == 1 and notified[0]['allow_permanent'] is False, notified
++    assert result['approved'] is False, result

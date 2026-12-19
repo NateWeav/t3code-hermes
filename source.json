@@ -1,0 +1,92 @@
+{
+  "name": "T3 Hermes",
+  "identifier": "com.nateweav.t3hermes.source",
+  "sourceURL": "https://raw.githubusercontent.com/NateWeav/t3code-hermes/ipa-source/source.json",
+  "iconURL": "https://raw.githubusercontent.com/NateWeav/t3code-hermes/HEAD/assets/hermes/ios-1024.png",
+  "apps": [
+    {
+      "name": "T3 Hermes",
+      "bundleIdentifier": "com.nateweav.t3hermes",
+      "developerName": "NateWeav",
+      "localizedDescription": "Nightly and stable builds from NateWeav/t3code-hermes releases.",
+      "iconURL": "https://raw.githubusercontent.com/NateWeav/t3code-hermes/HEAD/assets/hermes/ios-1024.png",
+      "versions": [
+        {
+          "version": "0.1.18-nightly.20261219.438",
+          "date": "2026-12-19T09:31:09Z",
+          "localizedDescription": "T3 Code Nightly 0.1.18-nightly.20261219.438 (7389e354238b)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.18-nightly.20261219.438/T3Code-0.1.18-nightly.20261219.438.ipa",
+          "size": 56774987
+        },
+        {
+          "version": "0.1.17-nightly.20261219.437",
+          "date": "2026-12-19T03:17:55Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261219.437 (8ce7a60a4e0b)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261219.437/T3Code-0.1.17-nightly.20261219.437.ipa",
+          "size": 56765191
+        },
+        {
+          "version": "0.1.17-nightly.20261218.436",
+          "date": "2026-12-18T23:32:29Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261218.436 (720e861fb089)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261218.436/T3Code-0.1.17-nightly.20261218.436.ipa",
+          "size": 56761933
+        },
+        {
+          "version": "0.1.17-nightly.20261218.435",
+          "date": "2026-12-18T15:46:33Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261218.435 (d5007a2861fa)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261218.435/T3Code-0.1.17-nightly.20261218.435.ipa",
+          "size": 56757343
+        },
+        {
+          "version": "0.1.17-nightly.20261218.434",
+          "date": "2026-12-18T07:59:38Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261218.434 (1d2514f5ff02)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261218.434/T3Code-0.1.17-nightly.20261218.434.ipa",
+          "size": 56729230
+        },
+        {
+          "version": "0.1.17-nightly.20261217.433",
+          "date": "2026-12-17T22:39:37Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261217.433 (a6ade28f3db0)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261217.433/T3Code-0.1.17-nightly.20261217.433.ipa",
+          "size": 56503637
+        },
+        {
+          "version": "0.1.17-nightly.20261217.432",
+          "date": "2026-12-17T21:48:06Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261217.432 (b89f90648a49)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261217.432/T3Code-0.1.17-nightly.20261217.432.ipa",
+          "size": 56486949
+        },
+        {
+          "version": "0.1.17-nightly.20261217.430",
+          "date": "2026-12-17T11:12:28Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261217.430 (0a3b9e3d104c)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261217.430/T3Code-0.1.17-nightly.20261217.430.ipa",
+          "size": 56481161
+        },
+        {
+          "version": "0.1.17-nightly.20261217.429",
+          "date": "2026-12-17T03:56:28Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261217.429 (5413d326bfe0)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261217.429/T3Code-0.1.17-nightly.20261217.429.ipa",
+          "size": 56480249
+        },
+        {
+          "version": "0.1.17-nightly.20261216.428",
+          "date": "2026-12-16T23:24:51Z",
+          "localizedDescription": "T3 Code Nightly 0.1.17-nightly.20261216.428 (efca615b4c2e)",
+          "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.17-nightly.20261216.428/T3Code-0.1.17-nightly.20261216.428.ipa",
+          "size": 56193248
+        }
+      ],
+      "version": "0.1.18-nightly.20261219.438",
+      "versionDate": "2026-12-19T09:31:09Z",
+      "downloadURL": "https://github.com/NateWeav/t3code-hermes/releases/download/v0.1.18-nightly.20261219.438/T3Code-0.1.18-nightly.20261219.438.ipa",
+      "size": 56774987
+    }
+  ],
+  "news": []
+}

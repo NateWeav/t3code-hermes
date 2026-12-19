@@ -219,7 +219,9 @@ the same change beside the `project_id` field upstream added to `session.create`
 (`2824e62cc2`). Its `9dcc0aec47` version (`main`, 2026-12-08) is the same change after upstream
 built agents for a session with the user's computer (`72e16ec21f`): the session's delegation scope
 joins `user_device_build_scope` around the agent build, and the session's `delegate_task` schema
-is applied after the `device` parameter. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+is applied after the `device` parameter. Its `ed5af24985` version (`main`, 2026-12-19) is the same change
+beside upstream's `session/close` fencing, which now adopts a created session with `allow_open=True`
+(`5bf6b8c7ff`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -371,7 +373,9 @@ the wrong mode.
 Verified against hermes-agent `27cbcb122f` (`main`, 2026-11-04), alone and after the other patches.
 Its `da9c2bd62f` version (`main`, 2026-11-18) is the same change, with its test run outside the
 checkout as upstream's gateway-authority tests now are. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with
-its test reading the session's `/yolo` from `approval.gate` (`074383f218`). New `hermes acp` processes pick it up;
+its test reading the session's `/yolo` from `approval.gate` (`074383f218`). Its `ed5af24985` version (`main`,
+2026-12-19) is the same change after upstream's `session/close` fencing (`5bf6b8c7ff`): a reopen or fork
+still adopts with `allow_open=True`, which clears an earlier close, and then pins `--yolo`. New `hermes acp` processes pick it up;
 restarting the gateway is not required. Run the patch's
 `tests/acp_adapter/test_gateway_launch_yolo_resume.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -404,7 +408,8 @@ its `a15b971039` version (`main`, 2026-11-24) adds the capability after upstream
 version (`main`, 2026-12-02) is the same on that patch's `2a99d9c5d7` version; its `9dcc0aec47`
 version (`main`, 2026-12-08) is the same on that patch's `9dcc0aec47` version, after upstream closed
 an editor's approval card when the prompt settles elsewhere (`48e5655532`); its `111c23a347` version
-(`main`, 2026-12-17) adds the capability after upstream's `slash-exec-attachments-v1` (`0aa5ca03ed`).
+(`main`, 2026-12-17) adds the capability after upstream's `slash-exec-attachments-v1` (`0aa5ca03ed`);
+its `ed5af24985` version (`main`, 2026-12-19) is the same on `acp-editor-delegation`'s `ed5af24985` version.
 Restart the Hermes gateway after applying it: the gateway decides the session's tools.
 Run the patch's `tests/acp_adapter/test_gateway_editor_clarify_toolset.py` in a scratch checkout,
 as for `acp-delegation-progress`.
@@ -509,7 +514,11 @@ same change beside the shutdown label upstream now keeps on a Stop latched befor
 agent (`18740c4a4e`). It also leaves a steer buffered when the turn has no model call left
 (iteration budget spent, or a Stop requested), as upstream's finite-turn gate does, so the finalizer
 hands it back as the next prompt instead of the turn taking it with nothing left to answer it.
-`acp-unprompted-turns` and `acp-command-approval` stack on it unchanged. Restart the Hermes gateway
+Its `ed5af24985` version (`main`, 2026-12-19) is the same change after upstream advertised `session/close`
+(`2c2e5810f4`) and counted in-flight submits per session instead of keeping a set (`5bf6b8c7ff`):
+`initialize` keeps the `close` capability beside `_meta.hermes.steer`, and a steer still waits while a
+submit for its session is in flight. `acp-unprompted-turns` and `acp-command-approval` get versions
+for the same initializer and capability lines. Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right
@@ -533,7 +542,8 @@ of their own; without the patch, the wake's reply stays in the queued message's 
 Verified against hermes-agent `ca43606920` (`main`, 2026-11-06), alone and after the other patches.
 Its `90d6b98fd8` version (`main`, 2026-11-06) is the same change on top of `acp-active-steering`,
 and applies only after it; its `c700d85c43` version (`main`, 2026-12-01) is the same on that patch's
-`c700d85c43` version.
+`c700d85c43` version; its `ed5af24985` version (`main`, 2026-12-19) is the same on that patch's
+`ed5af24985` version, beside upstream's per-session close state (`5bf6b8c7ff`, `c66caaa2d6`).
 The change is in `hermes acp` only, so new `hermes acp` processes pick it up; restarting the gateway
 is not required. Run the patch's `tests/acp_adapter/test_gateway_unprompted_turn.py` in a scratch
 checkout, as for `acp-delegation-progress`.
@@ -585,7 +595,9 @@ tool calls on the user's computer (`7887037d80`) and closed an editor's approval
 settles elsewhere (`48e5655532`); its `4596a3ebbf` version (`main`, 2026-12-16) is the same change
 after upstream tagged a command approval with the named SSH machine it runs on (`8c3de149ed`); its
 `111c23a347` version (`main`, 2026-12-17) adds the capability after upstream's
-`slash-exec-attachments-v1` (`0aa5ca03ed`) and `acp-editor-clarify`'s `111c23a347` version.
+`slash-exec-attachments-v1` (`0aa5ca03ed`) and `acp-editor-clarify`'s `111c23a347` version; its
+`ed5af24985` version (`main`, 2026-12-19) keeps the `session/close` capability upstream now advertises
+(`2c2e5810f4`) beside its `command_approval` flag.
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -669,7 +681,8 @@ the `t3-mcp-call-limit-ms` header the bridge sends (Hermes's HTTP client also en
 Without the patch T3 Code keeps the bridge.
 
 Verified against hermes-agent `90d6b98fd86d` (`main`, 2026-11-06), alone and after the other
-patches. The change is in `hermes acp` only. The patch's
+patches. Its `ed5af24985` version (`main`, 2026-12-19) is the same change beside the
+`SessionCloseCapabilities` import upstream added (`2c2e5810f4`). The change is in `hermes acp` only. The patch's
 `tests/acp_adapter/test_gateway_editor_http_mcp.py` drives a real gateway daemon and `hermes acp`:
 the model calls an HTTP MCP server's tool, which sees the editor's headers. Run it in a scratch
 checkout, as for `acp-delegation-progress`.

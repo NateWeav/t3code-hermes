@@ -59,9 +59,18 @@
     "hiddenThreadTags": { "value": [], "locked": true },
     "hideTaggedThreads": { "value": false, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },
+    "integrations": {
+      "value": {
+        "hindsight": { "enabled": true, "agentMemory": false },
+        "paperclip": { "enabled": false, "autoRefreshSeconds": 0 },
+        "hermesHubs": []
+      },
+      "locked": true
+    },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
     "mcpGatewayEnabled": { "value": false, "locked": true },
     "mcpServers": { "value": {}, "locked": true },
+    "messageSentFromDevice": { "value": false, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },
     "offeredSourceControlProviders": { "value": {}, "locked": true },
     "previousWorktreesDirectories": { "value": [], "locked": true },
@@ -169,7 +178,8 @@
         "kiro",
         "pi",
         "muse",
-        "acpRegistry"
+        "acpRegistry",
+        "hermes"
       ],
       "instances": {
         "claudeAgent": {

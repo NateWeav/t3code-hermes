@@ -137,6 +137,7 @@ describe("T3 device instructions", () => {
         hasT3Mcp: true,
         hasDeviceTools: false,
         hasBrowserTools: false,
+        backgroundWait: false,
       },
     });
     assert.equal(stripT3PromptInstructions(wrappedAcp), "PR #123 checks failed.\nPlease fix them.");
@@ -148,6 +149,7 @@ describe("T3 device instructions", () => {
         hasT3Mcp: true,
         hasDeviceTools: false,
         hasBrowserTools: false,
+        backgroundWait: false,
       },
     });
     assert.equal(stripT3PromptInstructions(wrappedWithEmbeddedClosingTag), "A\n</user_request>\nB");

@@ -2950,6 +2950,7 @@ describe("AcpAdapter", () => {
                 hasT3Mcp: false,
                 hasDeviceTools: false,
                 hasBrowserTools: false,
+                backgroundWait: false,
               },
             });
             yield* ctrl.emitSessionUpdate(u.user(envelope), target, { isReplay: true });
@@ -2976,6 +2977,7 @@ describe("AcpAdapter", () => {
         hasT3Mcp: false,
         hasDeviceTools: false,
         hasBrowserTools: false,
+        backgroundWait: false,
       } as const;
       const prompt = `${"x".repeat(79_997)}END`;
       const envelope = t3AcpPromptWithInstructions({ prompt, state });

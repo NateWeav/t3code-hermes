@@ -66,6 +66,7 @@ import {
 } from "@t3tools/shared/usageFormat";
 import {
   formatUsageContractMismatch,
+  formatCacheSavings,
   formatUsageMirror,
   usageSourceMessages,
 } from "@t3tools/shared/usageFormatCopy";
@@ -923,7 +924,7 @@ function UsageOverview({
           <Metric
             loading={loadingPartial}
             label={gt`Cache savings`}
-            value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
+            value={formatCacheSavings(merged.costQuality, m, locale)}
           />
         </dl>
       </section>

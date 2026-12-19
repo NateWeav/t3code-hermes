@@ -26,6 +26,9 @@ function thread(
     interactionMode: "default" as const,
     settledOverride: options.settled ? ("settled" as const) : null,
     snoozedUntil: options.snoozedUntil ?? null,
+    settledAt: null,
+    pendingBackgroundTasks: [],
+    pullRequests: [],
     latestRun: {
       runId,
       status: working ? ("running" as const) : ("completed" as const),

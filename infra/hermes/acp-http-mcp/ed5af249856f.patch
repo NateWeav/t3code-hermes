@@ -1,22 +1,26 @@
 diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
-index 62b8b34aa4..8636ec008a 100644
+index 2b4eadc61e..119597a73b 100644
 --- a/acp_adapter/gateway_server.py
 +++ b/acp_adapter/gateway_server.py
-@@ -11,5 +11,5 @@ import uuid
+@@ -10,7 +10,7 @@ import uuid
+ 
  import acp
  from acp.schema import (
 -    AgentCapabilities, Implementation, InitializeResponse, LoadSessionResponse,
 +    AgentCapabilities, Implementation, InitializeResponse, LoadSessionResponse, McpCapabilities,
      NewSessionResponse, PromptCapabilities, PromptResponse, ResumeSessionResponse,
-     SessionCapabilities, SessionForkCapabilities, SessionListCapabilities, SessionResumeCapabilities,
-@@ -194,4 +194,7 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+     SessionCapabilities, SessionCloseCapabilities, SessionForkCapabilities, SessionListCapabilities,
+     SessionResumeCapabilities,
+@@ -196,6 +196,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+         return InitializeResponse(protocol_version=acp.PROTOCOL_VERSION,
              agent_info=Implementation(name="hermes-agent", version=__version__),
              agent_capabilities=AgentCapabilities(load_session=True,
 +                # The owner binds an editor's HTTP and SSE servers as it does stdio ones
 +                # (``gateway/session_local_mcp.py``), with no process to start for each session.
 +                mcp_capabilities=McpCapabilities(http=True, sse=True),
                  prompt_capabilities=PromptCapabilities(image=True),
-                 session_capabilities=SessionCapabilities(fork=SessionForkCapabilities(), list=SessionListCapabilities(),
+                 session_capabilities=SessionCapabilities(close=SessionCloseCapabilities(), fork=SessionForkCapabilities(),
+                                                          list=SessionListCapabilities(), resume=SessionResumeCapabilities()),
 diff --git a/tests/acp_adapter/test_gateway_editor_http_mcp.py b/tests/acp_adapter/test_gateway_editor_http_mcp.py
 new file mode 100644
 index 0000000000..8d5b7cd014

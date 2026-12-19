@@ -266,11 +266,6 @@
           "hermesCommit": "084fe447a30a21d575379db610f5c5af44983c5b",
           "hermesCommitDate": "2026-11-30T13:51:01Z",
           "file": "acp-terminal-output/084fe447a30a.patch"
-        },
-        {
-          "hermesCommit": "502009cc3fe7be2d7bb9a42c1670c14ac0ad9e7b",
-          "hermesCommitDate": "2026-11-19T11:31:38Z",
-          "file": "acp-terminal-output/502009cc3fe7.patch"
         }
       ]
     },
@@ -279,6 +274,11 @@
       "title": "Steering a running turn",
       "neededFor": "A message you send while Hermes is working reaching the running turn, as it does for Claude and Codex. Without it, T3 stops the turn and starts it again with your message.",
       "versions": [
+        {
+          "hermesCommit": "45b4acabd014fb2f57db0a4d14857d809522617e",
+          "hermesCommitDate": "2026-12-19T16:52:04Z",
+          "file": "acp-active-steering/45b4acabd014.patch"
+        },
         {
           "hermesCommit": "ed5af249856f55241b3e25f670b7101242764bc4",
           "hermesCommitDate": "2026-12-19T09:10:31Z",

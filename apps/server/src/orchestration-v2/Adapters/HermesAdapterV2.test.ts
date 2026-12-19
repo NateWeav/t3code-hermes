@@ -2125,7 +2125,7 @@ describe("Hermes prompts blocked by a lost gateway turn", () => {
       environment: {},
     } as unknown as Parameters<typeof makeHermesAcpAdapterFlavor>[0]);
     assert.equal(
-      flavor.promptFailure?.(hermesPromptError("admitted_turn_failed")).message,
+      flavor.promptFailure?.(hermesPromptError("admitted_turn_failed"))?.message,
       "Hermes: admitted_turn_failed",
     );
   });

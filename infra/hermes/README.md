@@ -221,7 +221,9 @@ built agents for a session with the user's computer (`72e16ec21f`): the session'
 joins `user_device_build_scope` around the agent build, and the session's `delegate_task` schema
 is applied after the `device` parameter. Its `ed5af24985` version (`main`, 2026-12-19) is the same change
 beside upstream's `session/close` fencing, which now adopts a created session with `allow_open=True`
-(`5bf6b8c7ff`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+(`5bf6b8c7ff`). Its `ba047d225c` version (`main`, 2026-12-20) is the same change after upstream gave a
+computer-use-only agent the desktop notebook tool definition (`e94357b6c4`): the session's `delegate_task`
+schema is applied after that mapping. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -597,7 +599,10 @@ after upstream tagged a command approval with the named SSH machine it runs on (
 `111c23a347` version (`main`, 2026-12-17) adds the capability after upstream's
 `slash-exec-attachments-v1` (`0aa5ca03ed`) and `acp-editor-clarify`'s `111c23a347` version; its
 `ed5af24985` version (`main`, 2026-12-19) keeps the `session/close` capability upstream now advertises
-(`2c2e5810f4`) beside its `command_approval` flag.
+(`2c2e5810f4`) beside its `command_approval` flag; its `ba047d225c` version (`main`, 2026-12-20) is the
+same change after upstream built the gateway approval card in `_gateway_command_prompt`, naming where the
+command runs and what its sandbox can reach (`f9a7fa4855`, `48a408bb67`), and withheld Always in shared
+chats that opt out (`67ed59291f`). An editor's command still never offers Always, on top of that rule.
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -665,7 +670,8 @@ version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined 
 (`8dd0b8d93b`). Its `c2f4dd97f0` version (`main`, 2026-12-17) is the same change, with the snapshot
 re-baselined on upstream's shorter desktop Claude prompt (`1b495bf270`, `9bbd3b36ae`). Its `28e866ada7`
 version (`main`, 2026-12-18) is the same change on `acp-delegation-progress`'s `28e866ada7` version, which checks the
-child cap before the viewer records ownership. Run the patch's
+child cap before the viewer records ownership. Its `ba047d225c` version (`main`, 2026-12-20) is the same change,
+with the snapshot re-baselined on upstream's computer-use prompt text (`829991ce7f`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

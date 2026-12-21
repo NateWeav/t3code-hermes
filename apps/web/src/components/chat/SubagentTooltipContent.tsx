@@ -9,7 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   resolveSubagentMetadata,
-  subagentDetailPreview,
+  subagentCardPreview,
   subagentTokensLabel,
 } from "@t3tools/client-runtime/state/subagent-display";
 import type { SubagentUsage } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -69,7 +69,7 @@ export function SubagentTooltipContent(props: {
     props.parentThread !== undefined &&
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
-  const preview = subagentDetailPreview(props);
+  const preview = subagentCardPreview(props);
   const tokens = subagentTokensLabel(props.usage);
   const providerModel = props.provider?.models.find((candidate) => candidate.slug === modelSlug);
   const childModel = props.provider

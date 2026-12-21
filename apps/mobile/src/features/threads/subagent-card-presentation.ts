@@ -14,6 +14,7 @@ export function subagentCardElapsed(
   >,
   nowMs: number,
   resolve: MessageResolver = mSource,
+  locale: string | undefined,
 ): string | null {
   const only = agents.length === 1 ? agents[0] : undefined;
   if (only !== undefined) {
@@ -38,6 +39,6 @@ export function subagentCardElapsed(
     agent.completedAt ? [DateTime.toEpochMillis(agent.completedAt)] : [],
   );
   const duration = (live ? nowMs : Math.max(...ends)) - Math.min(...starts);
-  if (live) return formatLiveDuration(duration, resolve);
+  if (live) return formatLiveDuration(duration, resolve, locale);
   return duration > 0 ? formatDuration(duration, resolve) : null;
 }

@@ -786,6 +786,219 @@ const HERMES_TURN_OUTPUT = new Set([
 const HERMES_STOP_NOTICE =
   /^(?:Operation interrupted\b|Stopped (?:before this turn started|waiting for another Hermes process on this session)\. Your message was not processed\.$)/u;
 
+const HERMES_REPLAY_GAP_MARKER = "\n[output resumed]\n";
+const HERMES_PROJECTED_CODE_REASONING = /^💭 \*\*[^\n*]+\*\*\n```\n([\s\S]*?)\n```\n\n([\s\S]+)$/u;
+const HERMES_PROJECTED_BLOCKQUOTE_REASONING =
+  /^> 💭 \*\*[^\n*]+\*\*\n((?:>(?: [^\n]*)?)(?:\n>(?: [^\n]*)?)*)\n\n([\s\S]+)$/u;
+const HERMES_PROJECTED_SUBTEXT_REASONING =
+  /^-# 💭 [^\n]+\n((?:-#(?: [^\n]*)?)(?:\n-#(?: [^\n]*)?)*)\n\n([\s\S]+)$/u;
+const HERMES_MAX_TRACKED_SEGMENTS = 16;
+
+function unquotePrefixedLines(text: string, prefix: string): string {
+  const spaced = `${prefix} `;
+  return text
+    .split("\n")
+    .map((line) =>
+      line.startsWith(spaced) ? line.slice(spaced.length) : line === prefix ? "" : line,
+    )
+    .join("\n");
+}
+
+/**
+ * Parses the messaging-platform reasoning block Hermes's gateway prepends to an ACP reply when
+ * `display.show_reasoning` is enabled without the `acp-reasoning-once` patch.
+ */
+function parseHermesProjectedReasoningBlock(
+  text: string,
+): { readonly reasoning: string; readonly response: string } | undefined {
+  if (text.startsWith("💭 **")) {
+    const match = HERMES_PROJECTED_CODE_REASONING.exec(text);
+    if (match === null) return undefined;
+    return {
+      reasoning: match[1]!.replaceAll("\\`\\`\\`", "```"),
+      response: match[2]!,
+    };
+  }
+  if (text.startsWith("> 💭 **")) {
+    const match = HERMES_PROJECTED_BLOCKQUOTE_REASONING.exec(text);
+    if (match === null) return undefined;
+    return {
+      reasoning: unquotePrefixedLines(match[1]!, ">"),
+      response: match[2]!,
+    };
+  }
+  if (text.startsWith("-# 💭 ")) {
+    const match = HERMES_PROJECTED_SUBTEXT_REASONING.exec(text);
+    if (match === null) return undefined;
+    return {
+      reasoning: unquotePrefixedLines(match[1]!, "-#"),
+      response: match[2]!,
+    };
+  }
+  return undefined;
+}
+
+function unseenReplySuffix(streamed: string, response: string): string | undefined {
+  if (response.startsWith(streamed)) return response.slice(streamed.length);
+  const trimmedStreamed = streamed.trim();
+  if (trimmedStreamed.length === 0) return response;
+  if (response.trim() === trimmedStreamed) return "";
+  const trimmedEnd = streamed.trimEnd();
+  if (trimmedEnd.length > 0 && response.startsWith(trimmedEnd)) {
+    return response.slice(trimmedEnd.length);
+  }
+  const trimmedStart = streamed.trimStart();
+  if (trimmedStart.length > 0 && response.startsWith(trimmedStart)) {
+    return response.slice(trimmedStart.length);
+  }
+  if (response.startsWith(trimmedStreamed)) {
+    return response.slice(trimmedStreamed.length);
+  }
+  return undefined;
+}
+
+interface HermesReasoningDedupeState {
+  messageId: string | null | undefined;
+  streamed: string;
+  previousSegments: Array<string>;
+  sawThought: boolean;
+}
+
+/**
+ * Stock Hermes with `display.show_reasoning` enabled prepends a `💭 **Reasoning:**` block to the
+ * settled reply even though ACP already streams `reasoning.delta` as `agent_thought_chunk`. Because
+ * the prefixed final no longer starts with what streamed, `acp_adapter` appends the block and a
+ * second copy of the reply. Strip the projected block and deduplicate any already-streamed reply.
+ */
+export function stripHermesProjectedReasoning(
+  runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+): AcpSessionRuntime.AcpSessionRuntime["Service"] {
+  const sessions = new Map<string, HermesReasoningDedupeState>();
+  const stateFor = (sessionId: string): HermesReasoningDedupeState => {
+    let state = sessions.get(sessionId);
+    if (state === undefined) {
+      state = { messageId: undefined, streamed: "", previousSegments: [], sawThought: false };
+      sessions.set(sessionId, state);
+    }
+    return state;
+  };
+  const closeSegment = (state: HermesReasoningDedupeState) => {
+    const trimmed = state.streamed.trim();
+    if (trimmed.length > 0) {
+      state.previousSegments.push(trimmed);
+      if (state.previousSegments.length > HERMES_MAX_TRACKED_SEGMENTS) {
+        state.previousSegments.shift();
+      }
+    }
+    state.streamed = "";
+  };
+
+  return {
+    ...runtime,
+    handleSessionUpdate: (handler) =>
+      runtime.handleSessionUpdate((notification) => {
+        const update = notification.update;
+        if (
+          update.sessionUpdate === "user_message_chunk" ||
+          update.sessionUpdate === "user_message"
+        ) {
+          sessions.delete(notification.sessionId);
+          return handler(notification);
+        }
+        if (update.sessionUpdate === "tool_call") {
+          const state = sessions.get(notification.sessionId);
+          if (state !== undefined) {
+            closeSegment(state);
+            state.messageId = undefined;
+          }
+          return handler(notification);
+        }
+        if (
+          update.sessionUpdate === "agent_thought_chunk" ||
+          update.sessionUpdate === "agent_thought"
+        ) {
+          stateFor(notification.sessionId).sawThought = true;
+          return handler(notification);
+        }
+        if (update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") {
+          return handler(notification);
+        }
+
+        const state = stateFor(notification.sessionId);
+        const messageId = update.messageId;
+        if (
+          messageId !== undefined &&
+          state.messageId !== undefined &&
+          messageId !== state.messageId
+        ) {
+          closeSegment(state);
+        }
+        state.messageId = messageId;
+
+        const text = update.content.text;
+        const prefix = text.startsWith(HERMES_REPLAY_GAP_MARKER)
+          ? HERMES_REPLAY_GAP_MARKER
+          : text.startsWith("\n\n")
+            ? "\n\n"
+            : "";
+        const parsed = parseHermesProjectedReasoningBlock(text.slice(prefix.length));
+        if (parsed === undefined) {
+          state.streamed += text;
+          return handler(notification);
+        }
+
+        const hadThought = state.sawThought;
+        state.sawThought = false;
+        const emitThoughtIfMissing =
+          !hadThought && parsed.reasoning.trim().length > 0
+            ? handler({
+                ...notification,
+                update: {
+                  ...update,
+                  sessionUpdate: "agent_thought_chunk",
+                  content: { ...update.content, text: parsed.reasoning },
+                },
+              })
+            : Effect.void;
+
+        if (state.streamed.length > 0) {
+          const suffix = unseenReplySuffix(state.streamed, parsed.response);
+          const nextText = suffix === undefined ? `${prefix}${parsed.response}` : suffix;
+          if (nextText.length === 0) return emitThoughtIfMissing;
+          state.streamed += nextText;
+          return emitThoughtIfMissing.pipe(
+            Effect.andThen(
+              handler({
+                ...notification,
+                update: { ...update, content: { ...update.content, text: nextText } },
+              }),
+            ),
+          );
+        }
+
+        if (state.previousSegments.includes(parsed.response.trim())) {
+          return emitThoughtIfMissing;
+        }
+        const nextText =
+          prefix === HERMES_REPLAY_GAP_MARKER ? `${prefix}${parsed.response}` : parsed.response;
+        state.streamed += nextText;
+        return emitThoughtIfMissing.pipe(
+          Effect.andThen(
+            handler({
+              ...notification,
+              update: { ...update, content: { ...update.content, text: nextText } },
+            }),
+          ),
+        );
+      }),
+    prompt: (payload, options) =>
+      Effect.suspend(() => {
+        sessions.clear();
+        return runtime.prompt(payload, options);
+      }),
+  };
+}
+
 /**
  * Hermes answers a Stop with a status line as reply text, which its gateway calls cancellation
  * metadata but filters only in part. T3 already shows the stop, so it drops them until the next prompt.

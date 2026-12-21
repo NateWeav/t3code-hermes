@@ -957,6 +957,8 @@ export interface AcpAdapterFlavor {
   };
   /** Antigravity 1.5+ usage: inputTokens leaves out cachedReadTokens, while outputTokens already includes thoughtTokens. */
   readonly geminiPromptUsage?: boolean;
+  /** `PromptResponse.usage` holds the session's running totals, not this turn's, so turns record none. */
+  readonly promptUsageIsSessionTotal?: boolean;
   /**
    * Fails a dispatched prompt after this long with no update for its session while no
    * agent request, tool or subagent is open, and replaces the agent before the next turn.
@@ -13637,7 +13639,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             // captures usage from `state_update` idle in `settleIdleWork` instead.
             Effect.tap((result) =>
               Effect.suspend(() => {
-                if (!context.finalized && !followsAgentWorkState && result.usage != null) {
+                if (
+                  !context.finalized &&
+                  !followsAgentWorkState &&
+                  flavor.promptUsageIsSessionTotal !== true &&
+                  result.usage != null
+                ) {
                   context.promptUsage = addAcpUsage(context.promptUsage, result.usage);
                   context.promptUsageCount += 1;
                 }

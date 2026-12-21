@@ -1,8 +1,8 @@
 diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
-index d37224bc64..8b261f04b9 100644
+index c6b52d5f6f..34743b0f05 100644
 --- a/acp_adapter/gateway_server.py
 +++ b/acp_adapter/gateway_server.py
-@@ -64,6 +64,10 @@ def _tools_changed_notice(payload):
+@@ -67,6 +67,10 @@ def _tools_changed_notice(payload):
      return f"Editor MCP tools changed (servers: {servers}); the new tool list applies from the next turn.\n"
  
  
@@ -13,7 +13,7 @@ index d37224bc64..8b261f04b9 100644
  class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
      def __init__(self):
          self._conn = None
-@@ -671,11 +675,14 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+@@ -926,11 +930,14 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
          try:
              # Inside the try: a failed reconnect is as ambiguous for a retained identity as a lost ack.
              client = await self._client()
@@ -24,12 +24,12 @@ index d37224bc64..8b261f04b9 100644
              receipt = await client.rpc("prompt.submit", session_id=session_id, input_id=input_id, **submit)
          except BaseException as exc:
              from hermes_cli.gateway_client import GatewayRPCError
--            if not isinstance(exc, GatewayRPCError):
-+            if not isinstance(exc, (GatewayRPCError, _LostTurnRefusal)):
+-            if not isinstance(exc, GatewayRPCError) and input_id not in self._cancelled_inputs:
++            if not isinstance(exc, (GatewayRPCError, _LostTurnRefusal)) and input_id not in self._cancelled_inputs:
                  # Transport loss, timeout or cancel before the ack: the owner may hold this admission.
-                 # Keep its identity for the editor's retry of the same prompt (latest 64 sessions).
-                 self._unacked[session_id] = (retry_key, input_id, staged)
-@@ -706,9 +713,22 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+                 # Keep its identity for the editor's retry of the same prompt (latest 64 sessions)
+                 # and for Stop/Close cancellation by input_id (unless Stop already confirmed it cancelled).
+@@ -1013,9 +1020,22 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
                          raise self._lost_failure
                      if self._failure:
                          raise self._failure
@@ -55,7 +55,7 @@ index d37224bc64..8b261f04b9 100644
          finally:
              # Do not let one prompt tear down a newer mapping if the session has
              # already advanced while this coroutine unwinds.
-@@ -922,6 +942,11 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+@@ -1243,6 +1263,11 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
          return (fence is None or sequence is None or event.get("replay_epoch") != fence[0]
                  or sequence > fence[1])
  

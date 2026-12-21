@@ -352,8 +352,8 @@ turn while ACP reports it failed. The discard then runs it without the prompt op
 The patch refuses a prompt whose reconnect just adopted a lost turn, and withdraws its own input if
 it is queued behind a lost turn before refusing. Either way the refusal says nothing was submitted.
 Without it, T3 discards the lost turn so the queued input runs once, and shows its reply as a
-continuation instead of resending it. Verified against hermes-agent `edfa1c2a13` (`main`,
-2026-10-26), alone and after the other patches. New `hermes acp` processes pick it up; restarting the gateway is not required. Run the
+continuation instead of resending it. Verified against hermes-agent `d02acbd703` (`main`,
+2026-12-21), alone and after the other patches. New `hermes acp` processes pick it up; restarting the gateway is not required. Run the
 patch's `tests/acp_adapter/test_gateway_queued_unknown.py` in a scratch checkout, as for
 `acp-delegation-progress`.
 

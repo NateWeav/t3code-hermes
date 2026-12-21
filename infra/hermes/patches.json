@@ -38,6 +38,11 @@
       "neededFor": "Live progress for subagents Hermes delegates to. Without it, background subagents show as idle once dispatched.",
       "versions": [
         {
+          "hermesCommit": "d02acbd7034a7ee0ef091ba471968e53535ae990",
+          "hermesCommitDate": "2026-12-21T21:00:11Z",
+          "file": "acp-delegation-progress/d02acbd7034a.patch"
+        },
+        {
           "hermesCommit": "28e866ada7806192857b13ad8eb68d9e262f2dae",
           "hermesCommitDate": "2026-12-18T14:15:52Z",
           "file": "acp-delegation-progress/28e866ada780.patch"
@@ -167,9 +172,9 @@
       "neededFor": "Recovering a Hermes session after a gateway restart loses a turn. Without it, a prompt sent from T3 can be queued behind the lost turn while T3 shows it as failed, then run unseen once the lost turn is discarded.",
       "versions": [
         {
-          "hermesCommit": "edfa1c2a135532a8b64f7825c0ac0af6cfe73d4d",
-          "hermesCommitDate": "2026-10-26T15:58:39Z",
-          "file": "acp-lost-turn-refusal/edfa1c2a1355.patch"
+          "hermesCommit": "d02acbd7034a7ee0ef091ba471968e53535ae990",
+          "hermesCommitDate": "2026-12-21T21:00:11Z",
+          "file": "acp-lost-turn-refusal/d02acbd7034a.patch"
         }
       ]
     },
@@ -353,6 +358,11 @@
       "title": "Command approvals",
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
+        {
+          "hermesCommit": "d02acbd7034a7ee0ef091ba471968e53535ae990",
+          "hermesCommitDate": "2026-12-21T21:00:11Z",
+          "file": "acp-command-approval/d02acbd7034a.patch"
+        },
         {
           "hermesCommit": "53720f7b72ac521dec0d24e3320e955a7ef800cc",
           "hermesCommitDate": "2026-12-20T20:27:29Z",
@@ -570,6 +580,11 @@
       "title": "Background process status",
       "neededFor": "Background commands that stay listed for as long as they run, and that Stop ends. Without it, a thread lists only a command Hermes will wake for, drops it at the next wake even when another process was the one that ended, and Stop leaves it running.",
       "versions": [
+        {
+          "hermesCommit": "d02acbd7034a7ee0ef091ba471968e53535ae990",
+          "hermesCommitDate": "2026-12-21T21:00:11Z",
+          "file": "acp-background-processes/d02acbd7034a.patch"
+        },
         {
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",

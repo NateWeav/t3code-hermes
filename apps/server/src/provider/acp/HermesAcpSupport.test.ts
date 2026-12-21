@@ -19,7 +19,9 @@ import {
   normalizeHermesWebSearchQuery,
   preserveHermesAgentActivityTitle,
   resolveHermesSessionModeId,
+  stripHermesProjectedReasoning,
 } from "./HermesAcpSupport.ts";
+import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   extractMcpToolCallIdentity,
   parseSessionUpdateEvent,
@@ -735,4 +737,302 @@ describe("extractHermesClarifyForm", () => {
       ),
     ).toBeUndefined();
   });
+});
+
+describe("stripHermesProjectedReasoning", () => {
+  type Runtime = AcpSessionRuntime.AcpSessionRuntime["Service"];
+
+  const makeHarness = () => {
+    const received: Array<{ readonly kind: string; readonly text: string }> = [];
+    let deliver: Parameters<Runtime["handleSessionUpdate"]>[0] = () => Effect.void;
+    const runtime = stripHermesProjectedReasoning({
+      prompt: () => Effect.succeed({ stopReason: "end_turn" as const }),
+      handleSessionUpdate: (handler: Parameters<Runtime["handleSessionUpdate"]>[0]) =>
+        Effect.sync(() => {
+          deliver = handler;
+        }),
+    } as unknown as Runtime);
+    return {
+      runtime,
+      received,
+      attach: () =>
+        runtime.handleSessionUpdate((notification) =>
+          Effect.sync(() => {
+            const update = notification.update;
+            if (
+              (update.sessionUpdate === "agent_message_chunk" ||
+                update.sessionUpdate === "agent_thought_chunk") &&
+              update.content.type === "text"
+            ) {
+              received.push({ kind: update.sessionUpdate, text: update.content.text });
+            }
+          }),
+        ),
+      emit: (update: EffectAcpSchema.SessionNotification["update"], sessionId = "s") =>
+        deliver({ sessionId, update }),
+    };
+  };
+
+  it.effect(
+    "moves code, blockquote, and subtext projected reasoning across locales into thought chunks",
+    () =>
+      Effect.gen(function* () {
+        const cases = [
+          {
+            input:
+              "💭 **Reasoning:**\n```\nline 1\n\\`\\`\\`\ncode\n\\`\\`\\`\n```\n\nFinal answer",
+            reasoning: "line 1\n```\ncode\n```",
+            response: "Final answer",
+          },
+          {
+            input: "💭 **Raisonnement :**\n```\nweigh it\n```\n\nRéponse",
+            reasoning: "weigh it",
+            response: "Réponse",
+          },
+          {
+            input: "> 💭 **Reasoning:**\n> step 1\n>\n> step 2\n\n> Quoted reply",
+            reasoning: "step 1\n\nstep 2",
+            response: "> Quoted reply",
+          },
+          {
+            input: "-# 💭 推論\n-# first\n-#\n-# second\n\nAnswer",
+            reasoning: "first\n\nsecond",
+            response: "Answer",
+          },
+        ] as const;
+
+        for (const testCase of cases) {
+          const { runtime, received, attach, emit } = makeHarness();
+          yield* attach();
+          yield* runtime.prompt({ prompt: [{ type: "text", text: "hi" }] });
+          yield* emit({
+            sessionUpdate: "agent_message_chunk",
+            messageId: "m1",
+            content: { type: "text", text: testCase.input },
+          });
+          expect(received).toEqual([
+            { kind: "agent_thought_chunk", text: testCase.reasoning },
+            { kind: "agent_message_chunk", text: testCase.response },
+          ]);
+        }
+      }),
+  );
+
+  it.effect("drops the projected reasoning block and duplicate reply after a streamed turn", () =>
+    Effect.gen(function* () {
+      const { runtime, received, attach, emit } = makeHarness();
+      yield* attach();
+      yield* runtime.prompt({ prompt: [{ type: "text", text: "mint pairing link" }] });
+      yield* emit({
+        sessionUpdate: "agent_thought_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "Verified: pair 200" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "Pairing link for triton:\n" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "https://triton.example/pair" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: {
+          type: "text",
+          text: "\n\n💭 **Reasoning:**\n```\nVerified: pair 200\n```\n\nPairing link for triton:\nhttps://triton.example/pair",
+        },
+      });
+
+      expect(received).toEqual([
+        { kind: "agent_thought_chunk", text: "Verified: pair 200" },
+        { kind: "agent_message_chunk", text: "Pairing link for triton:\n" },
+        { kind: "agent_message_chunk", text: "https://triton.example/pair" },
+      ]);
+    }),
+  );
+
+  it.effect("keeps an unseen trailing suffix while stripping the projected block", () =>
+    Effect.gen(function* () {
+      const { runtime, received, attach, emit } = makeHarness();
+      yield* attach();
+      yield* runtime.prompt({ prompt: [{ type: "text", text: "hi" }] });
+      yield* emit({
+        sessionUpdate: "agent_thought_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "thinking" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "Hello" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: {
+          type: "text",
+          text: "\n\n💭 **Reasoning:**\n```\nthinking\n```\n\nHello\n\n⏱ 1.2s",
+        },
+      });
+
+      expect(received).toEqual([
+        { kind: "agent_thought_chunk", text: "thinking" },
+        { kind: "agent_message_chunk", text: "Hello" },
+        { kind: "agent_message_chunk", text: "\n\n⏱ 1.2s" },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "moves projected reasoning to thought chunks on unstreamed replies without prior thought",
+    () =>
+      Effect.gen(function* () {
+        const { runtime, received, attach, emit } = makeHarness();
+        yield* attach();
+        yield* runtime.prompt({ prompt: [{ type: "text", text: "hi" }] });
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m1",
+          content: {
+            type: "text",
+            text: "💭 **Reasoning:**\n```\nweigh it\n```\n\nFinal answer",
+          },
+        });
+
+        expect(received).toEqual([
+          { kind: "agent_thought_chunk", text: "weigh it" },
+          { kind: "agent_message_chunk", text: "Final answer" },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "deduplicates an interim reply repeated under a new messageId with projected reasoning",
+    () =>
+      Effect.gen(function* () {
+        const { runtime, received, attach, emit } = makeHarness();
+        yield* attach();
+        yield* runtime.prompt({ prompt: [{ type: "text", text: "hi" }] });
+        yield* emit({
+          sessionUpdate: "agent_thought_chunk",
+          messageId: "m1",
+          content: { type: "text", text: "weigh it" },
+        });
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m1",
+          content: { type: "text", text: "Final answer\n\n" },
+        });
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m2",
+          content: {
+            type: "text",
+            text: "💭 **Reasoning:**\n```\nweigh it\n```\n\nFinal answer",
+          },
+        });
+
+        expect(received).toEqual([
+          { kind: "agent_thought_chunk", text: "weigh it" },
+          { kind: "agent_message_chunk", text: "Final answer\n\n" },
+        ]);
+      }),
+  );
+
+  it.effect("strips the projected block after a replay gap while keeping the resumed text", () =>
+    Effect.gen(function* () {
+      const { runtime, received, attach, emit } = makeHarness();
+      yield* attach();
+      yield* runtime.prompt({ prompt: [{ type: "text", text: "hi" }] });
+      yield* emit({
+        sessionUpdate: "agent_thought_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "weigh it" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "Partial" },
+      });
+      yield* emit({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: {
+          type: "text",
+          text: "\n[output resumed]\n💭 **Reasoning:**\n```\nweigh it\n```\n\nDifferent final reply",
+        },
+      });
+
+      expect(received).toEqual([
+        { kind: "agent_thought_chunk", text: "weigh it" },
+        { kind: "agent_message_chunk", text: "Partial" },
+        { kind: "agent_message_chunk", text: "\n[output resumed]\nDifferent final reply" },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "keeps a post-settle background wake reply even when it repeats an earlier turn's text",
+    () =>
+      Effect.gen(function* () {
+        const received: Array<{ readonly kind: string; readonly text: string }> = [];
+        let deliver: Parameters<Runtime["handleSessionUpdate"]>[0] = () => Effect.void;
+        const emit = (update: EffectAcpSchema.SessionNotification["update"]) =>
+          deliver({ sessionId: "s", update });
+        const runtime = stripHermesProjectedReasoning({
+          prompt: () =>
+            emit({
+              sessionUpdate: "agent_message_chunk",
+              messageId: "m1",
+              content: { type: "text", text: "Done." },
+            }).pipe(Effect.as({ stopReason: "end_turn" as const })),
+          handleSessionUpdate: (handler: Parameters<Runtime["handleSessionUpdate"]>[0]) =>
+            Effect.sync(() => {
+              deliver = handler;
+            }),
+        } as unknown as Runtime);
+        yield* runtime.handleSessionUpdate((notification) =>
+          Effect.sync(() => {
+            const update = notification.update;
+            if (
+              (update.sessionUpdate === "agent_message_chunk" ||
+                update.sessionUpdate === "agent_thought_chunk") &&
+              update.content.type === "text"
+            ) {
+              received.push({ kind: update.sessionUpdate, text: update.content.text });
+            }
+          }),
+        );
+        yield* runtime.prompt({ prompt: [{ type: "text", text: "start job" }] });
+        // Background wake turns arrive after prompt settled with the same reply text.
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m2",
+          content: {
+            type: "text",
+            text: "💭 **Reasoning:**\n```\njob finished\n```\n\nDone.",
+          },
+        });
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m3",
+          content: {
+            type: "text",
+            text: "💭 **Reasoning:**\n```\nsecond job finished\n```\n\nDone.",
+          },
+        });
+
+        expect(received).toEqual([
+          { kind: "agent_message_chunk", text: "Done." },
+          { kind: "agent_thought_chunk", text: "job finished" },
+          { kind: "agent_message_chunk", text: "Done." },
+          { kind: "agent_thought_chunk", text: "second job finished" },
+          { kind: "agent_message_chunk", text: "Done." },
+        ]);
+      }),
+  );
 });

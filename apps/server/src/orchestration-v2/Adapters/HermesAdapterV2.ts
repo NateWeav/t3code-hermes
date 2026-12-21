@@ -61,6 +61,7 @@ import {
   resolveHermesAcpBaseModelId,
   resolveHermesSessionModeId,
   stopHermesReportedProcesses,
+  stripHermesProjectedReasoning,
 } from "../../provider/acp/HermesAcpSupport.ts";
 import { ACP_MCP_CALL_LIMIT_MS, MCP_CALL_LIMIT_HEADER } from "../../mcp/AcpMcpStdioBridge.ts";
 import { makeHermesDelegation } from "../../provider/acp/HermesDelegation.ts";
@@ -290,7 +291,9 @@ export function makeHermesAcpAdapterFlavor(
       adoptOrLaunchRuntime(input).pipe(
         Effect.map((runtime) =>
           hideHermesStopNotices(
-            resendHermesPromptsRefusedBusy(discardLostHermesTurnsOnPrompt(runtime)),
+            stripHermesProjectedReasoning(
+              resendHermesPromptsRefusedBusy(discardLostHermesTurnsOnPrompt(runtime)),
+            ),
           ),
         ),
         Effect.tap((runtime) =>

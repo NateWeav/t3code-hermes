@@ -2,14 +2,15 @@
  * Which Hermes webhook routes and scheduled jobs, in every profile, mirror their runs into threads
  * in the chosen project.
  */
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { EnvironmentId, HermesRunSource, ProjectId } from "@t3tools/contracts";
+import { mSource } from "gt-react";
 import { useState } from "react";
 
 import { useProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -43,7 +44,7 @@ function describeSource(source: HermesRunSource): string {
   parts.push(
     source.lastRunAt === null
       ? "hasn't run yet"
-      : `last ran ${formatRelativeTimeLabel(source.lastRunAt)}`,
+      : `last ran ${formatRelativeTimeLabel(source.lastRunAt, mSource)}`,
   );
   if (!source.configured) parts.push("no longer in Hermes's config");
   return parts.join(" · ");

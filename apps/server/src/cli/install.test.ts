@@ -228,7 +228,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         const alias = path.join(root, "alias");
         const binDir = path.dirname(link);
         const pruned = path.join(alias, "runtime/versions/0.0.1/t3");
-        const desktop = path.join(alias, "bin/t3");
+        const desktop = path.join(alias, "bin/t3-hermes");
         const outside = path.join(root, "outside");
         yield* fs.symlink(path.join(root, ".t3"), alias);
         yield* fs.makeDirectory(binDir, { recursive: true });
@@ -284,16 +284,16 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
           yield* fs.remove(link, { force: true });
           yield* fs.symlink(bad, link);
           const error = yield* provide(installCli()).pipe(Effect.flip);
-          assert.include(error.message, "Another t3 is already at", bad);
+          assert.include(error.message, "Another t3-hermes is already at", bad);
         }
 
         // A desktop launcher that is itself a link to a foreign binary is not ours.
         yield* fs.makeDirectory(path.join(root, ".t3/bin"));
-        yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".t3/bin/t3"));
+        yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".t3/bin/t3-hermes"));
         yield* fs.remove(link);
         yield* fs.symlink(desktop, link);
         const hijacked = yield* provide(installCli()).pipe(Effect.flip);
-        assert.include(hijacked.message, "Another t3 is already at");
+        assert.include(hijacked.message, "Another t3-hermes is already at");
       }),
   );
 

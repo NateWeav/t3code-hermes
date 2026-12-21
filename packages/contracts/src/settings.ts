@@ -501,6 +501,9 @@ export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
+  hostRequestNotificationsEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Colored tab favicon dot with a short arrival blink, instead of the count. Fork opt-in. */
   tabStatusDots: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),

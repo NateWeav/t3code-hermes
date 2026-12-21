@@ -974,4 +974,65 @@ describe("stripHermesProjectedReasoning", () => {
       ]);
     }),
   );
+
+  it.effect(
+    "keeps a post-settle background wake reply even when it repeats an earlier turn's text",
+    () =>
+      Effect.gen(function* () {
+        const received: Array<{ readonly kind: string; readonly text: string }> = [];
+        let deliver: Parameters<Runtime["handleSessionUpdate"]>[0] = () => Effect.void;
+        const emit = (update: EffectAcpSchema.SessionNotification["update"]) =>
+          deliver({ sessionId: "s", update });
+        const runtime = stripHermesProjectedReasoning({
+          prompt: () =>
+            emit({
+              sessionUpdate: "agent_message_chunk",
+              messageId: "m1",
+              content: { type: "text", text: "Done." },
+            }).pipe(Effect.as({ stopReason: "end_turn" as const })),
+          handleSessionUpdate: (handler: Parameters<Runtime["handleSessionUpdate"]>[0]) =>
+            Effect.sync(() => {
+              deliver = handler;
+            }),
+        } as unknown as Runtime);
+        yield* runtime.handleSessionUpdate((notification) =>
+          Effect.sync(() => {
+            const update = notification.update;
+            if (
+              (update.sessionUpdate === "agent_message_chunk" ||
+                update.sessionUpdate === "agent_thought_chunk") &&
+              update.content.type === "text"
+            ) {
+              received.push({ kind: update.sessionUpdate, text: update.content.text });
+            }
+          }),
+        );
+        yield* runtime.prompt({ prompt: [{ type: "text", text: "start job" }] });
+        // Background wake turns arrive after prompt settled with the same reply text.
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m2",
+          content: {
+            type: "text",
+            text: "💭 **Reasoning:**\n```\njob finished\n```\n\nDone.",
+          },
+        });
+        yield* emit({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "m3",
+          content: {
+            type: "text",
+            text: "💭 **Reasoning:**\n```\nsecond job finished\n```\n\nDone.",
+          },
+        });
+
+        expect(received).toEqual([
+          { kind: "agent_message_chunk", text: "Done." },
+          { kind: "agent_thought_chunk", text: "job finished" },
+          { kind: "agent_message_chunk", text: "Done." },
+          { kind: "agent_thought_chunk", text: "second job finished" },
+          { kind: "agent_message_chunk", text: "Done." },
+        ]);
+      }),
+  );
 });

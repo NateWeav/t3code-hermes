@@ -874,11 +874,13 @@ export function stripHermesProjectedReasoning(
   runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
 ): AcpSessionRuntime.AcpSessionRuntime["Service"] {
   const sessions = new Map<string, HermesReasoningDedupeState>();
-  const stateFor = (sessionId: string): HermesReasoningDedupeState => {
-    let state = sessions.get(sessionId);
+  const keyFor = (notification: EffectAcpSchema.SessionNotification) =>
+    `${notification.sessionId}\0${isHermesUnpromptedTurnUpdate(notification) ? "u" : "p"}`;
+  const stateFor = (key: string): HermesReasoningDedupeState => {
+    let state = sessions.get(key);
     if (state === undefined) {
       state = { messageId: undefined, streamed: "", previousSegments: [], sawThought: false };
-      sessions.set(sessionId, state);
+      sessions.set(key, state);
     }
     return state;
   };
@@ -898,15 +900,16 @@ export function stripHermesProjectedReasoning(
     handleSessionUpdate: (handler) =>
       runtime.handleSessionUpdate((notification) => {
         const update = notification.update;
+        const sessionKey = keyFor(notification);
         if (
           update.sessionUpdate === "user_message_chunk" ||
           update.sessionUpdate === "user_message"
         ) {
-          sessions.delete(notification.sessionId);
+          sessions.delete(sessionKey);
           return handler(notification);
         }
         if (update.sessionUpdate === "tool_call") {
-          const state = sessions.get(notification.sessionId);
+          const state = sessions.get(sessionKey);
           if (state !== undefined) {
             closeSegment(state);
             state.messageId = undefined;
@@ -917,14 +920,14 @@ export function stripHermesProjectedReasoning(
           update.sessionUpdate === "agent_thought_chunk" ||
           update.sessionUpdate === "agent_thought"
         ) {
-          stateFor(notification.sessionId).sawThought = true;
+          stateFor(sessionKey).sawThought = true;
           return handler(notification);
         }
         if (update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") {
           return handler(notification);
         }
 
-        const state = stateFor(notification.sessionId);
+        const state = stateFor(sessionKey);
         const messageId = update.messageId;
         if (
           messageId !== undefined &&
@@ -948,7 +951,12 @@ export function stripHermesProjectedReasoning(
         }
 
         const hadThought = state.sawThought;
-        state.sawThought = false;
+        const streamed = state.streamed;
+        const previousSegments = state.previousSegments;
+        // A projected reasoning block only arrives on `message.complete` (end of turn); clear turn state
+        // so a later unprompted background turn cannot match this turn's segments.
+        sessions.delete(sessionKey);
+
         const emitThoughtIfMissing =
           !hadThought && parsed.reasoning.trim().length > 0
             ? handler({
@@ -961,11 +969,10 @@ export function stripHermesProjectedReasoning(
               })
             : Effect.void;
 
-        if (state.streamed.length > 0) {
-          const suffix = unseenReplySuffix(state.streamed, parsed.response);
+        if (streamed.length > 0) {
+          const suffix = unseenReplySuffix(streamed, parsed.response);
           const nextText = suffix === undefined ? `${prefix}${parsed.response}` : suffix;
           if (nextText.length === 0) return emitThoughtIfMissing;
-          state.streamed += nextText;
           return emitThoughtIfMissing.pipe(
             Effect.andThen(
               handler({
@@ -976,12 +983,14 @@ export function stripHermesProjectedReasoning(
           );
         }
 
-        if (state.previousSegments.includes(parsed.response.trim())) {
+        if (
+          prefix !== HERMES_REPLAY_GAP_MARKER &&
+          previousSegments.includes(parsed.response.trim())
+        ) {
           return emitThoughtIfMissing;
         }
         const nextText =
           prefix === HERMES_REPLAY_GAP_MARKER ? `${prefix}${parsed.response}` : parsed.response;
-        state.streamed += nextText;
         return emitThoughtIfMissing.pipe(
           Effect.andThen(
             handler({
@@ -995,7 +1004,7 @@ export function stripHermesProjectedReasoning(
       Effect.suspend(() => {
         sessions.clear();
         return runtime.prompt(payload, options);
-      }),
+      }).pipe(Effect.ensuring(Effect.sync(() => sessions.clear()))),
   };
 }
 

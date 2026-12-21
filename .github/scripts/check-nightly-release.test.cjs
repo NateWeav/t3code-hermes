@@ -291,6 +291,61 @@ test("fails instead of releasing when GitHub errors for another reason", async (
   await assert.rejects(shouldFollowUpstreamNightly(options), /Server Error/);
 });
 
+const { resolveMainNightly } = require("./check-nightly-release.cjs");
+
+function mainFixture({ status = "ahead", forkReleases = [nightly(1)] } = {}) {
+  return {
+    context: {
+      payload: { repository: { default_branch: "main" } },
+      repo: { owner: "fork", repo: "app" },
+      sha: "dispatched-sha",
+    },
+    core: { info() {} },
+    github: {
+      rest: {
+        repos: {
+          async getBranch({ branch }) {
+            assert.equal(branch, "main");
+            return { data: { commit: { sha: "head-sha" } } };
+          },
+          async compareCommitsWithBasehead({ basehead }) {
+            assert.equal(basehead, "v1.0.1-nightly.20260905.123...head-sha");
+            return { data: { status } };
+          },
+        },
+      },
+      async graphql() {
+        return {
+          repository: {
+            releases: { nodes: forkReleases, pageInfo: { hasNextPage: false, endCursor: null } },
+          },
+        };
+      },
+    },
+  };
+}
+
+test("follows main's newest commit, not the dispatched one, with no release gap", async () => {
+  assert.deepEqual(await resolveMainNightly(mainFixture()), { sha: "head-sha", due: true });
+  assert.deepEqual(await resolveMainNightly(mainFixture({ status: "diverged" })), {
+    sha: "head-sha",
+    due: true,
+  });
+  assert.deepEqual(await resolveMainNightly(mainFixture({ forkReleases: [] })), {
+    sha: "head-sha",
+    due: true,
+  });
+});
+
+test("a queued run skips once a nightly already ships main", async () => {
+  for (const status of ["identical", "behind"]) {
+    assert.deepEqual(await resolveMainNightly(mainFixture({ status })), {
+      sha: "head-sha",
+      due: false,
+    });
+  }
+});
+
 const { readNightlyPointer, readNightlyUpdateFeed } = require("./check-nightly-release.cjs");
 
 // GitHub percent-encodes tag names in the feed, and any tag in the repository takes a slot.

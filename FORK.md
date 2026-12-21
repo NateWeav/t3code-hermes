@@ -300,8 +300,6 @@ that commit's first 12 characters.
    - `assertComplete`: only replay tests set it.
    - `registerExtensions`: siblings register their own vendor methods (`x.ai/*`, Mistral, Copilot);
      Hermes's ACP adapter sends none.
-   - `reportsPerTurnPromptUsage`: set per agent once its `PromptResponse.usage` is proven
-     per-turn live; Hermes reports usage through `usage_update` instead.
    - `watchPromptOutcome`: siblings watch a vendor-specific store (Kimi, Antigravity's profile)
      for how a prompt ended; Hermes reports failures in the prompt response (`promptFailure`).
    - `deferFinalizeForBackgroundWork`: the ACP Registry sets it for a local `hermes acp` so the

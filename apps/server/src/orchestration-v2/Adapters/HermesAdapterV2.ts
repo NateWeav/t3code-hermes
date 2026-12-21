@@ -264,6 +264,8 @@ export function makeHermesAcpAdapterFlavor(
       confirmed: (reply, userTurns) => reply.startsWith(`Undid ${userTurns} turn`),
       promptAddedUserTurn: (response) => response.usage != null,
     },
+    // Hermes's prompt usage is the session's counters so far; per-turn figures would sum them again.
+    promptUsageIsSessionTotal: true,
     readCompactionReply: readHermesCompressReply,
     // Hermes has no plan mode of its own, so Plan mode's plan arrives as a reply block.
     proposedPlanBlocks: true,

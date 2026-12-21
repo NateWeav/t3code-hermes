@@ -2528,6 +2528,8 @@ describe("Hermes rollback", () => {
       const titled = lastProviderTurn(yield* runTurn(5, "/title again"));
       assert.isDefined(kept);
       assert.isDefined(titled);
+      // Hermes's prompt usage is its session's running totals, never one turn's.
+      assert.equal(kept?.turnTokenUsage?.usageStatus, "unavailable");
       yield* session.rollbackThread({
         providerThread,
         providerThreadTurns: [first, kept, titled],

@@ -4,6 +4,7 @@ import { T } from "gt-react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./index.css";
+import { DEFAULT_SANS_FONT_STACK } from "./appearanceFonts";
 import { OfficeFilePreview } from "./components/files/OfficeFilePreview";
 import { SharedTooltipProvider } from "./components/ui/shared-tooltip";
 import { I18nProvider } from "./i18n/I18nProvider";
@@ -14,6 +15,7 @@ const request = epubPreviewRequest(new URL(location.href));
 const root = document.getElementById("t3-epub-preview");
 if (root) {
   refreshTheme();
+  document.documentElement.style.setProperty("--font-sans", DEFAULT_SANS_FONT_STACK);
   startI18n();
   void whenLocaleReady().then(() =>
     createRoot(root).render(

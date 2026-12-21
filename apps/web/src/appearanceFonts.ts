@@ -9,9 +9,15 @@ import {
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
 } from "@t3tools/contracts";
+import { isMacPlatform } from "@t3tools/shared/keybindings";
 
-export const DEFAULT_SANS_FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+// Some Linux fontconfig setups (e.g. Omarchy) alias the Apple names to a local sans,
+// which would shadow the bundled Inter, so only Apple platforms lead with them.
+export const DEFAULT_SANS_FONT_STACK = `${
+  typeof navigator === "undefined" || isMacPlatform(navigator.platform)
+    ? "-apple-system, BlinkMacSystemFont, "
+    : ""
+}"Inter Variable", "Segoe UI", system-ui, sans-serif`;
 
 // Some engines map `ui-monospace` to a proportional font, so prefer concrete names.
 export const DEFAULT_CODE_FONT_STACK =
@@ -74,8 +80,10 @@ export function applyAppearanceFontVariables(
   root: HTMLElement,
   preferences: AppearanceFontPreferences,
 ): void {
+  const sans = appearanceFontStack(preferences.sans, DEFAULT_SANS_FONT_STACK);
+  // Always set: the stylesheet default is the Apple-first stack.
+  root.style.setProperty("--font-sans", sans);
   const families: ReadonlyArray<readonly [variable: string, custom: string, fallback: string]> = [
-    ["--font-sans", preferences.sans, DEFAULT_SANS_FONT_STACK],
     ["--font-mono", preferences.code, DEFAULT_CODE_FONT_STACK],
     ["--font-composer", preferences.separate ? preferences.composer : "", "var(--font-sans)"],
   ];
@@ -88,10 +96,7 @@ export function applyAppearanceFontVariables(
     }
   }
 
-  const markerWidth = probeWidth(
-    appearanceFontStack(preferences.sans, DEFAULT_SANS_FONT_STACK),
-    LIST_MARKER_PROBE_TEXT,
-  );
+  const markerWidth = probeWidth(sans, LIST_MARKER_PROBE_TEXT);
   if (markerWidth === null) {
     root.style.removeProperty("--list-marker-sans");
   } else {

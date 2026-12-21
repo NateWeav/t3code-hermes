@@ -187,6 +187,26 @@ async function shouldFollowUpstreamNightly({ github, context, core, upstreamSha 
   return true;
 }
 
+// Reads main when the run leaves the release queue, not when it was dispatched,
+// so a burst of merges ships once from the newest commit and the rest skip.
+async function resolveMainNightly({ github, context, core }) {
+  const { data: branch } = await github.rest.repos.getBranch({
+    ...context.repo,
+    branch: context.payload.repository.default_branch,
+  });
+  const sha = branch.commit.sha;
+  const lastNightly = await findLatestNightly({ github, context });
+  if (lastNightly) {
+    const status = await compareStatus({ github, context, base: lastNightly.tagName, head: sha });
+    if (status === "identical" || status === "behind") {
+      core.info(`${lastNightly.tagName} already ships main at ${sha}. Skipping.`);
+      return { sha, due: false };
+    }
+  }
+  core.info(`Releasing main at ${sha}.`);
+  return { sha, due: true };
+}
+
 async function resolveLatestNightlyCommit({ github, context, core }) {
   const lastNightly = await findLatestNightly({ github, context });
   if (!lastNightly) {
@@ -265,6 +285,7 @@ module.exports = {
   assertNightlyOrder,
   shouldReleaseNightly,
   shouldFollowUpstreamNightly,
+  resolveMainNightly,
   resolveLatestNightlyCommit,
   readNightlyUpdateFeed,
   readNightlyPointer,

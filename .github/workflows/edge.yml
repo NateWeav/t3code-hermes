@@ -1,0 +1,30 @@
+name: Nightly on merge
+
+# Ships every change to main as a nightly, so the nightly channel never trails
+# main by more than one release run. release.yml resolves main again when the
+# run leaves its queue, so a burst of merges ships once and the rest skip, and
+# its own tests still gate the publish.
+#
+# This workflow only ever runs on a fork (see the job guard).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  # Dispatches release.yml.
+  actions: write
+
+jobs:
+  dispatch:
+    name: Dispatch nightly
+    if: github.repository != 'pingdotgg/t3code' && vars.PAUSE_NIGHTLY != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Dispatch release.yml
+        run: >-
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main
+          -f channel=nightly -f follow_main=true

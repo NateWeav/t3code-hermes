@@ -32,6 +32,11 @@ on:
         description: "Upstream commit captured by sync-upstream.yml; required when follow_upstream is true."
         required: false
         type: string
+      follow_main:
+        description: "Fork-only, set by edge.yml: publish main's newest commit if the last nightly does not ship it yet."
+        required: false
+        default: false
+        type: boolean
 
 # Serialize nightlies (scheduled and manual). A retry can still run after a
 # newer release, so publishers recheck the version. Stable tag releases get their
@@ -90,6 +95,7 @@ jobs:
         env:
           DISPATCH_CHANNEL: ${{ inputs.channel }}
           FOLLOW_UPSTREAM: ${{ inputs.follow_upstream }}
+          FOLLOW_MAIN: ${{ inputs.follow_main }}
           UPSTREAM_SHA: ${{ inputs.upstream_sha }}
         with:
           # Every call here is a read; retry GitHub's transient 5xx and dropped connections.
@@ -100,6 +106,7 @@ jobs:
               assertReleaseSource,
               shouldReleaseNightly,
               shouldFollowUpstreamNightly,
+              resolveMainNightly,
               resolveLatestNightlyCommit,
             } = require('./.github/scripts/check-nightly-release.cjs');
 
@@ -115,6 +122,9 @@ jobs:
             if (process.env.FOLLOW_UPSTREAM === 'true' && releaseChannel !== 'nightly') {
               throw new Error(`follow_upstream only applies to nightly releases, not ${releaseChannel}.`);
             }
+            if (process.env.FOLLOW_MAIN === 'true' && (releaseChannel !== 'nightly' || process.env.FOLLOW_UPSTREAM === 'true')) {
+              throw new Error('follow_main only applies to nightly releases without follow_upstream.');
+            }
 
             if (context.eventName === 'schedule') {
               core.setOutput('has_changes', await shouldReleaseNightly({ github, context, core }));
@@ -122,6 +132,10 @@ jobs:
             } else if (context.eventName === 'workflow_dispatch' && process.env.FOLLOW_UPSTREAM === 'true') {
               core.setOutput('has_changes', await shouldFollowUpstreamNightly({ github, context, core, upstreamSha: process.env.UPSTREAM_SHA }));
               core.setOutput('ref', context.sha);
+            } else if (context.eventName === 'workflow_dispatch' && process.env.FOLLOW_MAIN === 'true') {
+              const { sha, due } = await resolveMainNightly({ github, context, core });
+              core.setOutput('has_changes', due);
+              core.setOutput('ref', sha);
             } else if (context.eventName === 'workflow_dispatch' && dispatchChannel === 'stable') {
               const { tag, sha, version } = await resolveLatestNightlyCommit({ github, context, core });
               await assertCommitOnDefaultBranch({ github, context, sha });
@@ -137,7 +151,7 @@ jobs:
     needs: [resolve_commit]
     if: |
       needs.resolve_commit.result == 'success' &&
-      ((github.event_name != 'schedule' && !inputs.follow_upstream) || needs.resolve_commit.outputs.has_changes == 'true')
+      ((github.event_name != 'schedule' && !inputs.follow_upstream && !inputs.follow_main) || needs.resolve_commit.outputs.has_changes == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     outputs:
@@ -466,7 +480,7 @@ jobs:
     needs: [resolve_commit]
     if: |
       needs.resolve_commit.result == 'success' &&
-      ((github.event_name != 'schedule' && !inputs.follow_upstream) || needs.resolve_commit.outputs.has_changes == 'true')
+      ((github.event_name != 'schedule' && !inputs.follow_upstream && !inputs.follow_main) || needs.resolve_commit.outputs.has_changes == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Previews build any branch, but production admits only main and v* tags.

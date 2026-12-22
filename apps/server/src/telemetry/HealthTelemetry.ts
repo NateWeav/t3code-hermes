@@ -108,7 +108,7 @@ export class HealthTelemetry extends Context.Service<
     /** Reports the result of a server update, once. */
     readonly updateSettled: (outcome: ServerSelfUpdateOutcome) => Effect.Effect<void>;
   }
->()("t3/telemetry/HealthTelemetry") {}
+>()("t3-hermes/telemetry/HealthTelemetry") {}
 
 const make = Effect.gen(function* () {
   const analytics = yield* AnalyticsService.AnalyticsService;

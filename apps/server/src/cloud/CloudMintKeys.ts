@@ -159,7 +159,7 @@ export class CloudMintKeys extends Context.Service<
     /** The algorithms of the mint keys this environment can pin when it links. */
     readonly pinnableAlgorithms: Effect.Effect<ReadonlyArray<string>>;
   }
->()("t3/cloud/CloudMintKeys") {}
+>()("t3-hermes/cloud/CloudMintKeys") {}
 
 const text = (bytes: Option.Option<Uint8Array>) =>
   Option.map(bytes, (value) => textDecoder.decode(value));

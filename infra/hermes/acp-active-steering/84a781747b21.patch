@@ -1,5 +1,5 @@
 diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
-index 82154533a8..f8773383ee 100644
+index 82154533a8..6b0deedec5 100644
 --- a/acp_adapter/gateway_server.py
 +++ b/acp_adapter/gateway_server.py
 @@ -96,6 +96,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
@@ -71,21 +71,23 @@ index 82154533a8..f8773383ee 100644
          if receipt.get("status") == "terminal":
              # A retry of an un-acked submit whose turn already settled: report that turn once.
              await self._settled_receipt(client, held_id, session_id, receipt)
-@@ -1332,6 +1376,13 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+@@ -1332,6 +1376,15 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
          if kind in {"session.info", "session.updated", "session.usage", "session.tools_changed"}:
              await self._project_session_state(kind, sid, editor_id, payload, event)
              return
 +        if kind == "message.start":
 +            async with self._changed:
 +                self._claims[aid] = event.get("execution_generation")
-+                while len(self._claims) > 256:
-+                    self._claims.pop(next(iter(self._claims)))
++                if len(self._claims) > 256:  # evict oldest, never a session's current admission (a running turn)
++                    current = set(self._admissions.values())
++                    for stale in [a for a in self._claims if a not in current][:len(self._claims) - 256]:
++                        del self._claims[stale]
 +                self._changed.notify_all()
 +            return
          if await self._gap_guard(kind, sid, aid):
              return
          if kind in {"approval.request", "clarify.request"}:
-@@ -1360,6 +1411,11 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+@@ -1360,6 +1413,11 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
              return
          if kind == "message.delta":
              text = _text(payload)
@@ -290,10 +292,10 @@ index db2dbc87e3..b8f59ba2c6 100644
              _cprint(f"  {t('cli.steer.no_agent_queued', preview=_preview(payload))}")
 diff --git a/tests/acp_adapter/test_gateway_active_steer.py b/tests/acp_adapter/test_gateway_active_steer.py
 new file mode 100644
-index 0000000000..4b4a2010dc
+index 0000000000..8bc30c4382
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_active_steer.py
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,127 @@
 +"""``_hermes/steer``: a steer sent while this editor's prompt runs reaches that turn, even one that
 +makes no tool call, and nothing else ever runs it.
 +
@@ -400,6 +402,27 @@ index 0000000000..4b4a2010dc
 +    text = _reply_text(acp.frames)
 +    assert text.count("FIRST_ANSWER") == 1 and text.count("SAW_STEER") == 1, text
 +    assert "Steer queued" not in text, text
++
++
++@pytest.mark.asyncio
++async def test_a_running_turns_claim_outlives_the_claim_cap():
++    """Hundreds of other turns starting while this editor's prompt runs never evict its claim, so a
++    steer still finds the generation it runs."""
++    from acp_adapter.gateway_server import GatewayACPAgent
++
++    agent = GatewayACPAgent()
++    agent._snapshots["s"] = {}
++    agent._admissions["s"] = "running"
++
++    async def start(aid, generation):
++        await agent._project({"session_id": "s", "type": "message.start", "admission_id": aid,
++                              "execution_generation": generation, "payload": {}})
++
++    await start("running", 7)
++    for n in range(300):
++        await start(f"other-{n}", n)
++    assert len(agent._claims) == 256
++    assert await agent._own_claim("s") == 7
 diff --git a/tests/agent/test_repair_reanchors_current_turn_user_idx.py b/tests/agent/test_repair_reanchors_current_turn_user_idx.py
 index 1e7581d497..dfa9a6020f 100644
 --- a/tests/agent/test_repair_reanchors_current_turn_user_idx.py

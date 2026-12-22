@@ -526,6 +526,8 @@ ticketed steer, including the one the text answer's final drain takes, is `sent`
 response answers it, and its row stays staged until a request carries it, so a turn that ends first
 hands it back unread. Upstream's `test_repair_reanchors_current_turn_user_idx.py` steers a turn it
 drives by hand after a `run_conversation` turn, so it now opens intake as a running turn has it.
+The viewer's bounded claim map no longer evicts a session's current admission, so a long turn
+outlasting hundreds of other turn starts can still be steered.
 Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`

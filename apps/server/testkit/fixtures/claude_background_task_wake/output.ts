@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@t3tools/contracts";
+import type { ProviderReplayTranscript } from "@t3tools/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { HERMES_BACKGROUND_TASK_WAKE_PROMPT } from "../hermes_background_task_wake/input.ts";
@@ -11,6 +11,7 @@ import {
   firstBackgroundRosterTask,
   forScenario,
   projectionFor,
+  runTexts,
 } from "../shared.ts";
 import {
   CLAUDE_BACKGROUND_TASK_WAKE_FOLLOW_UP_PROMPT,
@@ -21,15 +22,6 @@ const PROMPTS = {
   claude_background_task_wake: CLAUDE_BACKGROUND_TASK_WAKE_PROMPT,
   hermes_background_task_wake: HERMES_BACKGROUND_TASK_WAKE_PROMPT,
 };
-
-function runAssistantTexts(
-  projection: OrchestrationV2ThreadProjection,
-  runId: string | undefined,
-): ReadonlyArray<string> {
-  return projection.turnItems.flatMap((item) =>
-    item.runId === runId && item.type === "assistant_message" ? [item.text.trim()] : [],
-  );
-}
 
 export function assertBackgroundTaskWakeOutput(
   result: OrchestratorV2ScenarioResult,
@@ -49,9 +41,18 @@ export function assertBackgroundTaskWakeOutput(
   ]);
 
   const [rootRun, wakeRun, userRun] = projection.runs;
-  assert.deepEqual(runAssistantTexts(projection, rootRun?.id), ["STARTED"]);
-  assert.deepEqual(runAssistantTexts(projection, wakeRun?.id), ["WAKE_DONE"]);
-  assert.deepEqual(runAssistantTexts(projection, userRun?.id), ["USER_REPLY"]);
+  assert.deepEqual(
+    runTexts(projection, rootRun?.id).map((text) => text.trim()),
+    ["STARTED"],
+  );
+  assert.deepEqual(
+    runTexts(projection, wakeRun?.id).map((text) => text.trim()),
+    ["WAKE_DONE"],
+  );
+  assert.deepEqual(
+    runTexts(projection, userRun?.id).map((text) => text.trim()),
+    ["USER_REPLY"],
+  );
 
   const creators = projection.runs.map((run) => {
     const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);

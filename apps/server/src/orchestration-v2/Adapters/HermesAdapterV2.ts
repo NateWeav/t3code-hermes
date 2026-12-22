@@ -275,7 +275,6 @@ export function makeHermesAcpAdapterFlavor(
     // those frames were dropped, so the agent woke and worked while its thread showed nothing.
     enablePostSettleContinuation: true,
     isUnpromptedTurnUpdate: isHermesUnpromptedTurnUpdate,
-    resolveModelId: (selection) => resolveHermesAcpBaseModelId(selection.model),
     approvalOptions: hermesApprovalOptions,
     onPermissionRequest: editApprovalCards.onPermissionRequest,
     // A read-only sandbox lets through a command that only reads, as Codex's sandbox does.
@@ -403,14 +402,12 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
     path: yield* Path.Path,
   };
   const launchRuntime = hermesRuntimeLauncher(options);
-  const random = yield* SecureRandom.SecureRandom;
   const agentScope = yield* AgentScope;
   const spares =
     options.spareRuntime === true
       ? yield* HermesSpareRuntime.make({
           launch: (runtimeMode) =>
             launchRuntime(hermesSpareRuntimeInput(runtimeMode)).pipe(
-              Effect.provideService(SecureRandom.SecureRandom, random),
               Effect.provideService(
                 ChildProcessSpawner.ChildProcessSpawner,
                 options.childProcessSpawner,

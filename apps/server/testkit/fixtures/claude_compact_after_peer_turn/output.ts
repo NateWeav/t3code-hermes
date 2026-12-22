@@ -2,7 +2,7 @@ import { assert } from "@effect/vitest";
 import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@t3tools/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
-import { assertSemanticProjectionIntegrity, projectionFor } from "../shared.ts";
+import { assertSemanticProjectionIntegrity, assistantTexts, projectionFor } from "../shared.ts";
 import { HERMES_COMPACT_PEER_FIRST_PROMPT } from "../hermes_compact_after_peer_turn/input.ts";
 import { HERMES_COMPACT_RESUME_FIRST_PROMPT } from "../hermes_compact_after_resume_wake/input.ts";
 import { CLAUDE_COMPACT_FIRST_PROMPT } from "./input.ts";
@@ -30,9 +30,7 @@ export function claudeCompactRuns(projection: OrchestrationV2ThreadProjection) {
       text: message?.text,
       fromUser: message?.createdBy === "user",
       status: run.status,
-      replies: items.flatMap((item) =>
-        item.type === "assistant_message" ? [item.text.trim()] : [],
-      ),
+      replies: assistantTexts(items).map((text) => text.trim()),
       compactions: items.flatMap((item) =>
         item.type === "compaction" ? [[item.beforeTokenCount, item.afterTokenCount]] : [],
       ),

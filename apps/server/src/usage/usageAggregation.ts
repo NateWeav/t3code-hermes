@@ -433,8 +433,6 @@ function accumulateProject(
 
 export interface AggregateResult {
   readonly buckets: readonly UsageBucket[];
-  readonly duplicatesDropped: number;
-  readonly outOfWindow: number;
 }
 
 /**
@@ -532,8 +530,6 @@ export class UsageAggregator {
     readonly source: string;
     readonly bucket: MutableBucket;
   } | null = null;
-  #duplicatesDropped = 0;
-  #outOfWindow = 0;
 
   constructor(options: AggregateOptions) {
     this.#options = options;
@@ -557,7 +553,6 @@ export class UsageAggregator {
     if (record.dedupeKey !== null) {
       const held = this.#seen.get(record.dedupeKey);
       if (held !== undefined) {
-        this.#duplicatesDropped += 1;
         if (held.bucket !== null) {
           held.record =
             record.provider === "grok"
@@ -570,10 +565,7 @@ export class UsageAggregator {
 
     const bucket = this.#placeInWindow(record, sourcePath ?? "");
     if (record.dedupeKey !== null) this.#seen.set(record.dedupeKey, { record, bucket });
-    if (bucket === null) {
-      this.#outOfWindow += 1;
-      return false;
-    }
+    if (bucket === null) return false;
     // Keyed usage is counted in finish(), once all its copies are merged.
     if (record.dedupeKey === null) this.#accumulate(bucket, record);
     if (record.sessionId.length > 0) bucket.sessions.add(record.sessionId);
@@ -781,8 +773,6 @@ export class UsageAggregator {
 
     return {
       buckets,
-      duplicatesDropped: this.#duplicatesDropped,
-      outOfWindow: this.#outOfWindow,
     };
   }
 }

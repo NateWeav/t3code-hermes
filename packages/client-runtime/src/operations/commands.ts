@@ -607,6 +607,7 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
   });
 });
 
+// Hermes hubs create an empty thread to pin; nothing upstream creates one without a message.
 export const createThread = Effect.fn("EnvironmentCommands.createThread")(function* (
   input: CreateThreadInput,
 ) {

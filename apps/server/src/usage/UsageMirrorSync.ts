@@ -48,7 +48,9 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const context =
-    yield* Effect.context<Effect.Services<ReturnType<typeof writeFileStringAtomically>>>();
+    yield* Effect.context<
+      Effect.Services<ReturnType<typeof writeFileStringAtomically<never, never>>>
+    >();
 
   const syncOne = Effect.fn("UsageMirrorSync.syncOne")(function* (environmentId: EnvironmentId) {
     const paths = yield* usageMirrorPaths(config.stateDir, environmentId);

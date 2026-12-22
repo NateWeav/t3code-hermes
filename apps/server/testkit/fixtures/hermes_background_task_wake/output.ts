@@ -45,7 +45,7 @@ export function assertHermesBackgroundTaskWakeDetails(
     {
       summary: `Command "${BACKGROUND_COMMAND}" finished`,
       outcome: "unknown",
-      source: { kind: "command" },
+      source: { kind: "command", commandCount: 1 },
     },
   ]);
 }

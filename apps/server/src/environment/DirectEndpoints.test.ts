@@ -424,6 +424,9 @@ describe("DirectEndpoints Tailscale Serve", () => {
 describe("DirectEndpoints over T3 Connect", () => {
   effectIt.effect("opens a loopback server to private networks only while T3 Connect is on", () =>
     Effect.gen(function* () {
+      // Fork: `make` probes the real metadata address, which answers on GitHub-hosted (cloud VM)
+      // runners and drops the LAN address this test expects.
+      if (yield* DirectEndpoints.probeCloudMetadata()) return;
       const tunnelWanted = yield* Queue.unbounded<boolean>();
       const listened = yield* Queue.unbounded<ReadonlyArray<string>>();
       const service = yield* DirectEndpoints.make.pipe(

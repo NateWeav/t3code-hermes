@@ -38,6 +38,11 @@
       "neededFor": "Live progress for subagents Hermes delegates to. Without it, background subagents show as idle once dispatched.",
       "versions": [
         {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-delegation-progress/0f69cbb382cc.patch"
+        },
+        {
           "hermesCommit": "d02acbd7034a7ee0ef091ba471968e53535ae990",
           "hermesCommitDate": "2026-12-21T21:00:11Z",
           "file": "acp-delegation-progress/d02acbd7034a.patch"
@@ -69,6 +74,11 @@
       "title": "Subagents in the turn",
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
+        {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-editor-delegation/0f69cbb382cc.patch"
+        },
         {
           "hermesCommit": "ba047d225c0099c1d2bb1c86cdf66447df9d6fbb",
           "hermesCommitDate": "2026-12-20T19:02:06Z",
@@ -184,6 +194,11 @@
       "neededFor": "Full access on a Hermes thread that was opened, or last ran, in another approval mode. Without it, switching an existing thread to Full access keeps asking for approval and its subagents keep denying dangerous commands, and switching away from Full access keeps approving everything.",
       "versions": [
         {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-launch-yolo-resume/0f69cbb382cc.patch"
+        },
+        {
           "hermesCommit": "ed5af249856f55241b3e25f670b7101242764bc4",
           "hermesCommitDate": "2026-12-19T09:10:31Z",
           "file": "acp-launch-yolo-resume/ed5af249856f.patch"
@@ -238,6 +253,11 @@
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
         {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-terminal-output/0f69cbb382cc.patch"
+        },
+        {
           "hermesCommit": "53720f7b72ac521dec0d24e3320e955a7ef800cc",
           "hermesCommitDate": "2026-12-20T20:27:29Z",
           "file": "acp-terminal-output/53720f7b72ac.patch"
@@ -289,6 +309,11 @@
       "title": "Steering a running turn",
       "neededFor": "A message you send while Hermes is working reaching the running turn, as it does for Claude and Codex. Without it, T3 stops the turn and starts it again with your message.",
       "versions": [
+        {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-active-steering/0f69cbb382cc.patch"
+        },
         {
           "hermesCommit": "84a781747b213611b05d4cd7eb53b2615f882af4",
           "hermesCommitDate": "2026-12-22T10:16:51Z",
@@ -364,6 +389,11 @@
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
         {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-command-approval/0f69cbb382cc.patch"
+        },
+        {
           "hermesCommit": "d02acbd7034a7ee0ef091ba471968e53535ae990",
           "hermesCommitDate": "2026-12-21T21:00:11Z",
           "file": "acp-command-approval/d02acbd7034a.patch"
@@ -430,6 +460,11 @@
       "title": "Subagent models and follow-ups",
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
+        {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-subagent-model-continue/0f69cbb382cc.patch"
+        },
         {
           "hermesCommit": "6bbb0aada32134fef7f08c5ef001325d5de328a2",
           "hermesCommitDate": "2026-12-22T02:41:37Z",
@@ -535,6 +570,11 @@
       "neededFor": "Faster thread starts: Hermes reaches T3's tools over HTTP instead of through a bridge process it starts for each new thread and again for its first reply. Without it, a new thread's first reply waits about a second longer.",
       "versions": [
         {
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-http-mcp/0f69cbb382cc.patch"
+        },
+        {
           "hermesCommit": "ed5af249856f55241b3e25f670b7101242764bc4",
           "hermesCommitDate": "2026-12-19T09:10:31Z",
           "file": "acp-http-mcp/ed5af249856f.patch"
@@ -547,9 +587,9 @@
       "neededFor": "Faster thread starts: Hermes builds the model list a new thread's setup shows once, and ahead of time, instead of up to four times while the thread opens. Without it, a new thread's first reply waits about a second longer.",
       "versions": [
         {
-          "hermesCommit": "0e8e42164063bf426af328ef94e2001dcaf9db1f",
-          "hermesCommitDate": "2026-11-18T11:40:34Z",
-          "file": "acp-model-picker-reuse/0e8e42164063.patch"
+          "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
+          "hermesCommitDate": "2026-12-22T19:00:00Z",
+          "file": "acp-model-picker-reuse/0f69cbb382cc.patch"
         }
       ]
     },

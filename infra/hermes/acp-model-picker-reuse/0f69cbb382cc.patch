@@ -1,10 +1,10 @@
 diff --git a/acp_adapter/entry.py b/acp_adapter/entry.py
-index ee97065f42..7e39fe05c7 100644
+index 3309c689de..ccc76310b9 100644
 --- a/acp_adapter/entry.py
 +++ b/acp_adapter/entry.py
 @@ -206,6 +206,14 @@ def main(argv: list[str] | None = None) -> None:
      # MCP discovery and execution belong to the gateway daemon; this process is a viewer.
-     agent = HermesACPAgent()
+     agent = GatewayACPAgent()
  
 +    # The first session's reply carries the model picker: build it now, not while the editor waits.
 +    # Not on Windows, where a native-extension import racing the ACP threads' imports deadlocks (#58083).
@@ -18,10 +18,10 @@ index ee97065f42..7e39fe05c7 100644
          # MCP and execution belong to the daemon. Close only this viewer, while
          # its event loop is still alive, including on protocol/transport errors.
 diff --git a/acp_adapter/gateway_session_meta.py b/acp_adapter/gateway_session_meta.py
-index 5f5a58380e..6a31828b76 100644
+index c41b7d9280..7135fcaddc 100644
 --- a/acp_adapter/gateway_session_meta.py
 +++ b/acp_adapter/gateway_session_meta.py
-@@ -6,9 +6,12 @@ Main's in-process server read these off its live agent (``server.py`` ``_session
+@@ -5,9 +5,12 @@ Every figure comes from a snapshot's
  """
  from __future__ import annotations
  
@@ -34,7 +34,7 @@ index 5f5a58380e..6a31828b76 100644
  
  from acp.schema import (
      AvailableCommand, AvailableCommandsUpdate, SessionConfigOptionSelect, SessionConfigSelectOption,
-@@ -124,6 +127,6 @@ async def session_config_options(client, session_id, models, info, mode_id):
+@@ -126,6 +129,6 @@ async def session_config_options(client, session_id, models, info, mode_id):
      return options
  
  
@@ -42,7 +42,7 @@ index 5f5a58380e..6a31828b76 100644
 +def _build_model_state(info: dict) -> SessionModelState | None:
      """The picker for ``session.info`` from shared inventory, with a current-model fallback. Blocking."""
      from acp_adapter.auth import detect_provider
-@@ -140,6 +143,52 @@ def model_state(info: dict) -> SessionModelState | None:
+@@ -147,6 +150,52 @@ def model_state(info: dict) -> SessionModelState | None:
      return fallback_model_state(model, provider)
  
  
@@ -96,10 +96,10 @@ index 5f5a58380e..6a31828b76 100644
      """``_meta.hermes.sessionProvenance`` for the editor's id, the logical session's current
      compression tip and its lineage (``acp_adapter/provenance.py``), read from the store of the
 diff --git a/tests/acp_adapter/conftest.py b/tests/acp_adapter/conftest.py
-index 163948e86f..784d4ed252 100644
+index 6afea4e5cc..88871df52b 100644
 --- a/tests/acp_adapter/conftest.py
 +++ b/tests/acp_adapter/conftest.py
-@@ -30,8 +30,12 @@ import pytest
+@@ -29,8 +29,12 @@ from tests.fixtures.child_env import hermes_child_env
  @pytest.fixture(autouse=True)
  def _offline_model_inventory(monkeypatch):
      """Stub the shared model inventory so ACP tests never hit the network."""

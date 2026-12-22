@@ -16,7 +16,12 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    setupFiles: ["../../packages/shared/src/testing/i18n.ts"],
+    hookTimeout: 60_000,
+    testTimeout: 60_000,
+    setupFiles: [
+      "../../packages/shared/src/testing/i18n.ts",
+      "../../packages/shared/src/testing/gitEnv.ts",
+    ],
     include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
   },
 });

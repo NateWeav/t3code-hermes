@@ -5,6 +5,7 @@ import { reportLabel } from "@t3tools/provider-core/server/notification";
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertSemanticProjectionIntegrity,
+  assistantTexts,
   backgroundNotifications,
   forScenario,
   projectionFor,
@@ -74,9 +75,7 @@ function repliesByMessage(projection: OrchestrationV2ThreadProjection) {
     return {
       fromUser: message?.createdBy === "user",
       text: message?.text,
-      replies: items.flatMap((item) =>
-        item.type === "assistant_message" ? [item.text.trim()] : [],
-      ),
+      replies: assistantTexts(items).map((text) => text.trim()),
       notifications: items.flatMap((item) => (item.type === "notification" ? [item] : [])),
     };
   });

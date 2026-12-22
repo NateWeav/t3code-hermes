@@ -10,7 +10,6 @@ import {
   ProviderDriverKind,
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -549,8 +548,6 @@ export function buildHermesAcpSpawnInput(
   };
 }
 
-const HERMES_SESSION_LOAD_REPLAY_IDLE_GAP = "90 seconds";
-
 /**
  * A cold Hermes can spend ~50s on SQLite maintenance during `initialize` and then start its
  * gateway in `session/new`, so its handshake gets longer than the shared ACP startup bound.
@@ -562,7 +559,7 @@ export const makeHermesAcpRuntime = Effect.fn("HermesAcpSupport.makeHermesAcpRun
 ): Effect.fn.Return<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
   EffectAcpErrors.AcpError,
-  SecureRandom.SecureRandom | Scope.Scope
+  Scope.Scope
 > {
   const { launch, onRequestStarted, ...runtimeInput } = input;
   const requestLogger =
@@ -575,9 +572,6 @@ export const makeHermesAcpRuntime = Effect.fn("HermesAcpSupport.makeHermesAcpRun
           );
   const build = Layer.build(
     AcpSessionRuntime.layer({
-      // Hermes always answers `session/load`, often seconds after replaying history. Treating a
-      // quiet replay as loaded would send `set_model` and the rollback rewind before the load.
-      sessionLoadReplayIdleGap: HERMES_SESSION_LOAD_REPLAY_IDLE_GAP,
       startupRequestTimeout: Duration.millis(
         resolveProviderProbeTimeoutMs(
           "hermes",

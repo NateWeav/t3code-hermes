@@ -18,9 +18,11 @@ import {
   assertBaseProjection,
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
+  assistantTexts,
   backgroundNotifications,
   forScenario,
   projectionFor,
+  runTexts,
 } from "../shared.ts";
 import {
   CLAUDE_BACKGROUND_SUBAGENT_LIFECYCLE_FINAL_PROMPT,
@@ -51,17 +53,6 @@ const AGENT_A_MODELS = {
   hermes_background_subagent_lifecycle: HERMES_LIFECYCLE_AGENT_A_MODEL,
 };
 const AGENT_A_FIRST_PROMPT = "Reply with exactly: A_FIRST";
-
-function assistantTexts(
-  projection: OrchestrationV2ThreadProjection,
-  runId?: string,
-): ReadonlyArray<string> {
-  return projection.turnItems.flatMap((item) =>
-    item.type === "assistant_message" && (runId === undefined || item.runId === runId)
-      ? [item.text.trim()]
-      : [],
-  );
-}
 
 function conversation(projection: OrchestrationV2ThreadProjection): ReadonlyArray<string> {
   return projection.turnItems
@@ -164,16 +155,22 @@ export function assertBackgroundSubagentLifecycleOutput(
     "agent:provider",
     "user:web",
   ]);
-  const runTexts = projection.runs.map((run) => assistantTexts(projection, run.id));
-  assert.deepEqual(runTexts[0], ["LAUNCHED"]);
-  assert.deepEqual(runTexts[1], ["A_REPORTED"]);
-  assert.deepEqual(runTexts[2], ["B_STOPPED"]);
-  assert.lengthOf(runTexts[3] ?? [], 1, "the stop notification wakes the root once");
-  assert.deepEqual(runTexts[4], ["RESUMED"]);
-  assert.deepEqual(runTexts[5], ["A_RESUME_REPORTED"]);
-  assert.deepEqual(runTexts[6], ["ALL_DONE"]);
+  const textsByRun = projection.runs.map((run) =>
+    runTexts(projection, run.id).map((text) => text.trim()),
+  );
+  assert.deepEqual(textsByRun[0], ["LAUNCHED"]);
+  assert.deepEqual(textsByRun[1], ["A_REPORTED"]);
+  assert.deepEqual(textsByRun[2], ["B_STOPPED"]);
+  assert.lengthOf(textsByRun[3] ?? [], 1, "the stop notification wakes the root once");
+  assert.deepEqual(textsByRun[4], ["RESUMED"]);
+  assert.deepEqual(textsByRun[5], ["A_RESUME_REPORTED"]);
+  assert.deepEqual(textsByRun[6], ["ALL_DONE"]);
   for (const text of ["A_FIRST", "A_SECOND"]) {
-    assert.notInclude(assistantTexts(projection), text, `${text} leaked into the parent thread`);
+    assert.notInclude(
+      assistantTexts(projection.turnItems).map((parentText) => parentText.trim()),
+      text,
+      `${text} leaked into the parent thread`,
+    );
   }
 
   assert.lengthOf(projection.subagents, 2);
@@ -214,7 +211,7 @@ export function assertBackgroundSubagentLifecycleOutput(
 
   assert.isDefined(agentAChild);
   assert.equal(agentAChild.thread.modelSelection.model, agentAModel);
-  assert.deepEqual(assistantTexts(agentAChild), ["A_FIRST", "A_SECOND"]);
+  assert.deepEqual(assistantTexts(agentAChild.turnItems), ["A_FIRST", "A_SECOND"]);
   assert.deepEqual(conversation(agentAChild), [
     `user:${AGENT_A_FIRST_PROMPT}`,
     "assistant:A_FIRST",

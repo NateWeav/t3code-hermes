@@ -11,6 +11,7 @@ import { HERMES_BACKGROUND_SUBAGENT_AFTER_ROOT_PROMPT } from "../hermes_backgrou
 import {
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
+  assistantTexts,
   backgroundNotifications,
   forScenario,
   projectionFor,
@@ -28,12 +29,6 @@ const SUBAGENT_PROGRESS = [
   "Running Sleep 3 seconds then echo SUB_DONE_1",
   "Running Sleep 3 seconds then echo SUB_DONE_2",
 ];
-
-function assistantTexts(projection: OrchestrationV2ThreadProjection): ReadonlyArray<string> {
-  return projection.turnItems.flatMap((item) =>
-    item.type === "assistant_message" ? [item.text.trim()] : [],
-  );
-}
 
 function commandTexts(projection: OrchestrationV2ThreadProjection): ReadonlyArray<string> {
   return projection.turnItems.flatMap((item) =>
@@ -85,8 +80,8 @@ export function assertBackgroundSubagentAfterRootOutput(
   assertSemanticProjectionIntegrity(projection);
   assertUserMessagesInclude(projection, [forScenario(transcript, PROMPTS)]);
 
-  const parentTexts = assistantTexts(projection);
-  assert.includeMembers([...parentTexts], ["ROOT_STARTED", "ROOT_WAKE_DONE"]);
+  const parentTexts = assistantTexts(projection.turnItems).map((text) => text.trim());
+  assert.includeMembers(parentTexts, ["ROOT_STARTED", "ROOT_WAKE_DONE"]);
   for (const text of SUBAGENT_TEXTS) {
     assert.notInclude(parentTexts, text, `subagent text ${text} leaked into the parent thread`);
   }
@@ -147,9 +142,9 @@ export function assertBackgroundSubagentAfterRootOutput(
     },
   ]);
 
-  const childReports = assistantTexts(childProjection).filter((text) =>
-    SUBAGENT_TEXTS.includes(text),
-  );
+  const childReports = assistantTexts(childProjection.turnItems)
+    .map((text) => text.trim())
+    .filter((text) => SUBAGENT_TEXTS.includes(text));
   assert.equal(childReports.at(-1), FINAL_REPORT, "the child thread ends with its final report");
   assert.lengthOf(
     childReports.filter((text) => text === FINAL_REPORT),
@@ -210,7 +205,9 @@ export function assertClaudeBackgroundSubagentAfterRootDetails(
   assert.equal(wakeMessage?.text, FINAL_REPORT);
   assert.equal(subagent.title, "Background subagent test");
   assert.deepEqual(
-    assistantTexts(childProjection).filter((text) => SUBAGENT_TEXTS.includes(text)),
+    assistantTexts(childProjection.turnItems)
+      .map((text) => text.trim())
+      .filter((text) => SUBAGENT_TEXTS.includes(text)),
     SUBAGENT_TEXTS,
     "the child thread shows the subagent's narration in order and its final report once",
   );

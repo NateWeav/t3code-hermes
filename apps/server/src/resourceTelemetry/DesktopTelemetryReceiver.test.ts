@@ -36,6 +36,7 @@ describe("DesktopTelemetryReceiver", () => {
         type: "shellEnvironment",
         platform: "darwin",
         discovered: true,
+        profileKnown: true,
         environment: { NODE_EXTRA_CA_CERTS: certificatePath },
       } as const;
       const fingerprints = (certificates: ReadonlyArray<string>) =>
@@ -94,13 +95,50 @@ describe("DesktopTelemetryReceiver", () => {
   );
 
   it.effect.each([
-    { platform: "darwin", discovered: true, repaired: false, applied: true, pending: false },
-    { platform: "darwin", discovered: false, repaired: false, applied: true, pending: true },
-    { platform: "darwin", discovered: false, repaired: true, applied: false, pending: true },
-    { platform: "darwin", discovered: true, repaired: true, applied: true, pending: false },
+    {
+      platform: "darwin",
+      discovered: true,
+      profileKnown: true,
+      repaired: false,
+      applied: true,
+      pending: false,
+    },
+    // A fallback shell's PATH does not rule out an opt-out in the user's own profile.
+    {
+      platform: "darwin",
+      discovered: true,
+      profileKnown: false,
+      repaired: false,
+      applied: true,
+      pending: true,
+    },
+    {
+      platform: "darwin",
+      discovered: false,
+      profileKnown: false,
+      repaired: false,
+      applied: true,
+      pending: true,
+    },
+    {
+      platform: "darwin",
+      discovered: false,
+      profileKnown: false,
+      repaired: true,
+      applied: false,
+      pending: true,
+    },
+    {
+      platform: "darwin",
+      discovered: true,
+      profileKnown: true,
+      repaired: true,
+      applied: true,
+      pending: false,
+    },
   ])(
-    "applies platform=$platform discovered=$discovered repaired=$repaired with pending=$pending",
-    ({ platform, discovered, repaired, applied, pending }) =>
+    "applies platform=$platform discovered=$discovered profileKnown=$profileKnown repaired=$repaired with pending=$pending",
+    ({ platform, discovered, profileKnown, repaired, applied, pending }) =>
       Effect.gen(function* () {
         const environment: NodeJS.ProcessEnv = {
           PATH: "/old/bin",
@@ -117,6 +155,7 @@ describe("DesktopTelemetryReceiver", () => {
           type: "shellEnvironment",
           platform,
           discovered,
+          profileKnown,
           environment: { PATH: "/fresh/bin", JAVA_HOME: null, LC_CTYPE: "en_US.UTF-8" },
         });
         expect(environment).toEqual({

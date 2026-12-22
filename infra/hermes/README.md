@@ -671,7 +671,9 @@ version (`main`, 2026-12-10) is the same change, with the snapshot re-baselined 
 re-baselined on upstream's shorter desktop Claude prompt (`1b495bf270`, `9bbd3b36ae`). Its `28e866ada7`
 version (`main`, 2026-12-18) is the same change on `acp-delegation-progress`'s `28e866ada7` version, which checks the
 child cap before the viewer records ownership. Its `ba047d225c` version (`main`, 2026-12-20) is the same change,
-with the snapshot re-baselined on upstream's computer-use prompt text (`829991ce7f`). Run the patch's
+with the snapshot re-baselined on upstream's computer-use prompt text (`829991ce7f`). Its `6bbb0aada3`
+version (`main`, 2026-12-22) is the same change, with the snapshot re-baselined on upstream's
+`delegate_task` text about the checks a child ran (`7243f028fa`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

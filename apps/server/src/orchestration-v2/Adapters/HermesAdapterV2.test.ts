@@ -1528,7 +1528,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       name: "one",
       processIds: [TESTS_PROC],
       notification: {
-        source: { kind: "command" },
+        source: { kind: "command", commandCount: 1 },
         outcome: "unknown",
         summary: 'Command "pnpm test" finished',
       },
@@ -1612,9 +1612,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
         },
         runContinuation: true,
       });
-      assert.notDeepInclude((yield* Queue.take(offers)).notification ?? {}, {
-        source: { kind: "command" },
-      });
+      assert.notEqual((yield* Queue.take(offers)).notification?.source.kind, "command");
       assert.deepEqual(providerThreadRosters(events).at(-1), [
         { taskId: TESTS_PROC, kind: "command", description: "pnpm test" },
       ]);
@@ -1713,7 +1711,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       assert.deepEqual(matched, [TESTS_PROC]);
       // The dev server arms no wake, so the wake can only be the test run's.
       assert.deepEqual((yield* Queue.take(offers)).notification, {
-        source: { kind: "command" },
+        source: { kind: "command", commandCount: 1 },
         outcome: "unknown",
         summary: 'Command "pnpm test" finished',
       });

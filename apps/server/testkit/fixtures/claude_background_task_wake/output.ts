@@ -74,7 +74,12 @@ export function assertBackgroundTaskWakeOutput(
   // The outcome is the provider's to report: Hermes's wake carries no exit status.
   assert.deepEqual(
     backgroundNotifications(projection).map(({ summary, source }) => ({ summary, source })),
-    [{ summary: `Command "${rosterTask.description}" finished`, source: { kind: "command" } }],
+    [
+      {
+        summary: `Command "${rosterTask.description}" finished`,
+        source: { kind: "command", commandCount: 1 },
+      },
+    ],
   );
 
   assert.lengthOf(projection.subagents, 0);
@@ -102,7 +107,7 @@ export function assertClaudeBackgroundTaskWakeDetails(
     {
       summary: 'Command "Background sleep test" finished',
       outcome: "completed",
-      source: { kind: "command" },
+      source: { kind: "command", commandCount: 1 },
     },
   ]);
 }

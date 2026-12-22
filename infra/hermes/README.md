@@ -520,7 +520,13 @@ Its `ed5af24985` version (`main`, 2026-12-19) is the same change after upstream 
 (`2c2e5810f4`) and counted in-flight submits per session instead of keeping a set (`5bf6b8c7ff`):
 `initialize` keeps the `close` capability beside `_meta.hermes.steer`, and a steer still waits while a
 submit for its session is in flight. `acp-unprompted-turns` and `acp-command-approval` get versions
-for the same initializer and capability lines. Restart the Hermes gateway
+for the same initializer and capability lines. Its `84a781747b` version (`main`, 2026-12-22) is
+the same change on upstream's steer evidence (`10a3e72f9c`, `1b7b63581f`, `5cb1d70f1f`): a drained
+ticketed steer, including the one the text answer's final drain takes, is `sent` until a model
+response answers it, and its row stays staged until a request carries it, so a turn that ends first
+hands it back unread. Upstream's `test_repair_reanchors_current_turn_user_idx.py` steers a turn it
+drives by hand after a `run_conversation` turn, so it now opens intake as a running turn has it.
+Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`
 drives a real gateway daemon and a real `hermes acp` process with a loopback model: a steer sent right

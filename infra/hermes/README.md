@@ -543,7 +543,10 @@ the text answer's final drain takes fires that hook too, at `before_request`, si
 it as a user row before its next model request, as upstream's other two drains do. Its `d657833cdf`
 version (`main`, 2026-12-23) is the same change beside upstream's `begin_turn_steering`, which marks a turn
 the user's own words joined (`_turn_user_steered`, `1b468cf314`): a steer refused after intake closed never
-joined the turn, so it leaves that mark unset.
+joined the turn, so it leaves that mark unset. Its `c1fd8fa5a7` version (`main`, 2026-12-23) is the same
+change beside the send id upstream now keeps on each steer (`23cac18d0b`, `3bc9a36f20`): the row a steer
+becomes after a text answer carries its id, and a refused steer gets none. Upstream's
+`test_steer_leftover_identity.py` steers between turns by hand, so it now opens intake first.
 Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`

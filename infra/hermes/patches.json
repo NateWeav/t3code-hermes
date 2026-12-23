@@ -315,6 +315,11 @@
       "neededFor": "A message you send while Hermes is working reaching the running turn, as it does for Claude and Codex. Without it, T3 stops the turn and starts it again with your message.",
       "versions": [
         {
+          "hermesCommit": "c1fd8fa5a7991c77351be28a0ae7a082ff191957",
+          "hermesCommitDate": "2026-12-23T20:13:08Z",
+          "file": "acp-active-steering/c1fd8fa5a799.patch"
+        },
+        {
           "hermesCommit": "d657833cdfe133423dd0d06df12a9d8ebebd271d",
           "hermesCommitDate": "2026-12-23T10:18:28Z",
           "file": "acp-active-steering/d657833cdfe1.patch"

@@ -1,7 +1,7 @@
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { Notice } from "../../components/ui/Notice";
 import {
   AuthSettingsWriteScope,
   isManagedSettingPath,
@@ -46,51 +46,6 @@ export function SettingsLabsRouteScreen() {
   // Preference load errors resolve to empty preferences, so this only waits out the first read.
   if (!AsyncResult.isSuccess(preferences))
     return <SettingsScreen title={gt`Labs`}>{null}</SettingsScreen>;
-  if (preferences.value.labsWarningAccepted !== true) {
-    return (
-      <SettingsScreen title={gt`Labs`}>
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          className="flex-1"
-          contentContainerClassName="gap-9 px-8 pt-8 pb-6"
-        >
-          <View className="items-center gap-5">
-            <SymbolView name="flask" size={44} tintColorClassName="accent-warning-foreground" />
-            <Text className="text-center text-2xl font-t3-bold text-foreground">
-              {gt`Labs features are not stable`}
-            </Text>
-          </View>
-          <View className="gap-6">
-            <LabsWarningPoint
-              icon="hammer"
-              title={gt`Still being built`}
-              body={gt`Features here can change or go away in any update.`}
-            />
-            <LabsWarningPoint
-              icon="exclamationmark.triangle"
-              title={gt`Things can break`}
-              body={gt`Some act on your threads and machines, so expect rough edges.`}
-            />
-            <LabsWarningPoint
-              icon="slider.horizontal.3"
-              title={gt`You stay in control`}
-              body={gt`Turn on only what you want to try. You can turn any of them off here later.`}
-            />
-          </View>
-        </ScrollView>
-        <View className="px-6 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 18) + 6 }}>
-          <Button
-            tone="primary"
-            fullWidth
-            label={gt`I understand`}
-            onPress={() => {
-              void savePreferences({ labsWarningAccepted: true });
-            }}
-          />
-        </View>
-      </SettingsScreen>
-    );
-  }
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -101,6 +56,16 @@ export function SettingsLabsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        {preferences.value.labsWarningAccepted ? null : (
+          <Notice
+            tone="warning"
+            icon="exclamationmark.triangle"
+            title={gt`These are EXPERIMENTAL features.`}
+            message={gt`Things here can break, change and disappear at any point`}
+            dismissLabel={gt`Dismiss`}
+            onDismiss={() => void savePreferences({ labsWarningAccepted: true })}
+          />
+        )}
         <View className="gap-3">
           <SettingsSection title={gt`Sidebar`}>
             <SettingsSwitchRow
@@ -148,6 +113,13 @@ export function SettingsLabsRouteScreen() {
           description={gt`Tell agents which device you sent each message from, such as your phone or the desktop app, so they can tailor what they ask you to do. Your messages show a small device icon.`}
         />
         <MachineBetaSection
+          title={gt`Delete old tool calls`}
+          icon="trash"
+          capability="deleteOldToolCalls"
+          setting="deleteOldToolCalls"
+          description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
+        />
+        <MachineBetaSection
           title={gt`Background compaction`}
           icon="arrow.down.right.and.arrow.up.left"
           setting="backgroundCompactionEnabled"
@@ -161,22 +133,6 @@ export function SettingsLabsRouteScreen() {
         />
       </ScrollView>
     </SettingsScreen>
-  );
-}
-
-function LabsWarningPoint(props: {
-  readonly icon: ComponentProps<typeof SymbolView>["name"];
-  readonly title: string;
-  readonly body: string;
-}) {
-  return (
-    <View className="flex-row gap-4">
-      <SymbolView name={props.icon} size={26} tintColorClassName="accent-primary-text" />
-      <View className="flex-1 gap-0.5">
-        <Text className="text-base font-t3-medium text-foreground">{props.title}</Text>
-        <Text className="text-base text-foreground-muted">{props.body}</Text>
-      </View>
-    </View>
   );
 }
 
@@ -372,6 +328,7 @@ export function NewThreadSettingsSection() {
 
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
+  | "deleteOldToolCalls"
   | "threadGroupsEnabled"
   | "messageSentFromDevice"
   | "backgroundCompactionEnabled"
@@ -387,7 +344,11 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability?: "fastWorktreeCheckout" | "threadGroups" | "messageSentFromDevice";
+  readonly capability?:
+    | "fastWorktreeCheckout"
+    | "deleteOldToolCalls"
+    | "threadGroups"
+    | "messageSentFromDevice";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

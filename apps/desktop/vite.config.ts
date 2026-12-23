@@ -98,6 +98,16 @@ export default defineConfig({
         dependsOn: ["t3-hermes#build"],
         cache: false,
       },
+      test: {
+        // Fork: CI's sharded run passes --passWithNoTests itself, and Vitest rejects it twice.
+        command: "vp test run",
+        cache: {
+          // Vitest reads and rewrites these caches while running otherwise unchanged tests.
+          input: [{ auto: true }, "!**/node_modules/.vite/**", "!**/node_modules/.vitest-cache/**"],
+          output: [],
+          untrackedEnv: ["GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY"],
+        },
+      },
     },
   },
   pack: [

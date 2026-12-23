@@ -90,7 +90,6 @@ describe("fork migration ledger", () => {
       const sql = yield* SqlClient.SqlClient;
       const store = yield* ProjectionStoreV2.ProjectionStoreV2;
       const eventStore = yield* EventStoreV2.EventStoreV2;
-      yield* runMigrations();
 
       const now = DateTime.makeUnsafe("2026-12-01T00:00:00.000Z");
       const nowIso = DateTime.formatIso(now);
@@ -344,6 +343,8 @@ describe("fork migration ledger", () => {
       Effect.provide(
         Layer.merge(ProjectionStoreV2.layer, EventStoreV2.layer).pipe(
           Layer.provide(NodeCrypto.layerDigest),
+          // The event store records its run as it is built, so the tables must exist first.
+          Layer.provideMerge(Layer.effectDiscard(runMigrations())),
           Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
         ),
       ),

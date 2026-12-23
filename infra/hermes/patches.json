@@ -253,6 +253,11 @@
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
         {
+          "hermesCommit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
+          "hermesCommitDate": "2026-12-23T19:06:19Z",
+          "file": "acp-terminal-output/064c0c9df2d1.patch"
+        },
+        {
           "hermesCommit": "0f69cbb382ccea55366a2476707774273b7eda66",
           "hermesCommitDate": "2026-12-22T19:00:00Z",
           "file": "acp-terminal-output/0f69cbb382cc.patch"

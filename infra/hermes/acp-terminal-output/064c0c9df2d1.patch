@@ -345,10 +345,10 @@ index d31e0d3601..8290eaeb61 100644
          if self._spill_path is not None and (
 diff --git a/terminal_backends/live_output.py b/terminal_backends/live_output.py
 new file mode 100644
-index 0000000000..07451f071b
+index 0000000000..fdfadc7936
 --- /dev/null
 +++ b/terminal_backends/live_output.py
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,114 @@
 +"""A foreground command's output while it runs, for the viewers of its ``terminal`` call.
 +
 +Display only: the model still gets ``finalize_foreground_result``'s output, which also replaces what the
@@ -381,6 +381,7 @@ index 0000000000..07451f071b
 +        self._chunks: list[str] = []
 +        self._chars = 0
 +        self._scan_tail = ""
++        self._cut = False  # the oldest kept chunk may start inside a line
 +        self._last = 0.0
 +        self._done = False
 +        self._line_end = False
@@ -404,6 +405,7 @@ index 0000000000..07451f071b
 +            self._chars += len(text)
 +            while self._chars > 4 * _MAX_BATCH_CHARS and len(self._chunks) > 1:
 +                self._chars -= len(self._chunks.pop(0))
++                self._cut = True
 +
 +    def flush(self, *, final: bool = False) -> None:
 +        """Send what arrived since the last batch; ``final`` once the process has exited."""
@@ -429,9 +431,13 @@ index 0000000000..07451f071b
 +                self._chunks, self._chars = [text[end:]], len(text) - end
 +                text = text[:end]
 +            self._last = now
++            cut_line, self._cut = self._cut, False
 +        if len(text) > _MAX_BATCH_CHARS:
-+            text = text[-_MAX_BATCH_CHARS:]
-+            text = text[max(text.find("\n"), 0):]
++            text, cut_line = text[-_MAX_BATCH_CHARS:], True
++        if cut_line:
++            # Redaction matches whole secrets, so the rest of a cut line could show the end of one.
++            start = min((at for at in (text.find("\n"), text.find("\r")) if at != -1), default=len(text))
++            text = text[start:]
 +        if text:
 +            self._emit(_redacted(text, self._command))
 +
@@ -459,10 +465,10 @@ index 0000000000..07451f071b
 +    return None if emit is None else LiveOutput(emit, command, markers)
 diff --git a/tests/acp_adapter/test_gateway_terminal_output.py b/tests/acp_adapter/test_gateway_terminal_output.py
 new file mode 100644
-index 0000000000..23ef810487
+index 0000000000..c9413684bf
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_terminal_output.py
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,183 @@
 +"""A foreground ``terminal`` command's output reaches an editor while it runs.
 +
 +The real terminal tool runs a real shell command through the local backend; its live output goes
@@ -632,6 +638,20 @@ index 0000000000..23ef810487
 +        output.append(chunk)
 +    live.flush(final=True)
 +    assert sent == ["/srv\n"] and output.control_value == "/srv"
++
++
++@pytest.mark.parametrize("chunks, shown", [
++    (["a " * 3000 + TOKEN + " " + "b" * 8171], ""),  # one line longer than a batch, cut inside the token
++    (["a " * 17000 + TOKEN[:20], TOKEN[20:] + " z\nnext\n"], "\nnext\n"),  # a flood drops the token's first half
++], ids=["long-line", "dropped-chunk"])
++def test_a_flood_never_streams_the_end_of_a_secret_it_cut(chunks, shown):
++    """Redaction needs the whole secret, so what is left of a cut line is dropped with it."""
++    sent = []
++    live = LiveOutput(sent.append, "cat log", ())
++    for chunk in chunks:
++        live.feed(chunk)
++    live.flush(final=True)
++    assert "".join(sent) == shown
 diff --git a/tools/context.py b/tools/context.py
 index a59a294c60..63e41aa69b 100644
 --- a/tools/context.py

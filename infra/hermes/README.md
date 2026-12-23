@@ -442,8 +442,9 @@ event, to the running call's viewers: at most four batches a second, whole lines
 of a flood, with the result's own secret redaction. Colour is kept unless an escape sequence split
 a secret, and the shell wrapper's marker lines are cut. Streaming stops for the rest of a command
 once its output shows `PRIVATE KEY` (any PEM, OpenSSH or PGP private-key header), since a key spans
-lines. Turns run by a managed worker
-(bypass sessions, or `gateway.managed_workers`) do not stream yet.
+lines. Since the `064c0c9df2` version, a line the size limit cuts is dropped rather than shown from
+the cut: redaction needs the whole secret, so earlier versions could show the end of one. Turns run
+by a managed worker (bypass sessions, or `gateway.managed_workers`) do not stream yet.
 
 Verified against hermes-agent `53a6ced422` (`main`, 2026-11-06), alone and after the other patches.
 Its `90d6b98fd8` version (`main`, 2026-11-06) is the same change on top of `acp-editor-delegation`

@@ -539,7 +539,10 @@ The viewer's bounded claim map no longer evicts a session's current admission, s
 outlasting hundreds of other turn starts can still be steered. Its `0f69cbb382` version (`main`,
 2026-12-22) is the same change beside upstream's `on_steer_drained` plugin hook (`f6ae6d57b8`). A steer
 the text answer's final drain takes fires that hook too, at `before_request`, since the turn appends
-it as a user row before its next model request, as upstream's other two drains do.
+it as a user row before its next model request, as upstream's other two drains do. Its `d657833cdf`
+version (`main`, 2026-12-23) is the same change beside upstream's `begin_turn_steering`, which marks a turn
+the user's own words joined (`_turn_user_steered`, `1b468cf314`): a steer refused after intake closed never
+joined the turn, so it leaves that mark unset.
 Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`
@@ -624,7 +627,9 @@ command runs and what its sandbox can reach (`f9a7fa4855`, `48a408bb67`), and wi
 chats that opt out (`67ed59291f`). An editor's command still never offers Always, on top of that rule.
 Its `0f69cbb382` version (`main`, 2026-12-22) is the same change after upstream removed the in-process ACP
 server (`0c43b13594`), and with it the `edit_diff` parameter of `build_tool_start` that showed a write's
-diff on its card: the patch now carries that parameter itself.
+diff on its card: the patch now carries that parameter itself. Its `d657833cdf` version (`main`, 2026-12-23)
+is the same change after upstream's approval gate learned to show cards for scheduled jobs (`a6f629b976`)
+and moved the card's sandbox facts to `approval/boundary.py` (`a43cbad2e4`).
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -697,7 +702,9 @@ with the snapshot re-baselined on upstream's computer-use prompt text (`829991ce
 version (`main`, 2026-12-22) is the same change, with the snapshot re-baselined on upstream's
 `delegate_task` text about the checks a child ran (`7243f028fa`). Its `0f69cbb382` version (`main`,
 2026-12-22) is the same change beside upstream's profile-bound routing in `agent/subagents/routes.py`
-(`53a255bd15`, `08ce3aa959`), with its test docstring naming `GatewayACPAgent()`. Run the patch's
+(`53a255bd15`, `08ce3aa959`), with its test docstring naming `GatewayACPAgent()`. Its `d657833cdf` version
+(`main`, 2026-12-23) is the same change, with the snapshot re-baselined on upstream's `tool_search` text for
+scheduled jobs (`a6f629b976`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

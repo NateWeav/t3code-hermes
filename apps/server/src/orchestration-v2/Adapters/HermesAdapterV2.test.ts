@@ -53,6 +53,7 @@ import {
 import delegationFixture from "../../provider/acp/fixtures/hermes-delegation.json" with { type: "json" };
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import type { McpCommandHost } from "@t3tools/provider-core/server/mcpSession";
 import {
   ProviderAdapterRuntimePolicy,
   type ProviderAdapterEvent,
@@ -582,6 +583,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       Effect.gen(function* () {
         const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
         const endpoint = "http://127.0.0.1:43123/mcp";
+        const commandHosts: Array<McpCommandHost> = [];
         const sessionMcpServers = Effect.fn("sessionMcpServers")(function* (
           name: string,
           mockEnvironment: Record<string, string>,
@@ -594,6 +596,11 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
             endpoint,
             authorizationHeader: "Bearer thread-token",
             browserToolsAvailable: false,
+            relayCommands: (session, host) =>
+              Effect.sync(() => {
+                commandHosts.push(host);
+                return session;
+              }),
           });
           const { requests } = yield* runMockTurn({ name, mockEnvironment });
           const created = requests.find((request) => request.method === "session/new")?.params;
@@ -613,6 +620,8 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
             ],
           },
         ]);
+        // Command servers T3 starts in Hermes's place get the instance's environment, not T3's.
+        assert.equal(commandHosts[0]?.environment.T3_ACP_MCP_HTTP, "1");
         // A Hermes that does not advertise HTTP keeps the stdio bridge.
         const [bridge] = (yield* sessionMcpServers("mcp-stdio", {})) as ReadonlyArray<{
           readonly args?: ReadonlyArray<string>;

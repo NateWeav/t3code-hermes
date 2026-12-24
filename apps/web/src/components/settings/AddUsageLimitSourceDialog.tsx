@@ -1,6 +1,6 @@
+import { isUsageSourceUrl } from "@t3tools/client-runtime/usage-sources";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SecretReference } from "@t3tools/contracts/secretReference";
-import { parseUrl } from "@t3tools/shared/url";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
@@ -50,15 +50,7 @@ export function AddUsageLimitSourceDialog({
   const managementKey = typeof keyDraft === "string" ? keyDraft.trim() : keyDraft;
   const trimmedUrl = url.trim();
   const http = kind === "http";
-  const endpoint = parseUrl(trimmedUrl);
-  const canSave =
-    keyValid &&
-    (http
-      ? endpoint !== null &&
-        /^https?:$/.test(endpoint.protocol) &&
-        !endpoint.username &&
-        !endpoint.password
-      : trimmedUrl.length > 0 && managementKey !== "");
+  const canSave = keyValid && isUsageSourceUrl(kind, trimmedUrl) && (http || managementKey !== "");
 
   const reset = () => {
     setLabel("");

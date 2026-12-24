@@ -18,6 +18,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 const hermesRun = (live: boolean): ThreadHermesRun => ({
@@ -99,6 +100,7 @@ const recoverMirroredThread = (run: ThreadHermesRun) =>
           }),
         ),
       ),
+      Layer.provide(SqlitePersistence.layerMemory),
       Layer.provide(NodeCrypto.layerSecureRandom),
     );
     yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService.pipe(

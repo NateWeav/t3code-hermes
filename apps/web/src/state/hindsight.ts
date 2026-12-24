@@ -4,21 +4,21 @@
  * `offline` verdicts.
  */
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HindsightBank,
   HindsightBankId,
   HindsightBankStats,
   HindsightMemory,
   HindsightPathwayFilter,
   HindsightStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hindsight";
 import {
   describeHindsightRetainResult,
   HINDSIGHT_DEFAULT_REFLECT_QUERY,
 } from "@t3tools/client-runtime/state/hindsight";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useRef, useState } from "react";
 
 import { toastManager } from "../components/ui/toast";

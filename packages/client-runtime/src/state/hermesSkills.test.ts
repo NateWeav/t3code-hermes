@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, type HermesSkill, type HermesSkillsSnapshot } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesSkill, HermesSkillsSnapshot } from "@t3tools/contracts/hermesSkills";
 
 import {
   describeHermesSkillsEmptyState,

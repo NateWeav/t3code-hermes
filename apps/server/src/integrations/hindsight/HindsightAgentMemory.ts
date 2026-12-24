@@ -12,9 +12,8 @@ import {
   type HindsightAgentMemoryState,
   type HindsightAgentStatus,
   type HindsightAgentTarget,
-  type ServerSettings,
-  resolveProviderInstanceEnabled,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hindsight";
+import { type ServerSettings, resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { CommandAvailability } from "@t3tools/shared/shell";
 import * as Context from "effect/Context";

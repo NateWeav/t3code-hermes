@@ -15,14 +15,14 @@ import {
   type HindsightHandoffMachine,
   type HindsightSharedWrite,
 } from "@t3tools/client-runtime/state/hindsight";
-import {
-  type EnvironmentId,
-  type HindsightAgentMemoryState,
-  type HindsightSettings,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+import { resolveRemoteOperateAccess } from "@t3tools/client-runtime/provider-instance-settings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HindsightAgentMemoryState } from "@t3tools/contracts/hindsight";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import type { HindsightSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { RefreshCwIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
@@ -36,7 +36,6 @@ import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
-import { resolveRemoteOperateAccess } from "./ProviderSettingsPanel.logic";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 

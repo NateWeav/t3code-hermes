@@ -5,7 +5,7 @@
  *
  * @module state/runThroughput
  */
-import type { OrchestrationV2RunThroughput } from "@t3tools/contracts";
+import type { OrchestrationV2RunThroughput } from "@t3tools/contracts/orchestrationV2";
 
 export interface RunThroughputReadout extends OrchestrationV2RunThroughput {
   /** Rates pushed while generating, oldest first, for a sparkline. */

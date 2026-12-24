@@ -4,14 +4,13 @@
  * `<stateDir>/usage-mirrors/`: the export as the peer sent it, and a small record of when the
  * peer last confirmed it. Clients count a copy only where the machine does not answer itself.
  */
+import { EnvironmentId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  TrimmedNonEmptyString,
   UsageExport,
   type UsageSource,
   type UsageSourceFingerprint,
   type UsageSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

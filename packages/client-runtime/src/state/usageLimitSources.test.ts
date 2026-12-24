@@ -1,8 +1,5 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  type ServerSettings,
-  UsageLimitSourceId,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { describe, expect, it } from "@effect/vitest";
 

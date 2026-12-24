@@ -1,4 +1,4 @@
-import type { HermesKanbanBoardSummary, HermesKanbanTask } from "@t3tools/contracts";
+import type { HermesKanbanBoardSummary, HermesKanbanTask } from "@t3tools/contracts/hermesKanban";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

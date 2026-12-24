@@ -8,8 +8,8 @@ import type {
   HermesChatAvailability,
   HermesChatConversation,
   HermesChatMessage,
-  OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesChat";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 const PLATFORM_LABELS: Record<string, string> = {
   discord: "Discord",

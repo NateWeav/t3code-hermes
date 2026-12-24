@@ -1,9 +1,10 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { AnyRouter } from "@tanstack/react-router";
-import { HermesCronJobId, type HermesCronRunCompleted } from "@t3tools/contracts";
+import { HermesCronJobId, type HermesCronRunCompleted } from "@t3tools/contracts/hermesCron";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render, stubGlobal, type Screen } from "../../test/render";

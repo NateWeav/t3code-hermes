@@ -3,7 +3,7 @@ import {
   type OrchestrationV2GetThreadTokenUsageInput,
   type OrchestrationV2ThreadOwnTokenUsage,
   type OrchestrationV2ThreadTokenUsage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

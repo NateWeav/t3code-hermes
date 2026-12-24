@@ -1,4 +1,5 @@
-import { EnvironmentId, HermesCronJobId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { HermesCronJobId } from "@t3tools/contracts/hermesCron";
 
 export interface HermesSearch {
   readonly environmentId?: EnvironmentId;

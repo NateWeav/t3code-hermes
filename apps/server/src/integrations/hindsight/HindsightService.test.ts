@@ -4,11 +4,13 @@
  * actions.
  */
 import { describe, expect, it } from "@effect/vitest";
-import { HindsightBankId } from "@t3tools/contracts";
+import { HindsightBankId } from "@t3tools/contracts/hindsight";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import { HttpClient, HttpClientResponse, UrlParams } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as UrlParams from "effect/http/UrlParams";
 
 import * as ServerSettings from "../../serverSettings.ts";
 import { resolveHermesHindsightPaths } from "./hermesHindsightConfig.ts";

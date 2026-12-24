@@ -1,4 +1,4 @@
-import type { HermesChatMessage } from "@t3tools/contracts";
+import type { HermesChatMessage } from "@t3tools/contracts/hermesChat";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

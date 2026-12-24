@@ -3,7 +3,8 @@
  * by one; the connection row shows what the server resolved.
  */
 import { describeHindsightConnection } from "@t3tools/client-runtime/state/hindsight";
-import type { EnvironmentId, HindsightSettings } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HindsightSettings } from "@t3tools/contracts/settings";
 import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 

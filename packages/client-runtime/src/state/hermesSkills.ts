@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HermesSkill,
   HermesSkillDetail,
   HermesSkillsSnapshot,
-} from "@t3tools/contracts";
-import { DateTime } from "effect";
+} from "@t3tools/contracts/hermesSkills";
+import * as DateTime from "effect/DateTime";
 
 export type HermesSkillOriginFilter = "all" | HermesSkill["origin"];
 

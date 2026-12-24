@@ -11,7 +11,8 @@ import {
   paperclipRefreshSeconds,
   splitPaperclipRefreshInterval,
 } from "@t3tools/client-runtime/state/paperclip";
-import type { EnvironmentId, PaperclipSettings } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PaperclipSettings } from "@t3tools/contracts/settings";
 import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 

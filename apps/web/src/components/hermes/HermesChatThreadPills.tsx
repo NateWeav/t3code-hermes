@@ -8,7 +8,8 @@ import {
   hermesChatConversationTitle,
   hermesChatPillStatus,
 } from "@t3tools/client-runtime/state/hermesChat";
-import type { HermesChatThreadConversation, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { HermesChatThreadConversation } from "@t3tools/contracts/hermesChat";
 import { useGT } from "gt-react";
 import { MessagesSquare } from "lucide-react";
 

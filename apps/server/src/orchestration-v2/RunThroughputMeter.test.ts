@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { MessageId, ProviderDriverKind, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

@@ -15,12 +15,8 @@ import {
   sortHermesKanbanBoards,
 } from "@t3tools/client-runtime/state/hermesKanban";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentId,
-  HermesKanbanBoardSummary,
-  HermesKanbanTask,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { HermesKanbanBoardSummary, HermesKanbanTask } from "@t3tools/contracts/hermesKanban";
 import {
   ArrowLeftIcon,
   CircleAlertIcon,

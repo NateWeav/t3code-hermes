@@ -1,5 +1,9 @@
-import type { PaperclipAgent, PaperclipIssue, PaperclipOverviewResult } from "@t3tools/contracts";
-import { PAPERCLIP_CONTRACT_VERSION } from "@t3tools/contracts";
+import {
+  type PaperclipAgent,
+  type PaperclipIssue,
+  type PaperclipOverviewResult,
+  PAPERCLIP_CONTRACT_VERSION,
+} from "@t3tools/contracts/paperclip";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

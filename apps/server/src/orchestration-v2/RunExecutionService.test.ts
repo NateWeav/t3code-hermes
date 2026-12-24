@@ -1,15 +1,14 @@
 import { assert, it } from "@effect/vitest";
 import {
   NodeId,
-  type OrchestrationV2Subagent,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";

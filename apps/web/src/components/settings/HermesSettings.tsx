@@ -14,12 +14,12 @@ import {
   HERMES_UPDATE_PENDING_LABEL,
   shouldOfferHermesUpdate,
 } from "@t3tools/client-runtime/state/hermes-patches";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HermesPatch,
   HermesPatchId,
   HermesPatchState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesPatches";
 import { InfoIcon, RefreshCwIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 

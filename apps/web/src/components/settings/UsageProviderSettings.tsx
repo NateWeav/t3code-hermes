@@ -1,9 +1,6 @@
-import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  sessionGrantsScope,
-  type SettingsSecretValue,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope, sessionGrantsScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
 import { useAtomValue } from "@effect/atom-react";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
@@ -14,7 +11,7 @@ import {
   type UsageLimitSourceTarget,
   type UsageLimitSourceWrite,
 } from "@t3tools/client-runtime/state/usage-limit-sources";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";

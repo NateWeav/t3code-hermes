@@ -3,7 +3,8 @@
  * transcripts are gone. Each `<stateDir>/usage-imports/*.json` file adds one source per provider
  * under its own host; deleting the file removes its usage.
  */
-import { NonNegativeInt, TrimmedNonEmptyString, UsageProviderKind } from "@t3tools/contracts";
+import { NonNegativeInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { UsageProviderKind } from "@t3tools/contracts/usage";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

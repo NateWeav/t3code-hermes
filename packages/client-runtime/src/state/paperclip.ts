@@ -8,7 +8,7 @@ import type {
   PaperclipIssue,
   PaperclipOverviewResult,
   PaperclipViewer,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/paperclip";
 
 export type PaperclipTone = "ready" | "attention" | "idle";
 

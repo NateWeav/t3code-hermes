@@ -3,7 +3,7 @@
  * carried patch's structured fields over stock Markdown, parsed here only. Updates derive from
  * merged tool state; repeated or late updates for finished children drop.
  */
-import type { OrchestrationV2SubagentUsage } from "@t3tools/contracts";
+import type { OrchestrationV2SubagentUsage } from "@t3tools/contracts/orchestrationV2";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel";

@@ -3,7 +3,8 @@
  * in the chosen project.
  */
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import type { EnvironmentId, HermesRunSource, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { HermesRunSource } from "@t3tools/contracts/hermesRuns";
 import { mSource } from "gt-react";
 import { useState } from "react";
 

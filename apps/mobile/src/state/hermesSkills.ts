@@ -6,7 +6,7 @@ import {
   type HermesSkillOriginFilter,
   type HermesSkillSelection,
 } from "@t3tools/client-runtime/state/hermes-skills";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useMemo, useState } from "react";
 
 import { useEnvironmentQuery } from "./query";

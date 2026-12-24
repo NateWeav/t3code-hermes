@@ -1,5 +1,8 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@t3tools/contracts";
+import type {
+  ProviderReplayTranscript,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
 import { reportLabel } from "@t3tools/provider-core/server/notification";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";

@@ -7,7 +7,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, HermesPatchId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesPatchId } from "@t3tools/contracts/hermesPatches";
 import { useEffect, useState } from "react";
 
 import { useEnvironmentQuery } from "./query";

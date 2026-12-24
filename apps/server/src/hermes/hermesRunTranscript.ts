@@ -3,13 +3,11 @@
  * from the run and row, so replays re-derive the same items and cursors can stay in memory. Tool
  * rows map to the item kinds a live Hermes session produces.
  */
-import {
-  MessageId,
-  TurnItemId,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2TurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, TurnItemId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 import type { HermesMessageRow } from "./hermesRunState.ts";

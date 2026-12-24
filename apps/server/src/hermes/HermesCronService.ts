@@ -13,9 +13,10 @@ import {
   type HermesCronSetMutedInput,
   type HermesCronSnapshot,
   type HermesCronStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesCron";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

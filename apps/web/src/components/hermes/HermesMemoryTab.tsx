@@ -9,12 +9,12 @@ import {
   HINDSIGHT_PATHWAY_LABELS,
   HINDSIGHT_STATS_PENDING_LABEL,
 } from "@t3tools/client-runtime/state/hindsight";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HindsightBankId,
   HindsightBankStats,
   HindsightMemory,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hindsight";
 import { useNavigate } from "@tanstack/react-router";
 import { BrainIcon, PlugZapIcon, RefreshCwIcon, SettingsIcon, XIcon } from "lucide-react";
 import { useState } from "react";

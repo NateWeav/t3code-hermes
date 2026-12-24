@@ -11,7 +11,7 @@ import {
   type HindsightPathway,
   type HindsightPathwayCount,
   type HindsightPathwayFilter,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hindsight";
 import * as Schema from "effect/Schema";
 
 /** Fact types Hindsight stamps onto a memory unit. */

@@ -1,12 +1,19 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { HermesMemorySnapshot } from "@t3tools/contracts/hermesMemory";
 import {
   DEFAULT_SERVER_SETTINGS,
-  type HermesMemorySnapshot,
   type ServerSettings as Settings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, PubSub, Queue, Ref, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as Memory from "./HermesMemoryService.ts";

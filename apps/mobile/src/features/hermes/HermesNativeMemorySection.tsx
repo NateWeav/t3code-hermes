@@ -5,12 +5,12 @@ import {
   hermesMemoryDraftUsage,
   normalizeHermesMemoryEntry,
 } from "@t3tools/client-runtime/state/hermes-memory";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HermesMemoryFile,
   HermesMemoryMutateInput,
   HermesMemoryTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesMemory";
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 

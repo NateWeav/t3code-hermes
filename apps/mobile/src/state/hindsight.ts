@@ -1,13 +1,13 @@
 import { HINDSIGHT_DEFAULT_REFLECT_QUERY } from "@t3tools/client-runtime/state/hindsight";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HindsightBank,
   HindsightBankId,
   HindsightBankStats,
   HindsightMemory,
   HindsightPathwayFilter,
   HindsightStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hindsight";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { useEnvironmentQuery } from "./query";

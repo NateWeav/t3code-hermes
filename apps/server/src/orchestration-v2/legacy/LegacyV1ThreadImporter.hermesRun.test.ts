@@ -1,7 +1,8 @@
 // Fork: threads mirrored from Hermes runs before V2 keep their run.
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { ThreadId, type ThreadHermesRun } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadHermesRun } from "@t3tools/contracts/hermesRuns";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

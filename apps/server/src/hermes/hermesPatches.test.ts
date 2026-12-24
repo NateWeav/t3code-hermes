@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { HermesPatchId } from "@t3tools/contracts";
+import { HermesPatchId } from "@t3tools/contracts/hermesPatches";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 

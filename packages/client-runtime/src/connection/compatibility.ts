@@ -9,7 +9,7 @@ import {
   USAGE_HERMES_PROVIDER_CAPABILITY,
   USAGE_MIRRORED_SOURCES_CAPABILITY,
   type ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environment";
 
 import { ConnectionBlockedError } from "./model.ts";
 

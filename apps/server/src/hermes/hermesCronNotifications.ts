@@ -4,7 +4,7 @@
  * history — is testable without a clock, a socket, or a Hermes install.
  * @module hermesCronNotifications
  */
-import type { HermesCronDelivery } from "@t3tools/contracts";
+import type { HermesCronDelivery } from "@t3tools/contracts/hermesCron";
 
 import type { ParsedHermesCronJob, ParsedHermesCronRun } from "./hermesCronState.ts";
 

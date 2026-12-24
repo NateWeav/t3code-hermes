@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, USAGE_CONTRACT_VERSION } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { USAGE_CONTRACT_VERSION } from "@t3tools/contracts/usage";
 import { mergeUsage } from "@t3tools/shared/usageMerge";
 import { expect, it, vi } from "vite-plus/test";
 

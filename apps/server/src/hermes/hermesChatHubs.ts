@@ -10,7 +10,7 @@ import * as NodeFS from "node:fs";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /** One complete links-file line the gateway cannot have written whole. */
 const MAX_LINK_LINE_BYTES = 16 * 1024;

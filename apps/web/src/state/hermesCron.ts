@@ -4,9 +4,10 @@ import {
   emptyHermesCronView,
   type HermesCronView,
 } from "@t3tools/client-runtime/state/hermes-cron";
-import { ProviderDriverKind } from "@t3tools/contracts";
-import type { EnvironmentId, HermesCronJobId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesCronJobId } from "@t3tools/contracts/hermesCron";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import * as Atom from "effect/reactivity/Atom";
 
 import { deriveProviderInstanceEntries } from "../providerInstances";
 import { environmentPresentations } from "./presentation";

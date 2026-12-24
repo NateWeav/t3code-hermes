@@ -18,12 +18,9 @@ import {
   hermesChatTranscriptItems,
   type HermesChatTranscriptItem,
 } from "@t3tools/client-runtime/state/hermesChat";
-import type {
-  EnvironmentId,
-  HermesChatConversation,
-  HermesChatMessage,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { HermesChatConversation, HermesChatMessage } from "@t3tools/contracts/hermesChat";
 import { ArrowLeftRightIcon, ChevronRightIcon, MessagesSquare } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 

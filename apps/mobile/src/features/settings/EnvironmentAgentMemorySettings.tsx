@@ -10,9 +10,11 @@ import {
   type HindsightHandoffMachine,
   type HindsightSharedWrite,
 } from "@t3tools/client-runtime/state/hindsight";
-import type { HindsightAgentMemoryState, HindsightSettings } from "@t3tools/contracts";
+import type { HindsightAgentMemoryState } from "@t3tools/contracts/hindsight";
+import type { HindsightSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useContext, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 

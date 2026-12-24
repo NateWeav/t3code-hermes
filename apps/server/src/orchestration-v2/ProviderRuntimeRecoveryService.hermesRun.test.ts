@@ -1,15 +1,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 // Fork: a live mirrored Hermes run is not provider work this server can lose.
 import { assert, it } from "@effect/vitest";
-import {
-  ProviderInstanceId,
-  ProjectId,
-  ThreadId,
-  TurnItemId,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ThreadProjection,
-  type ThreadHermesRun,
-} from "@t3tools/contracts";
+import { ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadHermesRun } from "@t3tools/contracts/hermesRuns";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -1,5 +1,5 @@
 /** Shares the notification coordinator's badge and audio ownership across all Hermes hosts. */
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { OnAttention } from "../ThreadNotificationCoordinator";
 

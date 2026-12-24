@@ -7,7 +7,8 @@ import {
   describeHermesJobSummary,
   type HermesCronStatusTone,
 } from "@t3tools/client-runtime/state/hermes-cron";
-import type { EnvironmentId, HermesCronJob, HermesCronJobId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesCronJob, HermesCronJobId } from "@t3tools/contracts/hermesCron";
 import {
   BellIcon,
   BellOffIcon,

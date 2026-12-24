@@ -1,4 +1,5 @@
-import { type EnvironmentId, PEER_LINK_USAGE_EXPORT_ROUTE } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PEER_LINK_USAGE_EXPORT_ROUTE } from "@t3tools/contracts/peerLink";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

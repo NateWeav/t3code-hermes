@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { RunId, type OrchestrationV2RunThroughput } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2RunThroughput } from "@t3tools/contracts/orchestrationV2";
 
 import { accumulateRunThroughput, RUN_THROUGHPUT_HISTORY_LENGTH } from "./runThroughput.ts";
 

@@ -2504,9 +2504,13 @@ describe("Hermes rollback", () => {
       ];
       const [first] = providerTurns;
       assert.isDefined(first);
+      const recorded = events.findLast(
+        (event) => event.type === "provider_thread.updated",
+      )?.providerThread;
+      assert.isDefined(recorded?.nativeMetadata?.deliveredInstructions);
 
       const rolledBack = yield* session.rollbackThread({
-        providerThread,
+        providerThread: recorded ?? providerThread,
         providerThreadTurns: providerTurns,
         target: {
           type: "provider_turn",
@@ -2516,6 +2520,8 @@ describe("Hermes rollback", () => {
         },
       });
       assert.deepEqual(rolledBack.providerThread.nativeThreadRef, providerThread.nativeThreadRef);
+      // The undone turns may have carried T3's instructions, so a reopened session must resend them.
+      assert.isUndefined(rolledBack.providerThread.nativeMetadata?.deliveredInstructions);
       const after = yield* runTurn(4);
 
       // `/title` kept no user turn in Hermes, so only turn 3 is undone, in the same process.

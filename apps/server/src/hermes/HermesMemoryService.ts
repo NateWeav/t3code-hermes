@@ -8,7 +8,7 @@ import {
   HermesMemoryError,
   type HermesMemoryMutateInput,
   type HermesMemorySnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesMemory";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

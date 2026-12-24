@@ -4,7 +4,7 @@
  * session that adopts it binds its own cwd, MCP servers and callbacks. Spares are kept per
  * runtime mode, the one launch input that differs between sessions (`HERMES_YOLO_MODE`).
  */
-import type { RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

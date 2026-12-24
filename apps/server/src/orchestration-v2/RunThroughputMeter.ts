@@ -1,4 +1,5 @@
-import type { OrchestrationV2RunThroughput, RunId, ThreadId } from "@t3tools/contracts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2RunThroughput } from "@t3tools/contracts/orchestrationV2";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

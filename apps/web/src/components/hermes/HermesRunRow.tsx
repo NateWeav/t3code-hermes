@@ -2,7 +2,8 @@ import {
   formatHermesRunDuration,
   formatHermesTimestamp,
 } from "@t3tools/client-runtime/state/hermes-cron";
-import type { EnvironmentId, HermesCronRun, HermesCronRunOutput } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesCronRun, HermesCronRunOutput } from "@t3tools/contracts/hermesCron";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 

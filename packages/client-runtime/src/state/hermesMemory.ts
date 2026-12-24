@@ -2,7 +2,7 @@ import {
   normalizeHermesMemoryEntry,
   type HermesMemoryFile,
   type HermesMemoryTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesMemory";
 
 export const HERMES_MEMORY_LABELS: Record<
   HermesMemoryTarget,

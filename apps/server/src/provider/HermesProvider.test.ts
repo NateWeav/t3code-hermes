@@ -12,9 +12,9 @@ import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { AgentScope } from "@t3tools/shared/AgentScope";
-import { HermesSettings } from "@t3tools/contracts";
+import { HermesSettings } from "@t3tools/contracts/settings";
 
 import { HERMES_BUILT_IN_SLASH_COMMANDS, makeHermesAcpRuntime } from "./acp/HermesAcpSupport.ts";
 import { buildInitialHermesProviderSnapshot, checkHermesProviderStatus } from "./HermesProvider.ts";

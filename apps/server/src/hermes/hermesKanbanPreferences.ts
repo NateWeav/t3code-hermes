@@ -3,12 +3,12 @@
  * uploaded icon. Kept in `hermes-kanban-boards.json` under the server's state dir, never in
  * Hermes: a Hermes board's own `project_id` points at Hermes's `projects.db`, not at T3 projects.
  */
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   HERMES_KANBAN_BOARD_ICON_MAX_BYTES,
   HermesKanbanBoardIconMimeType,
-  ProjectId,
   type HermesKanbanBoardIcon,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesKanban";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

@@ -3,7 +3,8 @@ import {
   emptyHermesCronView,
   type HermesCronView,
 } from "@t3tools/client-runtime/state/hermes-cron";
-import type { EnvironmentId, HermesCronJobId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesCronJobId } from "@t3tools/contracts/hermesCron";
 import { useCallback, useMemo, useState } from "react";
 
 import { useEnvironmentQuery } from "./query";

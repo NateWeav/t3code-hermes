@@ -4,7 +4,8 @@ import {
   HERMES_SKILL_ORIGIN_FILTERS,
   HERMES_SKILL_ORIGIN_LABELS,
 } from "@t3tools/client-runtime/state/hermes-skills";
-import type { EnvironmentId, HermesSkill } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesSkill } from "@t3tools/contracts/hermesSkills";
 import { ArrowLeftIcon, RefreshCwIcon } from "lucide-react";
 
 import { useHermesSkills } from "../../state/hermesSkills";

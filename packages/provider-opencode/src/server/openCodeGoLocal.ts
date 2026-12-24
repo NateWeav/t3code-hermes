@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeSqlite from "node:sqlite";
 
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import * as DateTime from "effect/DateTime";
 
 type JsonRecord = Record<string, unknown>;

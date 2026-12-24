@@ -4,11 +4,8 @@
  * `message.dispatch`) and rewritten only when activity moves. Manual links persist atomically; hub
  * links are derived. Polls every 30s idle, 5s after a change.
  */
+import { CommandId, EventId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  EventId,
-  ThreadId,
-  TurnItemId,
   HermesChatSeenError,
   type HermesChatHubsResult,
   type HermesChatLinkInput,
@@ -19,10 +16,12 @@ import {
   type HermesChatThreadConversationsInput,
   type HermesChatThreadConversationsResult,
   type HermesChatUnlinkInput,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesChat";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ServerCommand,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

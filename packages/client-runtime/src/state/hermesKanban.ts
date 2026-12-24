@@ -9,7 +9,7 @@ import type {
   HermesKanbanBoardIcon,
   HermesKanbanBoardSummary,
   HermesKanbanTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesKanban";
 
 /**
  * Which icon a board shows: an uploaded one, else the linked T3 project's icon while that project

@@ -3,7 +3,7 @@
  * value; the adapter writes the per-model override before spawning Hermes, which reads it only at
  * startup.
  */
-import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts";
+import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";

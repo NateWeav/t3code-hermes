@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { describeHindsightConnection } from "@t3tools/client-runtime/state/hindsight";
-import type { EnvironmentId, HindsightSettings } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HindsightSettings } from "@t3tools/contracts/settings";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 

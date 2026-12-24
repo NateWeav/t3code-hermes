@@ -4,13 +4,9 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  DEFAULT_RUNTIME_MODE,
-  type EnvironmentId,
-  type HermesHubSettings,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_RUNTIME_MODE } from "@t3tools/contracts/providerPolicy";
+import type { HermesHubSettings } from "@t3tools/contracts/settings";
 import { useState } from "react";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";

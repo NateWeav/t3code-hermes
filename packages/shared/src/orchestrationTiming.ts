@@ -1,4 +1,7 @@
-import { isOrchestrationV2WorkActive, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
 
 /**
  * A settled task's provider-reported duration wins over the observed window,

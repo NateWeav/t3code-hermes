@@ -1,3 +1,4 @@
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   HermesChatHubsResult,
   HermesChatLinksResult,
@@ -5,11 +6,11 @@ import {
   HermesChatListResult,
   HermesChatTranscript,
   HermesChatTranscriptInput,
-  OrchestratorMcpFailure,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesChat";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as HermesChatHubService from "../../../hermes/HermesChatHubService.ts";
 import * as HermesChatService from "../../../hermes/HermesChatService.ts";

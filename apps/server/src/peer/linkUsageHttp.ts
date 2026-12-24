@@ -1,12 +1,13 @@
 import * as NodeUtil from "node:util";
 import * as NodeZlib from "node:zlib";
 
-import { PEER_LINK_USAGE_EXPORT_ROUTE } from "@t3tools/contracts";
+import { PEER_LINK_USAGE_EXPORT_ROUTE } from "@t3tools/contracts/peerLink";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Schema from "effect/Schema";
-import { HttpRouter, HttpServerResponse } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as UsageService from "../usage/UsageService.ts";
 import { admitLinkSession, refusal, withLinkExpiry } from "./linkThreadHttp.ts";

@@ -1,4 +1,4 @@
-import type { HermesMemoryFile } from "@t3tools/contracts";
+import type { HermesMemoryFile } from "@t3tools/contracts/hermesMemory";
 import { describe, expect, it } from "vite-plus/test";
 
 import { hermesMemoryChars, hermesMemoryDraftUsage } from "./hermesMemory.ts";

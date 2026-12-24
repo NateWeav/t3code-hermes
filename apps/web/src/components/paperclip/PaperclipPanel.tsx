@@ -13,7 +13,8 @@ import {
   paperclipOrgRows,
   paperclipStatusTone,
 } from "@t3tools/client-runtime/state/paperclip";
-import type { EnvironmentId, PaperclipOverviewResult } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PaperclipOverviewResult } from "@t3tools/contracts/paperclip";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRightIcon, Paperclip, SettingsIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent } from "react";

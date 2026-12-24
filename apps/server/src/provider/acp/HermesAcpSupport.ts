@@ -2,14 +2,14 @@
  * Spawn, model, and mode helpers for `hermes acp`. Hermes reads credentials from its own
  * `HERMES_HOME`, so `authenticate` is a constant.
  */
-import {
-  type HermesSettings,
-  type ProviderApprovalOption,
-  type OrchestrationV2ProviderFailure,
-  type ProviderUserInputAnswers,
-  ProviderDriverKind,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ProviderApprovalOption,
+  ProviderUserInputAnswers,
+} from "@t3tools/contracts/providerPolicy";
+import type { ServerProviderSlashCommand } from "@t3tools/contracts/server";
+import type { HermesSettings } from "@t3tools/contracts/settings";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

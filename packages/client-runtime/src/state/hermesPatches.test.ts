@@ -3,7 +3,7 @@ import type {
   HermesPatchesSnapshot,
   HermesPatchId,
   HermesPatchState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesPatches";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

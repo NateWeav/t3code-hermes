@@ -8,9 +8,9 @@ import {
   type PaperclipAvailability,
   type PaperclipOverviewInput,
   type PaperclipOverviewResult,
-  type PaperclipSettings,
   type PaperclipStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/paperclip";
+import type { PaperclipSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as ServerSettings from "../../serverSettings.ts";
 import {

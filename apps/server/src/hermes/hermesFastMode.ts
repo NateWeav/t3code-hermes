@@ -3,7 +3,7 @@
  * marks eligible picker rows with `_meta.hermes.fastMode` and takes a per-session `fast_mode`
  * option. Stock Hermes marks nothing, so the toggle never appears where it would be ignored.
  */
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import { getModelSelectionBooleanOptionValue } from "@t3tools/shared/model";
 

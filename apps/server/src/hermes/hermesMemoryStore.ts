@@ -13,7 +13,7 @@ import {
   type HermesMemoryFile,
   type HermesMemoryMutateInput,
   type HermesMemoryTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesMemory";
 import { parseDocument } from "yaml";
 
 import { resolveHermesReasoningPaths } from "./hermesReasoning.ts";

@@ -1,9 +1,9 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   HermesCronJobId,
   type HermesCronJob,
   type HermesCronRun,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesCron";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render, type Screen } from "../../../test/render";

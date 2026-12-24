@@ -1,4 +1,5 @@
-import type { EnvironmentId, HermesCronRun, HermesCronRunOutput } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesCronRun, HermesCronRunOutput } from "@t3tools/contracts/hermesCron";
 import { IconChevronRight } from "@tabler/icons-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";

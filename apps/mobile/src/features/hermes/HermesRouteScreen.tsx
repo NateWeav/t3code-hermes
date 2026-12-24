@@ -29,18 +29,15 @@ import {
   HINDSIGHT_PATHWAY_LABELS,
   HINDSIGHT_STATS_PENDING_LABEL,
 } from "@t3tools/client-runtime/state/hindsight";
-import type {
-  EnvironmentId,
-  HermesCronJob,
-  HermesCronJobId,
-  HermesCronRun,
-  HermesPatch,
-  HermesPatchState,
-  HindsightBankId,
-  HindsightBankStats,
-  HindsightMemory,
-} from "@t3tools/contracts";
-import { HINDSIGHT_MAX_NOTE_LENGTH } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesCronJob, HermesCronJobId, HermesCronRun } from "@t3tools/contracts/hermesCron";
+import type { HermesPatch, HermesPatchState } from "@t3tools/contracts/hermesPatches";
+import {
+  type HindsightBankId,
+  type HindsightBankStats,
+  type HindsightMemory,
+  HINDSIGHT_MAX_NOTE_LENGTH,
+} from "@t3tools/contracts/hindsight";
 import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { HeaderHeightContext } from "@react-navigation/elements";
 import {

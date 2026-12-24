@@ -1,5 +1,6 @@
 import { mSource } from "gt-react";
-import type { EnvironmentId, HermesMemoryMutateInput } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesMemoryMutateInput } from "@t3tools/contracts/hermesMemory";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";

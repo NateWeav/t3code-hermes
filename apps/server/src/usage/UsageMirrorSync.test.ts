@@ -5,7 +5,8 @@ import * as NodePath from "node:path";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { PEER_LINK_USAGE_EXPORT_ROUTE, type UsageExport } from "@t3tools/contracts";
+import { PEER_LINK_USAGE_EXPORT_ROUTE } from "@t3tools/contracts/peerLink";
+import type { UsageExport } from "@t3tools/contracts/usage";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,7 +15,7 @@ import * as Ref from "effect/Ref";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import * as LinkUsageHttp from "../peer/linkUsageHttp.ts";

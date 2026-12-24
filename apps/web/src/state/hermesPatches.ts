@@ -16,15 +16,17 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   HermesPatchesSnapshot,
   HermesPatchId,
   HermesPatchState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesPatches";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useContext, useEffect } from "react";
 
 import { toastManager } from "../components/ui/toast";

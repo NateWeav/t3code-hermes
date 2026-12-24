@@ -5,7 +5,10 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
-import { HERMES_CRON_OUTPUT_LENGTH, HERMES_CRON_PREVIEW_LENGTH } from "@t3tools/contracts";
+import {
+  HERMES_CRON_OUTPUT_LENGTH,
+  HERMES_CRON_PREVIEW_LENGTH,
+} from "@t3tools/contracts/hermesCron";
 
 import {
   boundHermesOutput,

@@ -3,19 +3,20 @@
  * never fail (see `availability`, `readable`). The only writes are T3 Code's own board
  * preferences (linked project, uploaded icon) in a JSON file under the state dir, never Hermes's.
  */
-import type {
-  HermesKanbanBoard,
-  HermesKanbanBoardPreferences,
-  HermesKanbanBoardSummary,
-  HermesKanbanGetBoardInput,
-  HermesKanbanGetTaskInput,
-  HermesKanbanListBoardsResult,
-  HermesKanbanSetBoardIconInput,
-  HermesKanbanSetBoardProjectInput,
-  HermesKanbanTask,
-  HermesKanbanTaskResult,
-} from "@t3tools/contracts";
-import { HermesKanbanError, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  type HermesKanbanBoard,
+  type HermesKanbanBoardPreferences,
+  type HermesKanbanBoardSummary,
+  type HermesKanbanGetBoardInput,
+  type HermesKanbanGetTaskInput,
+  type HermesKanbanListBoardsResult,
+  type HermesKanbanSetBoardIconInput,
+  type HermesKanbanSetBoardProjectInput,
+  type HermesKanbanTask,
+  type HermesKanbanTaskResult,
+  HermesKanbanError,
+} from "@t3tools/contracts/hermesKanban";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";

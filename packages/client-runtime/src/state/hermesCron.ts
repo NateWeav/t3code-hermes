@@ -7,8 +7,9 @@ import type {
   HermesCronRunCompleted,
   HermesCronSnapshot,
   HermesCronStreamEvent,
-} from "@t3tools/contracts";
-import { DateTime, Option } from "effect";
+} from "@t3tools/contracts/hermesCron";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 
 export interface HermesCronView {
   readonly snapshot: HermesCronSnapshot | null;

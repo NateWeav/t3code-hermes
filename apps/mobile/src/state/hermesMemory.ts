@@ -1,9 +1,6 @@
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  HermesMemoryMutateInput,
-  HermesMemoryTarget,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HermesMemoryMutateInput, HermesMemoryTarget } from "@t3tools/contracts/hermesMemory";
 import * as Cause from "effect/Cause";
 import { useCallback, useRef, useState } from "react";
 

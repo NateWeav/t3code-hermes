@@ -6,7 +6,7 @@ import {
   HERMES_CRON_PREVIEW_LENGTH,
   type HermesCronDelivery,
   type HermesCronRunOutput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesCron";
 
 import type {
   HermesCronPaths,

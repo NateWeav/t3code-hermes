@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { describe, expect, it } from "@effect/vitest";
-import { UsageSummary } from "@t3tools/contracts";
+import { UsageSummary } from "@t3tools/contracts/usage";
 import * as Schema from "effect/Schema";
 
 import { readHermesUsageRecords, usageSummaryForClient } from "./usageHermes.ts";

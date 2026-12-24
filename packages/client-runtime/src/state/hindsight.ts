@@ -12,8 +12,9 @@ import {
   type HindsightPathway,
   type HindsightPathwayFilter,
   type HindsightStatus,
-} from "@t3tools/contracts";
-import { DateTime, Option } from "effect";
+} from "@t3tools/contracts/hindsight";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 
 /** Prompt used by "Reflect now" when the user has not typed a query. */
 export const HINDSIGHT_DEFAULT_REFLECT_QUERY =

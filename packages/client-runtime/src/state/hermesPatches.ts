@@ -11,7 +11,7 @@ import {
   type HermesPatchState,
   type HermesPatchesSnapshot,
   type HermesPatchUpdateHermesResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesPatches";
 
 export const HERMES_PATCH_STATE_LABELS: Record<HermesPatchState, string> = {
   applied: "Applied",

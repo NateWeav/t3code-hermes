@@ -4,20 +4,22 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CheckpointId,
   EnvironmentId,
-  HermesSettings,
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
   ProviderSessionId,
   RunAttemptId,
   RunId,
   ThreadId,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2Subagent,
-  type ProviderOptionSelection,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type {
+  OrchestrationV2ProviderThread,
+  OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { HermesSettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -34,7 +36,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -51,6 +53,7 @@ import {
 import delegationFixture from "../../provider/acp/fixtures/hermes-delegation.json" with { type: "json" };
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import type { McpCommandHost } from "@t3tools/provider-core/server/mcpSession";
 import {
   ProviderAdapterRuntimePolicy,
   type ProviderAdapterEvent,
@@ -580,6 +583,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       Effect.gen(function* () {
         const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
         const endpoint = "http://127.0.0.1:43123/mcp";
+        const commandHosts: Array<McpCommandHost> = [];
         const sessionMcpServers = Effect.fn("sessionMcpServers")(function* (
           name: string,
           mockEnvironment: Record<string, string>,
@@ -592,6 +596,11 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
             endpoint,
             authorizationHeader: "Bearer thread-token",
             browserToolsAvailable: false,
+            relayCommands: (session, host) =>
+              Effect.sync(() => {
+                commandHosts.push(host);
+                return session;
+              }),
           });
           const { requests } = yield* runMockTurn({ name, mockEnvironment });
           const created = requests.find((request) => request.method === "session/new")?.params;
@@ -611,6 +620,8 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
             ],
           },
         ]);
+        // Command servers T3 starts in Hermes's place get the instance's environment, not T3's.
+        assert.equal(commandHosts[0]?.environment.T3_ACP_MCP_HTTP, "1");
         // A Hermes that does not advertise HTTP keeps the stdio bridge.
         const [bridge] = (yield* sessionMcpServers("mcp-stdio", {})) as ReadonlyArray<{
           readonly args?: ReadonlyArray<string>;

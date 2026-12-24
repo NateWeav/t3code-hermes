@@ -1,9 +1,6 @@
-import {
-  type ServerSettingsPatch,
-  type SettingsSecretValue,
-  type UsageLimitSourceConfig,
-  UsageLimitSourceId,
-} from "@t3tools/contracts";
+import type { ServerSettingsPatch, UsageLimitSourceConfig } from "@t3tools/contracts/settings";
+import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 
 type Sources = Readonly<Record<string, UsageLimitSourceConfig>>;
 

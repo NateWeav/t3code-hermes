@@ -8,12 +8,12 @@ import {
   type HermesPatch,
   type HermesPatchMisfitReason,
   type HermesPatchState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesPatches";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import { ChildProcess } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
 
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import { HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";

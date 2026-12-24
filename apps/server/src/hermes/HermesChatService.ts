@@ -12,7 +12,7 @@ import {
   type HermesChatMessage,
   type HermesChatTranscript,
   type HermesChatTranscriptInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesChat";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

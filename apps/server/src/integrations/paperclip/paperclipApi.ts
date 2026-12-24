@@ -12,7 +12,7 @@ import type {
   PaperclipProject,
   PaperclipRun,
   PaperclipViewer,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/paperclip";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

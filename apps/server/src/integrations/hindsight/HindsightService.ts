@@ -26,9 +26,9 @@ import {
   type HindsightRetainResult,
   type HindsightStatsInput,
   type HindsightStatsResult,
-  type HindsightSettings,
   type HindsightStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hindsight";
+import type { HindsightSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -38,7 +38,8 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { resolveEnabledHermesInstance } from "../../hermes/hermesCronState.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";

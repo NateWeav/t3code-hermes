@@ -1,4 +1,5 @@
-import type { EnvironmentId, UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
 import type { UsageAlerts } from "@t3tools/contracts/settings";
 import { useState } from "react";
 

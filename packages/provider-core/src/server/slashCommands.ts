@@ -2,7 +2,7 @@
  * Shared dedupe for snapshot `slashCommands`, so the composer menu gets one entry per name from
  * Claude or ACP agents.
  */
-import type { ServerProviderSlashCommand } from "@t3tools/contracts";
+import type { ServerProviderSlashCommand } from "@t3tools/contracts/server";
 
 function nonEmptyString(value: string | null | undefined): string | undefined {
   const candidate = value?.trim();

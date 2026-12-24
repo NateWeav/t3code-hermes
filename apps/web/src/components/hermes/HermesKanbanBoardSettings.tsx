@@ -10,13 +10,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   HERMES_KANBAN_BOARD_ICON_MAX_BYTES,
-  type EnvironmentId,
   type HermesKanbanBoardIcon,
   type HermesKanbanBoardSummary,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hermesKanban";
 import { ImageUpIcon, Settings2Icon, Trash2Icon } from "lucide-react";
 import { useContext, useRef, useState } from "react";
 

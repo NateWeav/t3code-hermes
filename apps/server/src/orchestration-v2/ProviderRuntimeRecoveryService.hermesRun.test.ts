@@ -41,6 +41,7 @@ const recoverMirroredThread = (run: ThreadHermesRun) =>
         Layer.mergeAll(
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
             getRecoveryThreadIds: () => Effect.succeed([threadId]),
+            endDeletedThreadProviderWork: Effect.void,
             getRuntimeRecoveryProjection: () =>
               Effect.succeed({
                 thread: {

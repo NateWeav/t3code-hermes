@@ -346,6 +346,10 @@ export function materializeReplayTranscriptRuntimeInstructions(
         const firstText = promptPartText(prompt[0])?.trim();
         // Like the adapter, native slash commands go out without instructions.
         if (firstText?.startsWith("/") === true) {
+          // Hermes's rewind may drop the turn that carried the notes.
+          if (runtime.driver === "hermes" && firstText.startsWith("/undo ")) {
+            deliveredNotes.delete(promptSessionId);
+          }
           pendingPrompt = {
             sessionId: promptSessionId,
             notes: undefined,

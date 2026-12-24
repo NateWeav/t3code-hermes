@@ -1214,6 +1214,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
   readonly rowLayout: SidebarRowLayout;
   readonly selected?: boolean;
   readonly project: EnvironmentProject | null;
+  readonly projectDisplayName: string | null;
   /** Projects whose icons the row tries, in order, when its own checkout has none. */
   readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   readonly environmentLabel: string | null;
@@ -1299,6 +1300,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
     ),
     project: props.project,
+    projectDisplayName: props.projectDisplayName,
     projectIconFallbacks: props.projectIconFallbacks,
     branch: branch ?? null,
     isWorktree: false,
@@ -1461,6 +1463,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   /** The thread's machine snooze presets resolved at `snoozePresetMinute`. */
   readonly resolvedSnoozePresets: ReadonlyArray<SnoozePreset> | undefined;
   readonly project: EnvironmentProject | null;
+  readonly projectDisplayName: string | null;
   /** Projects whose icons the row tries, in order, when its own checkout has none. */
   readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   readonly providers: ReadonlyArray<ThreadListProvider> | undefined;
@@ -2354,6 +2357,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       isRegeneratingTitle && "opacity-55",
     ),
     project: props.project,
+    projectDisplayName: props.projectDisplayName,
     projectIconFallbacks,
     branch: thread.branch,
     isWorktree: Boolean(thread.worktreePath?.trim()),
@@ -2945,6 +2949,7 @@ export interface ThreadRowItemContent {
         readonly title: string;
       })
     | null;
+  readonly projectDisplayName: string | null;
   readonly projectIconFallbacks?: ComponentProps<typeof ProjectFavicon>["fallbackProjects"];
   readonly branch: string | null;
   readonly isWorktree?: boolean;
@@ -3035,9 +3040,9 @@ export function threadRowItemNode(
         />
       ) : null;
     case "projectName":
-      return project ? (
+      return content.projectDisplayName ? (
         <Text className={cn("text-xs", tone.text)} numberOfLines={1}>
-          {project.title}
+          {content.projectDisplayName}
         </Text>
       ) : null;
     case "environment":

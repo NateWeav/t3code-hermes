@@ -623,7 +623,11 @@ export function serverUpdateFailureText(
 
 const MORE_INFO_TRAILER_RE = /\s+More info:\s+(https:\/\/\S+)\s*$/;
 const T3_DOCS_ORIGIN = "https://github.com";
-const T3_DOCS_PATH_PREFIX = "/pingdotgg/t3code/blob/main/docs/";
+// A client can also manage upstream servers, which link to upstream's docs.
+const T3_DOCS_PATH_PREFIXES = [
+  "/NateWeav/t3code-hermes/blob/main/docs/",
+  "/pingdotgg/t3code/blob/main/docs/",
+];
 
 export interface MoreInfoLinkParts {
   readonly text: string;
@@ -641,7 +645,7 @@ export function splitMoreInfoLink(message: string): MoreInfoLinkParts {
       parsed.origin !== T3_DOCS_ORIGIN ||
       parsed.username !== "" ||
       parsed.password !== "" ||
-      !parsed.pathname.startsWith(T3_DOCS_PATH_PREFIX)
+      !T3_DOCS_PATH_PREFIXES.some((prefix) => parsed.pathname.startsWith(prefix))
     ) {
       return { text: message, moreInfoUrl: null };
     }

@@ -1826,9 +1826,9 @@ export type ServerSelfUpdateProgressEvent = typeof ServerSelfUpdateProgressEvent
 const UPDATING_TROUBLESHOOTING_SECTIONS = ["update-refused-old-service-launcher"] as const;
 export type UpdatingTroubleshootingSection = (typeof UPDATING_TROUBLESHOOTING_SECTIONS)[number];
 
-/** Server update refusals link here as "More info". */
+/** Server update refusals link here as "More info". The fork's copy names its own service and home. */
 export function updatingTroubleshootingUrl(section: UpdatingTroubleshootingSection): string {
-  return `https://github.com/pingdotgg/t3code/blob/main/docs/user/updating.md#${section}`;
+  return `https://github.com/NateWeav/t3code-hermes/blob/main/docs/user/updating.md#${section}`;
 }
 
 export class ServerSelfUpdateError extends Schema.TaggedError<ServerSelfUpdateError>()(

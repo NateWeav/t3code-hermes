@@ -65,6 +65,17 @@ Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile)
 
 An app update replaces the server process, but an older background service launcher keeps running until the service restarts. Launchers from before `0.1.17-nightly.20261217.6373` (or launchers whose version cannot be verified) can damage the database if an update rolls back, so T3 Code refuses the remote update and leaves everything running unchanged.
 
+> **T3 Hermes:** The steps below use T3 Code's names. Replace them before you run anything, or you act on a T3 Code service on the same machine instead:
+>
+> | T3 Code                       | T3 Hermes                          |
+> | ----------------------------- | ---------------------------------- |
+> | `t3`                          | `npx t3-hermes@nightly`            |
+> | `~/.t3`, `$HOME\.t3`          | `~/.t3-hermes`, `$HOME\.t3-hermes` |
+> | `T3CODE_HOME`                 | `T3HERMES_HOME`                    |
+> | `t3code.service`              | `t3-hermes.service`                |
+> | `com.t3tools.t3code.service`  | `com.nateweav.t3hermes.service`    |
+> | `t3code-<domain>-<user>` task | `t3-hermes-<domain>-<user>` task   |
+
 #### If the error gives a `t3 service restart` command
 
 Your service definition already points to a safe launcher, and only the old launcher process is still running. Run the `t3 service restart` command from the error on the server machine (keeping its `--base-dir` flag if shown), wait for the server to reconnect, and update from the app again. You do not need the manual steps below.

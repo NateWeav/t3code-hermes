@@ -172,6 +172,10 @@ background child keeps its progress and its approvals keep naming its call.
 Its `0f69cbb382` version (`main`, 2026-12-22) is the same change after upstream removed the in-process
 ACP server (`0c43b13594`): `tools.py` lost the edit-diff and snapshot parameters that server used, and the
 patch's tests build `GatewayACPAgent()`, which `acp_adapter/entry.py` now constructs directly.
+Its `50deabc208` version (`main`, 2026-12-24) is the same change beside upstream's queued fan-outs
+(`9f3d4bf261`): the finalization observer travels with each unit's new queue, stop and release hooks. Upstream
+now reports a child that never started as finished itself, and the relay's one terminal event per child keeps
+that from showing twice.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -228,7 +232,8 @@ beside upstream's `session/close` fencing, which now adopts a created session wi
 computer-use-only agent the desktop notebook tool definition (`e94357b6c4`): the session's `delegate_task`
 schema is applied after that mapping. Its `0f69cbb382` version (`main`, 2026-12-22) is the same change
 beside the `request_id` upstream now passes to `delegate_task`, so a resent call returns its original receipt
-(`113c022353`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+(`113c022353`). Its `50deabc208` version (`main`, 2026-12-24) is the same change beside the `fail_fast` argument
+upstream now passes there (`9f3d4bf261`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -708,7 +713,8 @@ version (`main`, 2026-12-22) is the same change, with the snapshot re-baselined 
 2026-12-22) is the same change beside upstream's profile-bound routing in `agent/subagents/routes.py`
 (`53a255bd15`, `08ce3aa959`), with its test docstring naming `GatewayACPAgent()`. Its `d657833cdf` version
 (`main`, 2026-12-23) is the same change, with the snapshot re-baselined on upstream's `tool_search` text for
-scheduled jobs (`a6f629b976`). Run the patch's
+scheduled jobs (`a6f629b976`). Its `50deabc208` version (`main`, 2026-12-24) is the same change beside the
+per-task `key` upstream reserved in `agent/delegation_provider.py` (`9f3d4bf261`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

@@ -11,8 +11,9 @@ import {
   type UsageLimitSourceTarget,
   type UsageLimitSourceWrite,
 } from "@t3tools/client-runtime/state/usage-limit-sources";
+import { usageSourceId, usageSourceKindLabel } from "@t3tools/client-runtime/usage-sources";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -34,7 +35,6 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
-import { sourceIdFromUrl } from "./AddUsageLimitSourceDialog.logic";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -67,7 +67,6 @@ function useUsageLimitSourceTargets(): ReadonlyArray<UsageLimitSourceTarget<Envi
   });
 }
 
-const CLI_PROXY_NAME = "CLI Proxy";
 const HUB_REMOVAL_DESCRIPTION =
   "The hub's management key is deleted from every environment you manage. Its accounts leave the Limits view and limited threads stop getting its reset times; the hub itself is untouched. Add it again with the URL and key to bring them back.";
 
@@ -100,6 +99,8 @@ export function UsageProviderSettings({
     });
   };
   const gt = useGT();
+  const m = useMessages();
+  const hubKindLabel = usageSourceKindLabel("cliproxy", m);
   const searchableSetting = useSearchableSetting();
   const [adding, setAdding] = useState<"cliproxy" | "http" | null>(null);
   const hubsReadOnly = targets.length === 0;
@@ -125,7 +126,7 @@ export function UsageProviderSettings({
         environmentId,
         patch: {
           usageLimitSources: {
-            [sourceIdFromUrl(input.url, current.sources, "http")]: {
+            [usageSourceId(input.url, current.sources, "http")]: {
               kind: "http",
               url: input.url,
               managementKey: input.managementKey,
@@ -175,7 +176,7 @@ export function UsageProviderSettings({
                 }
                 description={
                   <span className="break-all">
-                    {hub.enabled ? CLI_PROXY_NAME : gt`${{ name: CLI_PROXY_NAME }} · Disabled`}
+                    {hub.enabled ? hubKindLabel : gt`${{ name: hubKindLabel }} · Disabled`}
                     {hub.label !== hub.url ? ` · ${hub.url}` : ""}
                     {hub.missingFrom.length > 0
                       ? ` · Not saved on ${hub.missingFrom.map(({ label }) => label).join(", ")}. Add it again with its key.`
@@ -192,7 +193,7 @@ export function UsageProviderSettings({
               />
             ))}
             {httpSources.map(([id, source]) => {
-              const kindLabel = gt`HTTP quota source`;
+              const kindLabel = usageSourceKindLabel(source.kind, m);
               const label = source.label?.trim() || source.url;
               return (
                 <SettingsRow

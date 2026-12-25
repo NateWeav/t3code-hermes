@@ -714,8 +714,10 @@ version (`main`, 2026-12-22) is the same change, with the snapshot re-baselined 
 (`53a255bd15`, `08ce3aa959`), with its test docstring naming `GatewayACPAgent()`. Its `d657833cdf` version
 (`main`, 2026-12-23) is the same change, with the snapshot re-baselined on upstream's `tool_search` text for
 scheduled jobs (`a6f629b976`). Its `50deabc208` version (`main`, 2026-12-24) is the same change beside the
-per-task `key` upstream reserved in `agent/delegation_provider.py` (`9f3d4bf261`). Run the patch's
-`tests/gateway/test_delegation_task_model.py` and `tests/acp_adapter/test_gateway_delegation_continue.py`
+per-task `key` upstream reserved in `agent/delegation_provider.py` (`9f3d4bf261`). Its `110042b2e1` version
+(`main`, 2026-12-25) is the same change, with the snapshot re-baselined on upstream's `browser_exec` text for page
+refs (`b3def30087`, `c93b9375f8`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
+`tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.
 

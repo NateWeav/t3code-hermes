@@ -166,6 +166,7 @@ import {
   mayContainT3PromptInstructions,
   startsWithT3PromptInstructions,
   stripT3PromptInstructions,
+  t3PromptInstructionBlocks,
   t3RuntimeSuffixStart,
   t3AcpInstructions,
   t3AcpPromptWithInstructions,
@@ -832,10 +833,13 @@ export interface AcpAdapterFlavor {
     toolCall: AcpToolCallState,
   ) => ReadonlyArray<AcpAdapterSubagentUpdate> | undefined;
   /**
-   * The agent also compacts its history without reporting it, so a reopened session cannot trust
-   * the stored record of delivered instructions and gets them again.
+   * For an agent that also compacts its history without reporting it: whether a user message that
+   * `session/load` replays is still in the model's context. A reopened session then trusts the
+   * stored record of delivered instructions only for the blocks those messages still carry whole.
    */
-  readonly compactsSilently?: boolean;
+  readonly replayedMessageInContext?: (
+    notification: EffectAcpSchema.SessionNotification,
+  ) => boolean;
   /** Prompt text `compactThread` sends. Defaults to `/compact`. */
   readonly compactionCommand?: string;
   /**
@@ -3388,6 +3392,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const deliveredInstructions = yield* Ref.make(new Map<string, AcpDeliveredInstructions>());
         // Sessions whose persisted record was read. After that only this adapter's own record counts.
         const restoredInstructionSessions = new Set<string>();
+        /** Digests of the T3 blocks the latest load replayed; see `replayedMessageInContext`. */
+        let replayedInstructions = new Set<string>();
         // Compactions before the first prompt have no published thread to update.
         let resumedProviderThread: OrchestrationV2ProviderThread | undefined;
         const restoreDeliveredInstructions = Effect.fnUntraced(function* (
@@ -3396,10 +3402,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         ) {
           if (restoredInstructionSessions.has(sessionId)) return;
           restoredInstructionSessions.add(sessionId);
-          if (flavor.compactsSilently === true) return;
           const recorded = providerThread.nativeMetadata?.deliveredInstructions;
           if (recorded?.nativeThreadId !== sessionId) return;
-          const { instructions, runtimeInstructions } = recorded;
+          const stillDelivered = (digest: string | undefined) =>
+            digest === undefined ||
+            flavor.replayedMessageInContext === undefined ||
+            replayedInstructions.has(digest)
+              ? digest
+              : undefined;
+          const instructions = stillDelivered(recorded.instructions);
+          const runtimeInstructions = stillDelivered(recorded.runtimeInstructions);
           yield* Ref.update(deliveredInstructions, (current) =>
             new Map(current).set(sessionId, {
               ...(instructions === undefined
@@ -3411,6 +3423,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }),
           );
         });
+        const beginSessionLoad = (sessionId: string) =>
+          Effect.suspend(() => {
+            replayedInstructions = new Set();
+            return Ref.set(loadingSessionId, sessionId);
+          });
         let hashedRuntimeInstructions = { text: "", digest: "" };
         const runtimeInstructionDigest = (text: string) => {
           if (hashedRuntimeInstructions.text !== text) {
@@ -8543,6 +8560,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ) {
             const text = acpContentBlockDisplayText(update.content);
             if (text === undefined || acpIsMonitorChatter(text)) return;
+            if (
+              update.sessionUpdate === "user_message_chunk" &&
+              update.content.type === "text" &&
+              flavor.replayedMessageInContext?.(notification) === true
+            ) {
+              for (const block of t3PromptInstructionBlocks(update.content.text)) {
+                replayedInstructions.add(instructionDigest(block));
+              }
+            }
             yield* appendLoadedHistory(
               notification,
               update.sessionUpdate === "user_message_chunk"
@@ -10535,7 +10561,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           threadId: ThreadId | null,
           resumeSessionId?: string,
         ) {
-          if (resumeSessionId !== undefined) yield* Ref.set(loadingSessionId, resumeSessionId);
+          if (resumeSessionId !== undefined) yield* beginSessionLoad(resumeSessionId);
           const startup = Effect.gen(function* () {
             yield* spawnAcpRuntime(threadId, resumeSessionId);
             yield* wireAcpRuntimeHandlers(runtime, yield* Ref.get(runtimeCallbackGeneration));
@@ -10854,7 +10880,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const mcpContext = yield* readSessionMcpContext(threadId);
           const activationOptions = acpMcpActivation(mcpContext);
           prepareTerminalEnvironment(mcpContext.processEnvironment, sessionId);
-          yield* Ref.set(loadingSessionId, sessionId);
+          yield* beginSessionLoad(sessionId);
           const activated = yield* Effect.gen(function* () {
             if (!canLoadSession && !canResumeSession) {
               return yield* new ProviderAdapter.ProviderAdapterProtocolError({
@@ -14683,7 +14709,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       snapshotInput.providerThread.appThreadId,
                     );
                     prepareTerminalEnvironment(mcpContext.processEnvironment, sessionId);
-                    yield* Ref.set(loadingSessionId, sessionId);
+                    yield* beginSessionLoad(sessionId);
                     const activated = yield* runtime
                       .loadSession(sessionId, acpMcpActivation(mcpContext))
                       .pipe(Effect.onError(() => Ref.set(loadingSessionId, null)));

@@ -82,7 +82,7 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
   - **OpenCode**: OpenCode 2 servers with usage reporting show Go allowances and Console budgets for the connected workspace. Local servers can also report Go usage from a Go API key (`OPENCODE_API_KEY`).
   - **OpenCode Go (Hermes fork)**: Also shows rolling, weekly, and monthly Go limits when local credentials expose them. If the provider API is unavailable, finalized costs in the local `opencode.db` supply an estimated fallback, identified in the window label and pooled separately from provider-reported windows. Set `OPENCODE_GO_WORKSPACE_ID` and `OPENCODE_GO_AUTH_COOKIE` (a sensitive session credential) only when the dashboard source is needed.
   - **Grok Build**: Reports monthly Auto + API quotas via `CURSOR_AUTH_TOKEN` or default-endpoint sign-in/`CURSOR_API_KEY`.
-  - **Antigravity**: Google sign-ins report the Gemini and Claude/GPT 5-hour and weekly limits through `agy usage`, which needs Antigravity 1.5.22 or newer. The same Google account is not matched across environments, so it can appear once per environment.
+  - **Antigravity**: Google sign-ins report the Gemini and Claude/GPT 5-hour and weekly limits through `agy usage`, which needs Antigravity 1.5.22 or newer. The same Google account is not matched across environments, so it can appear once per environment. Managed accounts for which Google returns no quota numbers show a single note with a link instead.
   - **Muse Code**: Reports session/weekly limits after running in a thread (not persisted across restarts).
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
@@ -102,6 +102,8 @@ Turn on **Settings → General → Usage alerts** to be warned before a subscrip
 Open **Settings → Providers → Usage providers → Add hub** (on mobile, **Settings → Environments → CLIProxyAPI hubs → Add hub**, or **Settings → Providers → Usage providers → Add usage source** to choose the environments yourself) and enter the hub URL and management key. T3 adds the hub to every connected environment you manage, so use a URL they can all reach; an environment that was offline or paired later shows the hub as missing until you add it again with its key. Removing a hub removes it everywhere. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.
 
 Hermes has no endpoint of its own, so a Hermes thread shows the hub accounts of the provider its model names. When a Claude or Codex turn stops on a usage limit without a reset time, T3 asks the hub when the model's next account comes back, so **Resume at reset** and auto-resume work through the hub. Codex would otherwise wait out a long hub cooldown inside the turn, so T3 stops that turn as Limited instead.
+
+If Claude threads run through the hub, also [set it up to keep Claude's prompt cache](./providers-claude.md#openrouter-and-local-routers).
 
 ## Connect an HTTP quota source
 

@@ -49,6 +49,11 @@ const recoverMirroredThread = (run: ThreadHermesRun) =>
                   id: threadId,
                   projectId: ProjectId.make("project-1"),
                   providerInstanceId: ProviderInstanceId.make("hermes"),
+                  lineage: {
+                    rootThreadId: threadId,
+                    parentThreadId: null,
+                    relationshipToParent: null,
+                  },
                   hermesRun: run,
                 },
                 runtimeRequests: [],

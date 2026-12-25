@@ -260,7 +260,8 @@ const enabledInstances = (
     (instance) => instance.driver === driver && resolveProviderInstanceEnabled(instance),
   );
 
-const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
+/** Which agents' own MCP config files T3 reads, given the configured instances. */
+export const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
   providerInstances: ProviderInstanceConfigMap,
 ) {
   const path = yield* Path.Path;

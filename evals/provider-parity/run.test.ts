@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import { parseReplayReport } from "./collect.ts";
+import { buildFeatureMatrix, featureRegressions, type ProviderFacts } from "./features.ts";
 import { computeProviderMetrics, type ItemRow, type RunRow } from "./metrics.ts";
 import type { ParityScenario } from "./scenarios.ts";
 import {
@@ -24,6 +25,29 @@ const variant = (driver: string, assertionId: number, transcriptExists = true) =
   transcriptExists,
 });
 
+const facts = (driver: string, overrides: Partial<ProviderFacts> = {}): ProviderFacts => ({
+  driver,
+  displayName: driver,
+  bundled: false,
+  snapshot: {},
+  allowsRollback: true,
+  emitsProposedPlan: true,
+  hasAuthController: false,
+  listsSkills: false,
+  investigatesCheckout: false,
+  keepsViewedSessions: false,
+  importsSessions: false,
+  discoversMcpServers: false,
+  classifiesUsageLimits: false,
+  readsUsageHistory: false,
+  respectsUsagePermission: null,
+  generatesText: true,
+  textGenerationReadsOptions: null,
+  textGenerationNote: null,
+  ...overrides,
+});
+const providers = ["hermes", "codex", "claudeAgent", "antigravity"].map((driver) => facts(driver));
+
 const inventory: Inventory = {
   scenarios: [
     {
@@ -39,6 +63,7 @@ const inventory: Inventory = {
     { name: "orphan", variants: [variant("cursor", 1), variant("hermes", 1)] },
   ],
   capabilities: {},
+  providers,
 };
 
 const replay = new Map([
@@ -141,6 +166,61 @@ describe("capabilities", () => {
       ahead.map((gap) => `${gap.vs}:${gap.path}`),
       ["claudeAgent:streaming.streamsToolOutput"],
     );
+  });
+});
+
+describe("features", () => {
+  const cells = (matrix: ReturnType<typeof buildFeatureMatrix>, id: string) =>
+    matrix.features.find((feature) => feature.id === id)!.cells;
+
+  it("scores what a reference has, and leaves n/a and unknown out", () => {
+    const matrix = buildFeatureMatrix([
+      facts("kiro", { listsSkills: true, importsSessions: true }),
+      facts("hermes", { snapshot: { supportsConversationRollback: false } }),
+      facts("codex", { listsSkills: true, textGenerationReadsOptions: true }),
+      facts("claudeAgent"),
+      facts("antigravity"),
+    ]);
+    assert.deepEqual(
+      matrix.providers.map((provider) => provider.driver),
+      ["claudeAgent", "codex", "antigravity", "hermes", "kiro"],
+    );
+    assert.equal(cells(matrix, "textGenerationOptions").hermes?.status, "unknown");
+    assert.equal(cells(matrix, "usagePermission").hermes?.status, "na");
+    // Only Kiro imports sessions here, so it is shown and not scored.
+    assert.isFalse(matrix.features.find((feature) => feature.id === "sessionImport")?.scored);
+    assert.deepEqual(
+      matrix.gaps.map(({ id, references }) => [id, references]),
+      [
+        ["rewind", ["claudeAgent", "codex", "antigravity"]],
+        ["skills", ["codex"]],
+      ],
+    );
+    // Plan mode and text generation, out of those plus rewind and skills.
+    assert.equal(matrix.providers.find(({ driver }) => driver === "hermes")?.score, 50);
+    assert.deepEqual(matrix.contradictions, [
+      { driver: "hermes", claim: "conversation rollback", actual: true, told: false },
+    ]);
+  });
+
+  it("reports lost cells, features and providers against a baseline", () => {
+    const before = buildFeatureMatrix([
+      ...providers.filter(({ driver }) => driver !== "codex"),
+      facts("codex", { listsSkills: true }),
+      facts("kiro", { listsSkills: true }),
+    ]);
+    const now = buildFeatureMatrix(providers);
+    const after = {
+      ...now,
+      features: now.features.filter((feature) => feature.id !== "sessionImport"),
+    };
+    const lost = featureRegressions(after, before);
+    assert.include(lost, "Skills in the composer, `codex`: yes → no");
+    assert.include(
+      lost,
+      "Skills in the composer, `kiro`: yes → no longer a built-in provider",
+    );
+    assert.include(lost, "Imports existing sessions: no longer compared");
   });
 });
 
@@ -281,6 +361,8 @@ describe("buildScorecard", () => {
     });
     // One live sample says nothing about reliability, so only turns (1/4) is scored.
     assert.deepEqual(card.headline, { parity: 25, facets: ["turns"] });
+    // The feature score has its own field and leaves the headline alone.
+    assert.isNumber(card.features?.providers[0]?.score);
     assert.deepEqual(card.claudeParity, { passed: 1, covered: 2 });
     assert.deepEqual(
       card.nextSteps.map((step) => step.scenario),

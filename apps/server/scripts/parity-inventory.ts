@@ -1,7 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- A one-shot script that prints fixture facts.
 /**
- * Prints the replay-fixture facts the provider-parity eval scores against, as JSON: every
- * scenario's variants with assertion identity, and each compared provider's declared capabilities.
+ * Prints the facts the provider-parity eval scores against, as JSON: every replay scenario's
+ * variants with assertion identity, each compared provider's declared capabilities, and the product
+ * features of every built-in provider.
  *   node scripts/parity-inventory.ts > inventory.json
  */
 import * as NodeFS from "node:fs";
@@ -11,6 +12,7 @@ import { ClaudeProviderCapabilities } from "../src/orchestration-v2/Adapters/Cla
 import { CodexProviderCapabilities } from "../src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { HermesProviderCapabilitiesV2 } from "../src/orchestration-v2/Adapters/HermesAdapterV2.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
+import { readProviderFacts } from "./parityFeatures.ts";
 
 const assertionIds = new Map<unknown, number>();
 const assertionId = (assertOutput: unknown) => {
@@ -39,6 +41,7 @@ const inventory = {
     codex: CodexProviderCapabilities,
     hermes: HermesProviderCapabilitiesV2,
   },
+  providers: await readProviderFacts(),
 };
 
 process.stdout.write(`${JSON.stringify(inventory)}\n`);

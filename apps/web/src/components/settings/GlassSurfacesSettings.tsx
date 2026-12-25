@@ -25,6 +25,7 @@ const SURFACE_LABELS: Record<GlassSurfaceKey, string> = {
   floatingControls: msg("Floating buttons and banners"),
   dialogs: msg("Dialogs"),
   terminal: msg("Terminal"),
+  rightPanel: msg("Side panel"),
 };
 
 function sliderStyle(value: number, min: number, max: number): CSSProperties {

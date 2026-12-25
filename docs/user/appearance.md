@@ -37,7 +37,7 @@ keeps its dock and taskbar badge.
 ## Glass surfaces
 
 Turn on **Glass surfaces** in **Settings → Appearance** to make the sidebar, chat header, composer,
-menus, and other panels translucent, with your theme's [background image](#background-image)
+side panel, menus, and other surfaces translucent, with your theme's [background image](#background-image)
 blurred behind them. Each surface has its own opacity: set one to 100% to keep it solid, or turn
 the switch off to go back to the usual solid look. The blur strength applies to all of them. It is
 off by default and saved separately on each device or browser.

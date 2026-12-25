@@ -14,7 +14,7 @@ describe("resolveGlassSurfaceRootState", () => {
   it("lists every see-through surface and its opacity", () => {
     const state = resolveGlassSurfaceRootState({ ...defaults, enabled: true, blur: 18 });
     expect(state.surfaces).toBe(
-      "sidebar chat-header chat-area composer thread-details menus floating-controls dialogs terminal",
+      "sidebar chat-header chat-area composer thread-details menus floating-controls dialogs terminal right-panel",
     );
     expect(state.variables["--glass-surface-blur"]).toBe("18px");
     expect(state.variables["--glass-sidebar-opacity"]).toBe(`${defaults.sidebar}%`);
@@ -38,6 +38,7 @@ describe("resolveGlassSurfaceRootState", () => {
       "floatingControls",
       "dialogs",
       "terminal",
+      "rightPanel",
     ] as const) {
       opaque[key] = 100;
     }

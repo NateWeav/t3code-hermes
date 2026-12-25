@@ -3143,3 +3143,59 @@ html[data-glass-surfaces~="terminal"] [data-thread-terminal-drawer] {
 html[data-glass-surfaces~="terminal"] [data-thread-terminal-drawer] [data-terminal-backdrop] {
   background: transparent !important;
 }
+
+/* The panel's glass is a pseudo-element: a backdrop-filter on the panel itself would
+   make a stacking context and trap the browser overlays under the desktop webview. */
+html[data-glass-surfaces~="right-panel"] [data-preview-panel-mode] {
+  background: transparent !important;
+}
+
+html[data-glass-surfaces~="right-panel"]
+  [data-preview-panel-mode]:not([data-preview-panel-mode] *)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--background) var(--glass-right-panel-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-saturation));
+  backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-saturation));
+}
+
+/* Positioned so the content paints over the pseudo-element. */
+html[data-glass-surfaces~="right-panel"] [data-preview-panel-mode] > div:last-child {
+  position: relative;
+}
+
+html[data-glass-surfaces~="right-panel"]
+  [data-slot="sheet-popup"]:has(> [data-preview-panel-mode]) {
+  background: transparent !important;
+}
+
+/* The panel tints once, so the layers inside it go clear. Layers that cover other
+   content (sticky cells, overlays) keep their fill. */
+html[data-glass-surfaces~="right-panel"]
+  [data-preview-panel-mode]
+  .bg-background:not(.sticky, .absolute, .fixed) {
+  background: transparent !important;
+}
+
+html[data-glass-surfaces~="right-panel"] [data-preview-panel-mode] .bg-background.sticky.top-0 {
+  background: color-mix(in srgb, var(--background) 80%, transparent) !important;
+  -webkit-backdrop-filter: blur(var(--glass-surface-blur));
+  backdrop-filter: blur(var(--glass-surface-blur));
+}
+
+html[data-glass-surfaces~="right-panel"]
+  [data-preview-panel-mode]
+  :is(.diff-render-surface, .file-preview-virtualizer) {
+  --code-background: transparent;
+  --code-sticky-background: color-mix(in srgb, var(--background) 80%, transparent);
+  --code-gutter-background: var(--background);
+  --code-sticky-backdrop: blur(var(--glass-surface-blur));
+}
+
+/* A terminal in the panel sits on the panel's glass instead of adding its own. */
+html[data-glass-surfaces~="right-panel"] [data-preview-panel-mode] [data-thread-terminal-drawer] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

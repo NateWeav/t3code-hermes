@@ -196,6 +196,7 @@ export const GlassSurfaces = Schema.Struct({
   floatingControls: glassSurfaceOpacity(70),
   dialogs: glassSurfaceOpacity(80),
   terminal: glassSurfaceOpacity(70),
+  rightPanel: glassSurfaceOpacity(60),
 });
 export type GlassSurfaces = typeof GlassSurfaces.Type;
 

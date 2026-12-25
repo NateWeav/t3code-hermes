@@ -128,3 +128,13 @@
     light-dark(var(--info-foreground), var(--diffs-modified-base))
   ) !important;
 }
+
+/* Fork glass surfaces: the code surface goes clear, so the parts code scrolls under need a fill. */
+[data-overflow="scroll"] [data-gutter] {
+  background-color: var(--code-gutter-background, var(--diffs-bg)) !important;
+}
+[data-diffs-header][data-sticky] {
+  background-color: var(--code-sticky-background, var(--diffs-bg)) !important;
+  -webkit-backdrop-filter: var(--code-sticky-backdrop, none);
+  backdrop-filter: var(--code-sticky-backdrop, none);
+}

@@ -15,6 +15,7 @@ const GLASS_SURFACE_TOKENS = {
   floatingControls: "floating-controls",
   dialogs: "dialogs",
   terminal: "terminal",
+  rightPanel: "right-panel",
 } as const satisfies Record<Exclude<keyof GlassSurfaces, "enabled" | "blur">, string>;
 
 type GlassSurfaceKey = keyof typeof GLASS_SURFACE_TOKENS;

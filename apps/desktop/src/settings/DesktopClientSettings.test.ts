@@ -58,6 +58,7 @@ const clientSettings: ClientSettings = {
     floatingControls: 70,
     dialogs: 80,
     terminal: 70,
+    rightPanel: 60,
   },
   onboardingCompletedAt: null,
   panelAnimationDurationMs: 0,

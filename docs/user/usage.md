@@ -14,7 +14,7 @@ Turn on **Merge providers** to show a model used through several providers, such
 Use **Breakdown → Project** on web and desktop, or **By project** on mobile, to compare projects for the selected period. Switch between **Cost** and **Tokens** to change the ranking. Usage that can't be linked to a T3 project stays in the totals under **Unattributed**.
 
 - **Cache savings** compare the price of cached input with the full input price. A provider can report the total charge even when those rates are missing. Usage then shows **Unavailable** for savings. A partial amount covers only the cached input with known rates.
-- **Usage access**: T3 Code reads an agent's local history only for agents you have turned on and allowed. The first time you open Usage, it asks which agents to include; change your answer per agent in **Settings → Providers → Usage access**. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and matching Claude limits to your account read the agent's sign-in, so they also wait for this permission.
+- **Show in Usage**: T3 Code reads an agent's local history only for agents you have turned on and allowed. The first time you open Usage, it asks which agents to include; change your answer per agent with **Show in Usage** in **Settings → Providers**. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and matching Claude limits to your account read the agent's sign-in, so they also wait for this permission.
 - **Retention**: Servers keep scanned usage history for **92 days** by default (preserving Claude history after Claude's 30-day cleanup). Change `usageHistoryRetentionDays` in `<t3-home>/userdata/settings.json` (e.g. `365` or `"unlimited"`). **All time** shows everything kept from the first recorded day, by week past 90 days and by month past a year.
 - **Legacy Grok Build ACP**: Usage history stays visible for instances previously granted usage access.
 - **Custom data directories**: Honors `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`, `COPILOT_HOME`, `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR`, `OPENCODE_DATA_DIR`, `ANTIGRAVITY_DATA_DIR`, and `XDG_DATA_HOME` (Muse). Use absolute or `~/` paths. Set `T3CODE_HOST_ID` to pin a container's host identity.
@@ -99,7 +99,7 @@ Turn on **Settings → General → Usage alerts** to be warned before a subscrip
 
 ## Connect a CLIProxyAPI hub
 
-Open **Settings → Providers → Usage providers → Add hub** (on mobile, **Settings → Environments → CLIProxyAPI hubs → Add hub**, or **Settings → Providers → Usage providers → Add usage source** to choose the environments yourself) and enter the hub URL and management key. T3 adds the hub to every connected environment you manage, so use a URL they can all reach; an environment that was offline or paired later shows the hub as missing until you add it again with its key. Removing a hub removes it everywhere. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.
+Open **Settings → Providers → Usage sources → Add source → CLIProxyAPI hub** (on mobile, **Settings → Environments → CLIProxyAPI hubs → Add hub**, or **Settings → Providers → Usage sources → Add usage source** to choose the environments yourself) and enter the hub URL and management key. T3 adds the hub to every connected environment you manage, so use a URL they can all reach. An environment that was offline or paired later shows the hub as missing until you edit the hub and enter its key again (on mobile, add it again with its key). Editing, turning off, or removing a hub on web and desktop applies everywhere. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.
 
 Hermes has no endpoint of its own, so a Hermes thread shows the hub accounts of the provider its model names. When a Claude or Codex turn stops on a usage limit without a reset time, T3 asks the hub when the model's next account comes back, so **Resume at reset** and auto-resume work through the hub. Codex would otherwise wait out a long hub cooldown inside the turn, so T3 stops that turn as Limited instead.
 
@@ -107,7 +107,7 @@ If Claude threads run through the hub, also [set it up to keep Claude's prompt c
 
 ## Connect an HTTP quota source
 
-Open **Settings → Providers → Usage providers → Add HTTP source** (**Add usage source** on mobile) with a GET endpoint (and optional bearer token) returning:
+Open **Settings → Providers → Usage sources → Add source → HTTP quota source** (**Add usage source** on mobile) with a GET endpoint (and optional bearer token) returning:
 
 ```json
 {

@@ -1,6 +1,11 @@
 import type { ServerSettingsPatch, UsageLimitSourceConfig } from "@t3tools/contracts/settings";
-import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
+import {
+  isSecretReference,
+  type SettingsSecretValue,
+} from "@t3tools/contracts/settingsSecretValue";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+
+import { secretForUrlOrSaved } from "../secretRequest.ts";
 
 type Sources = Readonly<Record<string, UsageLimitSourceConfig>>;
 
@@ -14,6 +19,14 @@ export interface UsageLimitSourceTarget<EnvironmentId extends string> {
 export interface UsageLimitSourceWrite<EnvironmentId extends string> {
   readonly environmentId: EnvironmentId;
   readonly patch: ServerSettingsPatch;
+}
+
+/** What a form saves: an empty key keeps the one each environment has. */
+export interface UsageLimitSourceInput {
+  readonly url: string;
+  readonly label: string;
+  readonly managementKey: SettingsSecretValue;
+  readonly enabled: boolean;
 }
 
 // HTTP quota sources answer for one environment's providers; only hubs span environments.
@@ -75,6 +88,83 @@ export function planUsageLimitSourceAdd<EnvironmentId extends string>(
   }));
 }
 
+const isSameSecretReference = (left: SettingsSecretValue, right: SettingsSecretValue) =>
+  isSecretReference(left) &&
+  isSecretReference(right) &&
+  left.provider === right.provider &&
+  left.reference === right.reference;
+
+/** Saves the hub where it is, and with a newly entered key also where it is missing. */
+export function planUsageLimitSourceEdit<EnvironmentId extends string>(
+  targets: ReadonlyArray<UsageLimitSourceTarget<EnvironmentId>>,
+  previous: UsageLimitSourceConfig,
+  input: UsageLimitSourceInput,
+): ReadonlyArray<UsageLimitSourceWrite<EnvironmentId>> {
+  const previousKey = hubKey(previous.url);
+  // The form opens on one environment's reference; leaving it there keeps what the others have.
+  const entered = isSameSecretReference(input.managementKey, previous.managementKey)
+    ? ""
+    : input.managementKey;
+  const label = input.label.trim();
+  return targets.flatMap((target) => {
+    const [id, saved] =
+      hubEntries(target.sources).find(([, source]) => hubKey(source.url) === previousKey) ?? [];
+    // A server drops a saved key when the URL's spelling changes.
+    const url =
+      entered === "" && saved !== undefined && hubKey(saved.url) === hubKey(input.url)
+        ? saved.url
+        : input.url;
+    const managementKey = secretForUrlOrSaved(
+      saved === undefined ? null : { url: saved.url, secret: saved.managementKey },
+      url,
+      entered,
+    ).value;
+    if (managementKey === "") return [];
+    const config: UsageLimitSourceConfig = {
+      kind: "cliproxy",
+      url,
+      managementKey,
+      enabled: saved?.enabled ?? input.enabled,
+      ...(label ? { label } : {}),
+    };
+    return [
+      {
+        environmentId: target.environmentId,
+        patch: {
+          usageLimitSources: {
+            [id === undefined
+              ? usageLimitSourceId(url, target.sources)
+              : UsageLimitSourceId.make(id)]: config,
+          },
+        },
+      },
+    ];
+  });
+}
+
+export function planUsageLimitSourceEnabled<EnvironmentId extends string>(
+  targets: ReadonlyArray<UsageLimitSourceTarget<EnvironmentId>>,
+  url: string,
+  enabled: boolean,
+): ReadonlyArray<UsageLimitSourceWrite<EnvironmentId>> {
+  const key = hubKey(url);
+  return targets.flatMap((target) => {
+    const changed = hubEntries(target.sources).flatMap(([id, source]) =>
+      hubKey(source.url) === key
+        ? [[UsageLimitSourceId.make(id), { ...source, enabled }] as const]
+        : [],
+    );
+    return changed.length === 0
+      ? []
+      : [
+          {
+            environmentId: target.environmentId,
+            patch: { usageLimitSources: Object.fromEntries(changed) },
+          },
+        ];
+  });
+}
+
 export function planUsageLimitSourceRemoval<EnvironmentId extends string>(
   targets: ReadonlyArray<UsageLimitSourceTarget<EnvironmentId>>,
   url: string,
@@ -95,10 +185,18 @@ export function planUsageLimitSourceRemoval<EnvironmentId extends string>(
   });
 }
 
+interface UsageLimitSourceCell<EnvironmentId extends string> {
+  readonly environmentId: EnvironmentId;
+  readonly id: UsageLimitSourceId;
+  readonly source: UsageLimitSourceConfig;
+}
+
 interface UsageLimitSourceListing<EnvironmentId extends string> {
   readonly url: string;
   readonly label: string;
   readonly enabled: boolean;
+  /** Where it is saved. Never empty. */
+  readonly cells: ReadonlyArray<UsageLimitSourceCell<EnvironmentId>>;
   readonly missingFrom: ReadonlyArray<UsageLimitSourceTarget<EnvironmentId>>;
 }
 
@@ -108,20 +206,29 @@ export function listUsageLimitSources<EnvironmentId extends string>(
 ): ReadonlyArray<UsageLimitSourceListing<EnvironmentId>> {
   const hubs = new Map<
     string,
-    { url: string; label: string | undefined; enabled: boolean; present: Set<EnvironmentId> }
+    {
+      url: string;
+      label: string | undefined;
+      enabled: boolean;
+      cells: Array<UsageLimitSourceCell<EnvironmentId>>;
+    }
   >();
   for (const target of targets) {
-    for (const [, source] of hubEntries(target.sources)) {
+    for (const [id, source] of hubEntries(target.sources)) {
       const key = hubKey(source.url);
       const hub = hubs.get(key) ?? {
         url: source.url,
         label: undefined,
         enabled: false,
-        present: new Set(),
+        cells: [],
       };
       hub.label ??= source.label?.trim() || undefined;
       hub.enabled ||= source.enabled;
-      hub.present.add(target.environmentId);
+      hub.cells.push({
+        environmentId: target.environmentId,
+        id: UsageLimitSourceId.make(id),
+        source,
+      });
       hubs.set(key, hub);
     }
   }
@@ -129,6 +236,9 @@ export function listUsageLimitSources<EnvironmentId extends string>(
     url: hub.url,
     label: hub.label ?? hub.url,
     enabled: hub.enabled,
-    missingFrom: targets.filter((target) => !hub.present.has(target.environmentId)),
+    cells: hub.cells,
+    missingFrom: targets.filter(
+      (target) => !hub.cells.some((cell) => cell.environmentId === target.environmentId),
+    ),
   }));
 }

@@ -258,6 +258,7 @@ export function preAggregateFileRecords(
   records: readonly UsageRecord[],
   options: PreAggregateOptions,
   toDay: (timestampMs: number) => string | null = makeDayFormatter(options.timeZone),
+  fileSessionId?: string,
 ): PreAggregatedFileRollup {
   const buckets = new Map<
     string,
@@ -322,9 +323,15 @@ export function preAggregateFileRecords(
       }
       previous = entry;
     }
+    const sessionId = fileSessionId ?? record.sessionId;
     const priced = accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
-    accumulateProject(entry.bucket, options.projectForRecord?.(record), record, priced);
-    if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
+    accumulateProject(
+      entry.bucket,
+      options.projectForRecord?.(fileSessionId === undefined ? record : { ...record, sessionId }),
+      record,
+      priced,
+    );
+    if (sessionId.length > 0) entry.bucket.sessions.add(sessionId);
   }
   const result: PreAggregatedDayBucket[] = [];
   for (const { day, provider, model, bucket } of buckets.values()) {
@@ -547,9 +554,10 @@ export class UsageAggregator {
     }
   }
 
-  add(input: UsageRecord, sourcePath?: string): boolean {
+  add(input: UsageRecord, sourcePath?: string, sessionId = input.sessionId): boolean {
     if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
-    const record = this.#mapModel(input);
+    // Records shared between Claude forks can carry another file's session, which would pick its project.
+    const record = this.#mapModel(sessionId === input.sessionId ? input : { ...input, sessionId });
     if (record.dedupeKey !== null) {
       const held = this.#seen.get(record.dedupeKey);
       if (held !== undefined) {
@@ -568,7 +576,7 @@ export class UsageAggregator {
     if (bucket === null) return false;
     // Keyed usage is counted in finish(), once all its copies are merged.
     if (record.dedupeKey === null) this.#accumulate(bucket, record);
-    if (record.sessionId.length > 0) bucket.sessions.add(record.sessionId);
+    if (sessionId.length > 0) bucket.sessions.add(sessionId);
     return true;
   }
 

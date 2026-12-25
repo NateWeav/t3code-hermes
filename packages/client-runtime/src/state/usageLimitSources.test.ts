@@ -1,4 +1,9 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type ServerSettings,
+  type UsageLimitSourceConfig,
+} from "@t3tools/contracts/settings";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { describe, expect, it } from "@effect/vitest";
@@ -6,6 +11,8 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   listUsageLimitSources,
   planUsageLimitSourceAdd,
+  planUsageLimitSourceEdit,
+  planUsageLimitSourceEnabled,
   planUsageLimitSourceRemoval,
 } from "./usageLimitSources.ts";
 
@@ -76,6 +83,13 @@ describe("usage limit sources", () => {
         url: "http://10.0.0.7:8317/",
         label: "http://10.0.0.7:8317/",
         enabled: true,
+        cells: [
+          {
+            environmentId: "sandbox",
+            id: "cliproxy-10.0.0.7-8317",
+            source: sandbox.usageLimitSources[UsageLimitSourceId.make("cliproxy-10.0.0.7-8317")],
+          },
+        ],
         missingFrom: [targets()[1]],
       },
     ]);
@@ -102,6 +116,62 @@ describe("usage limit sources", () => {
 
     apply(planUsageLimitSourceRemoval(targets(), "http://10.0.0.7:8317/"));
     expect(environments.map(({ settings }) => settings.usageLimitSources)).toEqual([{}, {}]);
+  });
+
+  it("edits a hub everywhere without sending one environment's key to another", () => {
+    const hub = (url: string, managementKey: UsageLimitSourceConfig["managementKey"]) => ({
+      kind: "cliproxy" as const,
+      url,
+      managementKey,
+      enabled: false,
+    });
+    const reference = {
+      provider: SecretProviderId.make("onepassword"),
+      reference: "op://vault/hub/key",
+    };
+    const previous = hub("https://hub.test", reference);
+    const targets = [
+      { environmentId: "a", label: "A", sources: { first: previous } },
+      { environmentId: "b", label: "B", sources: { second: hub("https://hub.test/", "stored-b") } },
+      { environmentId: "c", label: "C", sources: {} },
+    ];
+    const sources = (writes: ReturnType<typeof planUsageLimitSourceEdit<string>>) =>
+      writes.map(({ environmentId, patch }) => [environmentId, patch.usageLimitSources]);
+
+    // The form still holds A's reference, so B keeps its own key and address, and C has no key.
+    expect(
+      sources(
+        planUsageLimitSourceEdit(targets, previous, {
+          url: "https://hub.test",
+          label: "Hub",
+          managementKey: reference,
+          enabled: false,
+        }),
+      ),
+    ).toEqual([
+      ["a", { first: { ...previous, label: "Hub" } }],
+      ["b", { second: { ...hub("https://hub.test/", "stored-b"), label: "Hub" } }],
+    ]);
+
+    expect(
+      sources(
+        planUsageLimitSourceEdit(targets, previous, {
+          url: "https://moved.test",
+          label: "",
+          managementKey: "new-key",
+          enabled: false,
+        }),
+      ),
+    ).toEqual([
+      ["a", { first: hub("https://moved.test", "new-key") }],
+      ["b", { second: hub("https://moved.test", "new-key") }],
+      ["c", { "cliproxy-moved.test": hub("https://moved.test", "new-key") }],
+    ]);
+
+    expect(sources(planUsageLimitSourceEnabled(targets, "https://hub.test", true))).toEqual([
+      ["a", { first: { ...previous, enabled: true } }],
+      ["b", { second: { ...hub("https://hub.test/", "stored-b"), enabled: true } }],
+    ]);
   });
 
   it("leaves HTTP quota sources out of hub listing, adds and removals", () => {

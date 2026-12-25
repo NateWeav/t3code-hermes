@@ -1,8 +1,14 @@
 /** Reads canonical Hermes Agent usage totals from `state.db`. */
 import * as NodeSqlite from "node:sqlite";
 
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  type ProviderInstanceConfig,
+} from "@t3tools/contracts/providerInstance";
 import type { HermesSettings } from "@t3tools/contracts/settings";
 import type { UsageSummary } from "@t3tools/contracts/usage";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageReader,
@@ -153,6 +159,8 @@ export function readHermesUsageRecords(
 
 export type HermesUsageReaderEnv = FileSystem.FileSystem | Path.Path;
 
+const HERMES_DRIVER_KIND = ProviderDriverKind.make("hermes");
+
 /**
  * Hermes session counters are canonical and cumulative, so each database is
  * one source rather than per-message transcript records. Every profile under
@@ -161,43 +169,73 @@ export type HermesUsageReaderEnv = FileSystem.FileSystem | Path.Path;
 export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageReaderEnv> = {
   kind: "scan",
   provider: "hermes",
-  scan: Effect.fn("hermesUsageReader.scan")(function* ({ windowStartMs }) {
+  scan: Effect.fn("hermesUsageReader.scan")(function* ({ instances, settings, windowStartMs }) {
+    if (instances.length === 0) return [];
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const hostEnvironment = yield* HostProcess.Environment;
     const homeDirectory = yield* HostProcess.HomeDirectory;
-    const hermesHome = path.resolve(
-      expandHomePath(
-        hostEnvironment["HERMES_HOME"]?.trim() || path.join(homeDirectory, ".hermes"),
-        homeDirectory,
-      ),
-    );
-    const hermesProfilesDir = path.join(hermesHome, "profiles");
-    const hermesProfiles = yield* fileSystem
-      .readDirectory(hermesProfilesDir)
-      .pipe(Effect.orElseSucceed((): string[] => []));
-    const hermesHomes = [
-      hermesHome,
-      ...hermesProfiles
-        .filter((name) => !name.startsWith("."))
-        .toSorted()
-        .map((name) => path.join(hermesProfilesDir, name)),
-    ];
+    const realPath = (target: string) =>
+      fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => target));
+    const resolveHome = (environment: NodeJS.ProcessEnv) =>
+      realPath(
+        path.resolve(
+          expandHomePath(
+            environment["HERMES_HOME"]?.trim() || path.join(homeDirectory, ".hermes"),
+            homeDirectory,
+          ),
+        ),
+      );
+
+    const configuredHomes = new Set<string>();
+    for (const { environment } of instances) configuredHomes.add(yield* resolveHome(environment));
+
+    // An allowed home's profiles are read with it, except one that is the home of an instance
+    // whose usage the user has not allowed.
+    const allowedIds = new Set<string>(instances.map(({ instanceId }) => instanceId));
+    const defaultId = defaultInstanceIdForDriver(HERMES_DRIVER_KIND);
+    const unreadHomes = new Set<string>();
+    const providerInstances: Readonly<Record<string, ProviderInstanceConfig>> = {
+      [defaultId]: { driver: HERMES_DRIVER_KIND },
+      ...settings.providerInstances,
+    };
+    for (const [id, instance] of Object.entries(providerInstances)) {
+      if (instance.driver !== HERMES_DRIVER_KIND || allowedIds.has(id)) continue;
+      unreadHomes.add(
+        yield* resolveHome(
+          yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
+        ),
+      );
+    }
+
+    const homes = new Set(configuredHomes);
+    for (const home of configuredHomes) {
+      const profilesDir = path.join(home, "profiles");
+      const profiles = yield* fileSystem
+        .readDirectory(profilesDir)
+        .pipe(Effect.orElseSucceed((): string[] => []));
+      for (const name of profiles.toSorted()) {
+        if (name.startsWith(".")) continue;
+        const profileHome = yield* realPath(path.join(profilesDir, name));
+        if (!unreadHomes.has(profileHome)) homes.add(profileHome);
+      }
+    }
+
     const scanned: ProviderUsageScan[] = [];
-    for (const profileHome of hermesHomes) {
-      const hermesDb = path.join(profileHome, "state.db");
+    for (const home of homes) {
+      const hermesDb = path.join(home, "state.db");
       const hermesExists = yield* fileSystem
         .exists(hermesDb)
         .pipe(Effect.catchCause(() => Effect.succeed(false)));
       // A profile that never ran has no database and is not a source.
-      if (!hermesExists && profileHome !== hermesHome) continue;
+      if (!hermesExists && !configuredHomes.has(home)) continue;
       const hermesRecords = hermesExists
         ? yield* Effect.sync(() => readHermesUsageRecords(hermesDb, windowStartMs))
         : [];
       scanned.push({
         dir: hermesDb,
         // The profile home, not the database file, identifies the source.
-        volumeId: yield* Effect.promise(() => readDirectoryVolumeId(profileHome)),
+        volumeId: yield* Effect.promise(() => readDirectoryVolumeId(home)),
         files: hermesExists ? [{ path: hermesDb, records: hermesRecords ?? [] }] : null,
         status: hermesRecords === null ? "failed" : "ok",
         ...(hermesExists

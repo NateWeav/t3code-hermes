@@ -579,7 +579,13 @@ describe("UsageService", () => {
       }).pipe(
         Effect.provide(
           UsageService.layer.pipe(
-            Layer.provideMerge(layerService({ prefix: "usage-project-test", home, settings })),
+            Layer.provideMerge(
+              layerService({
+                prefix: "usage-project-test",
+                home,
+                settings: withDefaultInstances(settings, "hermes"),
+              }),
+            ),
           ),
         ),
       );
@@ -695,7 +701,13 @@ describe("UsageService", () => {
       yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
       yield* writeHermesSession(hermesHome, "hermes-session", 7);
       const service = yield* UsageService.make.pipe(
-        Effect.provide(layerService({ prefix: "usage-hermes-retention-test", home, settings })),
+        Effect.provide(
+          layerService({
+            prefix: "usage-hermes-retention-test",
+            home,
+            settings: withDefaultInstances(settings, "hermes"),
+          }),
+        ),
       );
       const initial = yield* service.readSummary(WINDOW);
       assert.strictEqual(totalOutputTokens(initial), 12);
@@ -728,7 +740,13 @@ describe("UsageService", () => {
         await NodeFSP.mkdir(NodePath.join(hermesHome, "profiles", ".deleted"));
       });
       const service = yield* UsageService.make.pipe(
-        Effect.provide(layerService({ prefix: "usage-hermes-profiles-test", home, settings })),
+        Effect.provide(
+          layerService({
+            prefix: "usage-hermes-profiles-test",
+            home,
+            settings: withDefaultInstances(settings, "hermes"),
+          }),
+        ),
       );
       const summary = yield* service.readSummary(WINDOW);
       assert.strictEqual(totalOutputTokens(summary), 18);
@@ -743,6 +761,68 @@ describe("UsageService", () => {
           ["state.db", "ok"],
           [NodePath.join("profiles", "work", "state.db"), "ok"],
         ],
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("reads only the homes of Hermes instances the user allowed, each once", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      const defaultHome = NodePath.join(home, "hermes");
+      const workHome = NodePath.join(defaultHome, "profiles", "work");
+      const ownHome = NodePath.join(home, "hermes-own");
+      yield* writeHermesSession(defaultHome, "default-session", 1);
+      yield* writeHermesSession(workHome, "work-session", 10);
+      yield* writeHermesSession(ownHome, "own-session", 100);
+      yield* Effect.promise(() => NodeFSP.symlink(ownHome, NodePath.join(home, "hermes-link")));
+      const hermes = (usageAccess: "allowed" | "denied", hermesHome?: string) => ({
+        driver: ProviderDriverKind.make("hermes"),
+        enabled: true,
+        usageAccess,
+        ...(hermesHome === undefined
+          ? {}
+          : { environment: [{ name: "HERMES_HOME", value: hermesHome, sensitive: false }] }),
+      });
+      const outputTokens = Effect.fnUntraced(function* (
+        instances: Record<string, ReturnType<typeof hermes>>,
+      ) {
+        const service = yield* UsageService.make.pipe(
+          Effect.provide(
+            layerService({
+              prefix: `usage-hermes-access-${Object.values(instances)
+                .map(({ usageAccess }) => usageAccess)
+                .join("-")}`,
+              home,
+              settings: {
+                ...settings,
+                providerInstances: { ...settings.providerInstances, ...instances },
+              },
+            }),
+          ),
+        );
+        return totalOutputTokens(yield* service.readSummary(WINDOW));
+      });
+
+      assert.strictEqual(yield* outputTokens({ hermes: hermes("denied") }), 0);
+      assert.strictEqual(
+        yield* outputTokens({
+          hermes: hermes("denied"),
+          own: hermes("allowed", ownHome),
+          linked: hermes("allowed", NodePath.join(home, "hermes-link")),
+        }),
+        100,
+      );
+      assert.strictEqual(
+        yield* outputTokens({ hermes: hermes("allowed"), work: hermes("denied", workHome) }),
+        1,
+      );
+      assert.strictEqual(
+        yield* outputTokens({ hermes: hermes("denied"), work: hermes("allowed", workHome) }),
+        10,
+      );
+      assert.strictEqual(
+        yield* outputTokens({ hermes: hermes("allowed"), work: hermes("allowed", workHome) }),
+        11,
       );
     }).pipe(Effect.scoped),
   );

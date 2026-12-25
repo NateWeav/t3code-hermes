@@ -23,7 +23,7 @@ import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
 import {
   collectProviderUsageLimits,
-  hasProviderUsageLimits,
+  hasThreadUsageLimits,
   isUsageLimitsCommand,
 } from "@t3tools/shared/usageLimits";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
@@ -428,9 +428,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // Updating a queued message saves `/usage-limits` as its text.
   const usageLimitsOffered =
     queuedEdit === null &&
-    selectedProviderStatus !== null &&
-    hasProviderUsageLimits(
-      selectedProviderStatus.driver,
+    hasThreadUsageLimits(
+      currentModelSelection.instanceId,
+      currentModelSelection.model,
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
     );

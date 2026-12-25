@@ -225,7 +225,11 @@ export function buildComposerSlashCommandItems(
     if (command.name.toLowerCase() === "fork") continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
-    if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
+    // Sent as text, the provider would not know it.
+    if (
+      command.name === USAGE_LIMITS_COMMAND.name &&
+      !(input.offersUsageLimits && input.hasThread)
+    ) {
       continue;
     }
     if (

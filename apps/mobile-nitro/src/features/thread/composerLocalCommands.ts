@@ -32,7 +32,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { stripAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
-import { hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { hasThreadUsageLimits } from "@t3tools/shared/usageLimits";
 import * as Atom from "effect/reactivity/Atom";
 import { useNavigation } from "nitro-ui-navigation";
 import { msg } from "gt-i18n";
@@ -143,9 +143,10 @@ export function useComposerLocalCommands(
       config?.environment.capabilities.freshContext === true,
     offersUsageLimits:
       !editingQueuedMessage &&
-      provider !== null &&
-      hasProviderUsageLimits(
-        provider.driver,
+      picks.selection !== null &&
+      hasThreadUsageLimits(
+        picks.selection.instanceId,
+        picks.selection.model,
         config?.providers ?? [],
         config?.usageLimitSources ?? [],
       ),

@@ -1098,7 +1098,7 @@ export function isUsageLimitsCommand(prompt: string): boolean {
 const unreadableHub = (source: UsageLimitSourceSnapshots[number]) =>
   source.kind === "cliproxy" && source.error !== undefined && source.accounts.length === 0;
 
-export function hasProviderUsageLimits(
+function hasProviderUsageLimits(
   driver: ServerProvider["driver"],
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
@@ -1119,6 +1119,47 @@ function usageLimitDriverForModel(model: string | null): ServerProvider["driver"
   if (bare.startsWith("grok-")) return ProviderDriverKind.make("grok");
   if (bare.startsWith("gemini-")) return ProviderDriverKind.make("antigravity");
   return null;
+}
+
+/**
+ * Whether an agent reports no limits and names no hub, as Hermes does. Its threads show the hub
+ * accounts of the provider their model belongs to.
+ */
+export function showsHubLimitsByModel(provider: ServerProvider): boolean {
+  return (
+    provider.auth.endpoint === undefined &&
+    (!provider.usageLimits || provider.usageLimits.unavailable?.reason === "unsupported")
+  );
+}
+
+/** Another provider whose hub accounts stand in for the limits this agent lacks, by model. */
+function hubDriverForModel(
+  provider: ServerProvider,
+  model: string | null,
+  sources: UsageLimitSourceSnapshots,
+): ServerProvider["driver"] | null {
+  const driver = usageLimitDriverForModel(model);
+  if (driver === null || driver === provider.driver || !showsHubLimitsByModel(provider)) {
+    return null;
+  }
+  return sources.some((source) => source.accounts.some((account) => account.driver === driver))
+    ? driver
+    : null;
+}
+
+/** Whether `/usage-limits` has something to show for an instance running a model. */
+export function hasThreadUsageLimits(
+  instanceId: ProviderInstanceId | null,
+  model: string | null,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+): boolean {
+  const selected = providers.find((provider) => provider.instanceId === instanceId);
+  return (
+    selected !== undefined &&
+    (hubDriverForModel(selected, model, sources) !== null ||
+      hasProviderUsageLimits(selected.driver, providers, sources))
+  );
 }
 
 export function collectThreadUsageLimits(input: {
@@ -1182,7 +1223,13 @@ export function withUsageLimitsCommands(
   ]);
   const unreadableSource = sources.some(unreadableHub);
   return providers.map((provider) => {
-    if (!unreadableSource && !supportedDrivers.has(provider.driver)) return provider;
+    if (
+      !unreadableSource &&
+      !supportedDrivers.has(provider.driver) &&
+      !provider.models.some(({ slug }) => hubDriverForModel(provider, slug, sources) !== null)
+    ) {
+      return provider;
+    }
     const commands = (items: readonly ServerProviderSlashCommand[]) => [
       ...items.filter((command) => command.name !== USAGE_LIMITS_COMMAND.name),
       USAGE_LIMITS_COMMAND,
@@ -1248,15 +1295,17 @@ export function collectProviderUsageLimits(
   if (!selected) return null;
   // Only an instance sent to a hub is known to reach the accounts that hub routes its model to.
   const hubs = instanceHubs(selected, sources);
+  const hubDriver = hubDriverForModel(selected, model, sources);
+  const shownDriver = hubDriver ?? selected.driver;
   const routes =
     hubs.length > 0
-      ? hubRoutes(hubs, selected.driver, model)
-      : (account: UsageLimitSourceAccount) => account.driver === selected.driver;
+      ? hubRoutes(hubs, shownDriver, model)
+      : (account: UsageLimitSourceAccount) => account.driver === shownDriver;
   const shownHubs = hubs.length > 0 ? hubs : sources;
   const drivers = new Set(
     shownHubs.flatMap((source) => source.accounts.filter(routes).map((account) => account.driver)),
   );
-  if (drivers.size === 0) drivers.add(selected.driver);
+  if (drivers.size === 0) drivers.add(shownDriver);
   if (![...drivers].some((driver) => hasProviderUsageLimits(driver, providers, sources))) {
     return null;
   }
@@ -1265,10 +1314,13 @@ export function collectProviderUsageLimits(
     ...sources.flatMap((source) => source.accounts),
   ]);
   // Behind a hub, a local login counts only when it is one of the accounts the hub routes to.
+  // Another provider's local login is not something this agent spends.
   const routedKeys =
     hubs.length > 0
       ? new Set(hubs.flatMap((source) => source.accounts.filter(routes).map(resolveKey)))
-      : null;
+      : hubDriver !== null
+        ? new Set<string | null>()
+        : null;
   type NativeSnapshot = { provider: ServerProvider; limits: ServerProviderUsageLimits };
   const nativeByAccount = new Map<
     string,

@@ -27,6 +27,7 @@ import {
 } from "@t3tools/shared/composerPullRequestMatches";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { matchesPullRequestQuery } from "@t3tools/shared/pullRequestComposerTrigger";
+import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 
 import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
@@ -87,6 +88,7 @@ export function useComposerMenuItems({
   forkAvailable,
   secretAvailable,
   compactSlashCommandAvailable,
+  usageLimitsAvailable,
   slashCommandAtPromptStart,
   selectedProvider,
   selectedProviderSkills,
@@ -110,6 +112,7 @@ export function useComposerMenuItems({
   readonly forkAvailable: boolean;
   readonly secretAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
+  readonly usageLimitsAvailable: boolean;
   readonly slashCommandAtPromptStart: boolean;
   readonly selectedProvider: ProviderDriverKind;
   readonly selectedProviderSkills: ServerProvider["skills"];
@@ -382,6 +385,7 @@ export function useComposerMenuItems({
       const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
         (item) =>
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
+          (item.command.name !== USAGE_LIMITS_COMMAND.name || usageLimitsAvailable) &&
           item.command.name !== "fork" &&
           (item.command.name !== "clear" || !freshSessionAvailable),
       );

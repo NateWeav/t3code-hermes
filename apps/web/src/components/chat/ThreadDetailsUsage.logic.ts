@@ -14,6 +14,7 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  showsHubLimitsByModel,
   sortUsageWindows,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
@@ -49,8 +50,7 @@ export function resolveThreadDetailsLimits(
       ? { ...fallbackOwn, windows: fallbackWindows! }
       : fallbackOwn);
   const hubs = instanceHubs(provider, sources);
-  // Fork: Hermes has no limits or hub endpoint of its own; pool the hub accounts of the model's provider.
-  if (provider.auth.endpoint === undefined && (!own || own.unavailable?.reason === "unsupported")) {
+  if (showsHubLimitsByModel(provider)) {
     const pooled = collectThreadUsageLimits({
       environmentId: CARD_ENVIRONMENT,
       instanceId: provider.instanceId,

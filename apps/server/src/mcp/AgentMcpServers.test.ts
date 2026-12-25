@@ -10,7 +10,7 @@ import * as Path from "effect/Path";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentMcpServers from "./AgentMcpServers.ts";
-import { parseClaudeJson, parseCodexToml } from "./AgentMcpServers.ts";
+import { parseClaudeJson, parseCodexToml, parseHermesYaml } from "./AgentMcpServers.ts";
 
 it("brings references along and leaves written secrets for the user", () => {
   const [server] = parseClaudeJson(
@@ -420,5 +420,99 @@ it.effect("expands ~/ in an instance CLAUDE_CONFIG_DIR as Claude's launch does",
       },
     );
     assert.deepStrictEqual(names, ["custom-home"]);
+  }),
+);
+
+it("reads Hermes's servers as Hermes does, leaving written secrets behind", () => {
+  const servers = parseHermesYaml(`
+model: hermes-4
+mcp_servers:
+  files:
+    command: npx
+    args: ["-y", "files-mcp"]
+    env:
+      FILES_TOKEN: sk-live-123
+      FILES_HOME: "\${env:FILES_HOME}"
+    timeout: 120
+    disabled: "yes"
+  tracker:
+    url: https://tracker.example/mcp
+    command: ignored
+    transport: streamable-http
+    auth: oauth
+    headers:
+      Authorization: Bearer sk-live-456
+      X-Team: "\${TEAM_ID}"
+    enabled: off
+  old:
+    url: https://old.example/sse
+    transport: sse
+  broken: 3
+`);
+  assert.notInclude(JSON.stringify(servers), "sk-live");
+  assert.deepStrictEqual(servers, [
+    {
+      name: "files",
+      transport: {
+        type: "stdio",
+        command: "npx",
+        args: ["-y", "files-mcp"],
+        env: [
+          { name: "FILES_TOKEN", value: "", sensitive: true },
+          { name: "FILES_HOME", value: "${env:FILES_HOME}", sensitive: false },
+        ],
+      },
+      valuesToEnter: ["FILES_TOKEN"],
+      dropped: ["timeout"],
+      disabled: true,
+    },
+    {
+      name: "tracker",
+      transport: {
+        type: "http",
+        url: "https://tracker.example/mcp",
+        headers: [
+          { name: "Authorization", value: "", sensitive: true },
+          { name: "X-Team", value: "${TEAM_ID}", sensitive: false },
+        ],
+      },
+      valuesToEnter: ["Authorization header"],
+      dropped: [],
+      disabled: true,
+    },
+    { name: "old", unsupported: "sse", valuesToEnter: [], dropped: [], disabled: false },
+  ]);
+});
+
+it.effect("reads the default Hermes home and each instance's, skipping unusable configs", () =>
+  Effect.gen(function* () {
+    const hermes = (home?: string) => ({
+      driver: ProviderDriverKind.make("hermes"),
+      enabled: true,
+      ...(home === undefined
+        ? {}
+        : { environment: [{ name: "HERMES_HOME", value: home, sensitive: false }] }),
+    });
+    const servers = (name: string) => `mcp_servers:\n  ${name}:\n    command: echo\n`;
+    const names = yield* serverNamesWith(
+      (home) => ({
+        providerInstances: {
+          [ProviderInstanceId.make("hermes")]: hermes(),
+          [ProviderInstanceId.make("hermes_work")]: hermes("~/work"),
+          [ProviderInstanceId.make("hermes_shared")]: hermes(`${home}/work/`),
+          [ProviderInstanceId.make("hermes_missing")]: hermes("~/missing"),
+          [ProviderInstanceId.make("hermes_malformed")]: hermes("~/malformed"),
+          [ProviderInstanceId.make("hermes_huge")]: hermes("~/huge"),
+        },
+      }),
+      {
+        ".hermes/config.yaml": servers("default-home"),
+        "work/config.yaml": servers("work-home"),
+        "malformed/config.yaml": `${servers("malformed")}model: [unclosed\n`,
+        "huge/config.yaml": `${servers("huge")}#${"x".repeat(512 * 1024)}\n`,
+        ".kiro/settings/mcp.json": JSON.stringify({ mcpServers: { kiro: { command: "echo" } } }),
+      },
+    );
+    assert.deepStrictEqual(names, ["kiro", "default-home", "work-home"]);
   }),
 );

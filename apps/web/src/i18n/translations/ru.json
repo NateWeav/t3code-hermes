@@ -11832,7 +11832,7 @@
   "7d15dc75ec276b91": "Чтение конфигураций агентов…",
   "14f96c8b70800339": "Не удалось прочитать конфигурации агентов",
   "afa0931235ed3081": "MCP-серверы не найдены",
-  "b298e5b4f45ba80f": "Ни Claude, ни Codex, ни Grok Build, ни GitHub Copilot, ни Kiro, ни Antigravity, ни fx не указывают их в своей конфигурации.",
+  "dac4dba094933087": "Ни Claude, ни Codex, ни Grok Build, ни GitHub Copilot, ни Kiro, ни Antigravity, ни fx, ни Hermes не указывают их в своей конфигурации.",
   "3a47c1420ef44a91": "Все агенты",
   "e9f4c03a60bb16e0": "Источник",
   "1c5d25b5c3efcf91": "Транспорт SSE",

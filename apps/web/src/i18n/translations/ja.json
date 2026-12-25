@@ -11271,7 +11271,7 @@
   "7d15dc75ec276b91": "エージェントの設定を読み込んでいます…",
   "14f96c8b70800339": "エージェントの設定を読み込めませんでした",
   "afa0931235ed3081": "MCP サーバーが見つかりません",
-  "b298e5b4f45ba80f": "Claude、Codex、Grok Build、GitHub Copilot、Kiro、Antigravity、fx のいずれの設定にもサーバーがありません。",
+  "dac4dba094933087": "Claude、Codex、Grok Build、GitHub Copilot、Kiro、Antigravity、fx、Hermes のいずれの設定にもサーバーがありません。",
   "3a47c1420ef44a91": "すべてのエージェント",
   "e9f4c03a60bb16e0": "取得元",
   "1c5d25b5c3efcf91": "SSE トランスポート",

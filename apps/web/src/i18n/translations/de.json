@@ -11445,7 +11445,7 @@
   "7d15dc75ec276b91": "Konfigurationen deiner Agenten werden gelesen …",
   "14f96c8b70800339": "Konfigurationen deiner Agenten konnten nicht gelesen werden",
   "afa0931235ed3081": "Keine MCP-Server gefunden",
-  "b298e5b4f45ba80f": "Weder Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity noch fx nennt einen in seiner Konfiguration.",
+  "dac4dba094933087": "Weder Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity, fx noch Hermes nennt einen in seiner Konfiguration.",
   "3a47c1420ef44a91": "Alle Agenten",
   "e9f4c03a60bb16e0": "Von",
   "1c5d25b5c3efcf91": "SSE-Transport",

@@ -175,7 +175,9 @@ patch's tests build `GatewayACPAgent()`, which `acp_adapter/entry.py` now constr
 Its `50deabc208` version (`main`, 2026-12-24) is the same change beside upstream's queued fan-outs
 (`9f3d4bf261`): the finalization observer travels with each unit's new queue, stop and release hooks. Upstream
 now reports a child that never started as finished itself, and the relay's one terminal event per child keeps
-that from showing twice.
+that from showing twice. Its `000940c75f` version (`main`, 2026-12-25) is the same change after upstream
+removed the queued fan-outs again (`01d014afb4`): the observer sits beside the `never_started` and `children`
+hooks upstream kept.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -233,7 +235,8 @@ computer-use-only agent the desktop notebook tool definition (`e94357b6c4`): the
 schema is applied after that mapping. Its `0f69cbb382` version (`main`, 2026-12-22) is the same change
 beside the `request_id` upstream now passes to `delegate_task`, so a resent call returns its original receipt
 (`113c022353`). Its `50deabc208` version (`main`, 2026-12-24) is the same change beside the `fail_fast` argument
-upstream now passes there (`9f3d4bf261`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+upstream now passes there (`9f3d4bf261`). Its `000940c75f` version (`main`, 2026-12-25) is the same change
+after upstream removed that argument (`01d014afb4`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -500,8 +503,7 @@ the turn starts becomes an ordinary queued prompt.
 - A turn reads a steer at its next model call, tools or not: a steer pending when the model answers
   becomes a user message after that answer, and the turn goes on to answer it. When nothing is
   pending then, the turn stops taking steers, so one sent later is refused and its sender sends it as
-  the next prompt instead of it waiting unread for some later turn. The next turn takes steers again,
-  and the classic CLI queues a refused `/steer` as the next prompt.
+  the next prompt instead of it waiting unread for some later turn. The next turn takes steers again.
 - `hermes acp` advertises `_meta.hermes.steer` and serves `_hermes/steer`. It steers the turn the
   editor's running prompt started, waiting for that turn to start when the steer overtook it, and
   answers `{"steered": true}` once the turn holds the text, `false` when no turn of the editor's took
@@ -551,7 +553,9 @@ the user's own words joined (`_turn_user_steered`, `1b468cf314`): a steer refuse
 joined the turn, so it leaves that mark unset. Its `c1fd8fa5a7` version (`main`, 2026-12-23) is the same
 change beside the send id upstream now keeps on each steer (`23cac18d0b`, `3bc9a36f20`): the row a steer
 becomes after a text answer carries its id, and a refused steer gets none. Upstream's
-`test_steer_leftover_identity.py` steers between turns by hand, so it now opens intake first.
+`test_steer_leftover_identity.py` steers between turns by hand, so it now opens intake first. Its
+`000940c75f` version (`main`, 2026-12-25) drops the classic CLI change and its test, since upstream now queues a
+refused `/steer` as the next message itself (`d3a41c3c07`).
 Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`
@@ -716,7 +720,9 @@ version (`main`, 2026-12-22) is the same change, with the snapshot re-baselined 
 scheduled jobs (`a6f629b976`). Its `50deabc208` version (`main`, 2026-12-24) is the same change beside the
 per-task `key` upstream reserved in `agent/delegation_provider.py` (`9f3d4bf261`). Its `110042b2e1` version
 (`main`, 2026-12-25) is the same change, with the snapshot re-baselined on upstream's `browser_exec` text for page
-refs (`b3def30087`, `c93b9375f8`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
+refs (`b3def30087`, `c93b9375f8`). Its `000940c75f` version (`main`, 2026-12-25) is the same change after
+upstream dropped the reserved `key` (`01d014afb4`), with the snapshot re-baselined on its follow-through prompt
+text (`1b2d193279`, `5b76dc9379`, `f81e41cbb5`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
 `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

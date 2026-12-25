@@ -25,7 +25,7 @@ function boxLayout(size: number) {
 
 const OPACITY_STYLE_06 = { opacity: 0.6 } as const;
 const OPACITY_STYLE_03 = { opacity: 0.3 } as const;
-const acpStyleCache = new Map<string, ImageStyleProps>();
+const tintedStyleCache = new Map<string, ImageStyleProps>();
 
 function isSvgIconUrl(url: string): boolean {
   try {
@@ -35,13 +35,13 @@ function isSvgIconUrl(url: string): boolean {
   }
 }
 
-function acpImageStyle(tintColor: string, opacity?: number): ImageStyleProps {
+function tintedImageStyle(tintColor: string, opacity?: number): ImageStyleProps {
   const key = opacity === undefined || opacity === 1 ? tintColor : `${tintColor}@${opacity}`;
-  let style = acpStyleCache.get(key);
+  let style = tintedStyleCache.get(key);
   if (style === undefined) {
-    if (acpStyleCache.size > 32) acpStyleCache.clear();
+    if (tintedStyleCache.size > 32) tintedStyleCache.clear();
     style = opacity === undefined || opacity === 1 ? { tintColor } : { tintColor, opacity };
-    acpStyleCache.set(key, style);
+    tintedStyleCache.set(key, style);
   }
   return style;
 }
@@ -78,7 +78,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
         image={loader}
         resizeMode="contain"
         layout={sizeLayout}
-        style={acpImageStyle(theme.foreground, props.opacity)}
+        style={tintedImageStyle(theme.foreground, props.opacity)}
       />
     );
   }
@@ -86,12 +86,13 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
   if (icon === undefined) {
     return <Icon name="cpu" size={props.size} color={theme.secondary} opacity={props.opacity} />;
   }
+  const style = icon.tinted ? tintedImageStyle(theme.foreground, props.opacity) : opacityStyle;
   return (
     <Image
       image={icon[theme.appearance]}
       resizeMode="contain"
       layout={sizeLayout}
-      {...(opacityStyle === undefined ? {} : { style: opacityStyle })}
+      {...(style === undefined ? {} : { style })}
     />
   );
 });

@@ -12,7 +12,7 @@ it to more environments. A server's saved secrets stay on the environment that h
 to another one asks for them again.
 
 **Found in your agents** lists the servers Claude, Codex, Grok Build, Kiro,
-GitHub Copilot, Antigravity and fx load from their own config files on that environment. **Add** copies one
+GitHub Copilot, Antigravity, fx and Hermes load from their own config files on that environment. **Add** copies one
 into T3 Code's list, so every agent gets it. `${NAME}` references come along; keys and other values
 written into the agent's config don't, so the form asks for them again. T3 Code never changes those
 files. A server that signs in with OAuth needs signing in again in T3 Code.

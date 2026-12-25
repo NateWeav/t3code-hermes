@@ -2,6 +2,12 @@
  * Pure scoring for the provider-parity eval: inputs are the replay inventory and results, live
  * recorder reports, and per-provider run metrics; the output is one scorecard and its summary.
  */
+import {
+  buildFeatureMatrix,
+  renderFeatures,
+  type FeatureMatrix,
+  type ProviderFacts,
+} from "./features.ts";
 import { FACETS, type Facet, type ParityScenario } from "./scenarios.ts";
 
 export const HERMES = "hermes";
@@ -24,6 +30,8 @@ export interface Inventory {
     readonly variants: ReadonlyArray<InventoryVariant>;
   }>;
   readonly capabilities: Readonly<Record<string, unknown>>;
+  /** Every built-in provider's product-feature facts. */
+  readonly providers: ReadonlyArray<ProviderFacts>;
 }
 
 /** Keyed `scenario/driver`, as the replay test names them. */
@@ -384,6 +392,8 @@ export interface Scorecard {
   readonly facets: ReadonlyArray<FacetScore>;
   readonly claudeParity: { readonly passed: number; readonly covered: number };
   readonly scenarios: ReadonlyArray<ScenarioScore>;
+  /** Reported beside the headline, never in it. Absent from scorecards written before it existed. */
+  readonly features?: FeatureMatrix;
   readonly capabilities: {
     readonly behind: ReadonlyArray<CapabilityGap>;
     readonly ahead: ReadonlyArray<CapabilityGap>;
@@ -490,6 +500,7 @@ export function buildScorecard(input: {
       covered: claudeCovered.length,
     },
     scenarios,
+    features: buildFeatureMatrix(input.inventory.providers),
     capabilities: { ...diffCapabilities(input.inventory.capabilities), unbacked },
     latency,
     reliability,
@@ -563,14 +574,24 @@ const seconds = (ms: number | null | undefined) => (ms == null ? "–" : `${roun
 const percent = (value: number | null | undefined) =>
   value == null ? "–" : `${round(100 * value)}%`;
 
+const hermesFeatureScore = (card: Scorecard | undefined) =>
+  card?.features?.providers.find((provider) => provider.driver === HERMES)?.score;
+
 export function renderSummary(card: Scorecard, baseline?: Scorecard): string {
   const lines: Array<string> = [];
+  const featureScore = hermesFeatureScore(card);
   lines.push(`# Hermes provider parity`, "");
   lines.push(
     `**Parity score: ${fmt(card.headline.parity)} / 100**${delta(card.headline.parity, baseline?.headline.parity)}`,
     "",
     `**Claude Code coverage: ${card.claudeParity.passed} / ${card.claudeParity.covered}**${delta(card.claudeParity.passed, baseline?.claudeParity?.passed)} scored scenarios with a Claude fixture are at parity.`,
     "",
+    ...(featureScore === undefined
+      ? []
+      : [
+          `**Feature score: ${fmt(featureScore)} / 100**${delta(featureScore, hermesFeatureScore(baseline))} of the product features Claude, Codex or Antigravity has. Not part of the parity score.`,
+          "",
+        ]),
     `Mean of ${card.headline.facets.length} facets: ${card.headline.facets.join(", ")}. ${card.createdAt}`,
     "",
   );
@@ -613,6 +634,10 @@ export function renderSummary(card: Scorecard, baseline?: Scorecard): string {
       }
       lines.push("");
     }
+  }
+
+  if (card.features !== undefined) {
+    lines.push(...renderFeatures(card.features, baseline?.features, delta));
   }
 
   lines.push(

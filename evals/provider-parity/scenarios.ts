@@ -66,6 +66,8 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
     facet: "turns",
     hermes: na("Replays a Claude SDK auth-error result frame."),
   },
+  // The prompt is `simple`'s; only the reported failure class is under test.
+  { name: "usage_limit", facet: "turns", hermes: applicable },
   {
     name: "codex_model_reroute",
     facet: "turns",
@@ -93,6 +95,11 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
     facet: "tools",
     hermes: na("Needs a Firecrawl MCP server configured for the agent."),
   },
+  {
+    name: "claude_send_user_message",
+    facet: "tools",
+    hermes: na("Covers Claude's SendUserMessage tool."),
+  },
 
   // Approvals and permission modes
   {
@@ -107,6 +114,16 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
     name: "tool_call_denied_write",
     facet: "approvals",
     hermes: twin("The prompt names Claude's Write tool.", "hermes_tool_call_denied_write"),
+  },
+  {
+    name: "claude_auto_mode",
+    facet: "approvals",
+    hermes: twin("The prompt names Claude's Write tool; Hermes runs Auto as its dont_ask mode."),
+  },
+  {
+    name: "claude_auto_mode_unavailable",
+    facet: "approvals",
+    hermes: na("Covers Claude's own project setting that turns its auto mode off."),
   },
 
   // Interrupt, steer, queue
@@ -262,6 +279,11 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
       reason: `${CLAUDE_AGENT_TOOLS} A Hermes subagent's own delegate_task always waits, so the twin's grandchild runs inside the background child's call.`,
       twin: "hermes_nested_background_subagent_wake",
     },
+  },
+  {
+    name: "claude_background_mcp_task",
+    facet: "background",
+    hermes: na("Covers Claude Code moving a slow MCP call to the background by itself."),
   },
   {
     name: "claude_background_monitor_wake",

@@ -1,42 +1,49 @@
-import { AuthProvidersManageScope, sessionGrantsScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
 import { useAtomValue } from "@effect/atom-react";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import {
   listUsageLimitSources,
   planUsageLimitSourceAdd,
+  planUsageLimitSourceEdit,
+  planUsageLimitSourceEnabled,
   planUsageLimitSourceRemoval,
   type UsageLimitSourceTarget,
   type UsageLimitSourceWrite,
 } from "@t3tools/client-runtime/state/usage-limit-sources";
-import { usageSourceId, usageSourceKindLabel } from "@t3tools/client-runtime/usage-sources";
+import {
+  type UsageSourceKind,
+  usageSourceKindLabel,
+  usageSourceName,
+} from "@t3tools/client-runtime/usage-sources";
+import { AuthProvidersManageScope, sessionGrantsScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { PlusIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { LinkIcon, NetworkIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
 
+import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { useServerConfigs } from "../../state/entities";
 import { environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { environmentSessionStatesAtom } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { textDirection } from "../../textDirection";
-import { toastManager } from "../ui/toast";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { toastManager } from "../ui/toast";
+import { UsageLimitSourceDialog, type UsageSourceTarget } from "./AddUsageLimitSourceDialog";
+import {
+  RemoveSettingsItemDialog,
+  SettingsItemRow,
+  useSaveEnvironmentSettings,
+} from "./SettingsItemRow";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+
+const KIND_ICONS = { cliproxy: NetworkIcon, http: LinkIcon };
 
 /** Connected environments whose hubs this connection may change. */
 function useUsageLimitSourceTargets(): ReadonlyArray<UsageLimitSourceTarget<EnvironmentId>> {
@@ -70,13 +77,39 @@ function useUsageLimitSourceTargets(): ReadonlyArray<UsageLimitSourceTarget<Envi
 const HUB_REMOVAL_DESCRIPTION =
   "The hub's management key is deleted from every environment you manage. Its accounts leave the Limits view and limited threads stop getting its reset times; the hub itself is untouched. Add it again with the URL and key to bring them back.";
 
+/**
+ * Rows that list, add, edit, and remove the places usage limits are read from. A hub is saved on
+ * every environment you manage; an HTTP source answers for one environment's providers.
+ */
 export function UsageProviderSettings({
   environmentId,
+  environmentLabel,
+  sources,
+  readOnly,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly sources: UnifiedSettings["usageLimitSources"];
+  readonly readOnly: boolean;
 }) {
+  const gt = useGT();
+  const m = useMessages();
+  const searchableSetting = useSearchableSetting();
+  const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const saveSettings = useSaveEnvironmentSettings(environmentId);
+  const readings = useServerConfigs().get(environmentId)?.usageLimitSources;
   const targets = useUsageLimitSourceTargets();
-  const hubs = listUsageLimitSources(targets);
+  const manageable = new Set(targets.map((target) => target.environmentId));
+  const hubs = listUsageLimitSources(
+    manageable.has(environmentId)
+      ? targets
+      : [...targets, { environmentId, label: environmentLabel, sources }],
+  );
+  // Environments save the same hub under different IDs, so the dialog knows it by its URL.
+  const hubSources = Object.fromEntries(
+    hubs.map((hub) => [UsageLimitSourceId.make(hub.url), hub.cells[0]!.source]),
+  );
+  const httpSources = Object.entries(sources).filter(([, source]) => source.kind === "http");
   const persistHubs = useAtomCommand(serverEnvironment.updateSettings, {
     label: "hub settings update",
     reportFailure: false,
@@ -88,206 +121,180 @@ export function UsageProviderSettings({
         result: await persistHubs({ environmentId: target, input: { patch } }),
       })),
     );
-    const failed = outcomes.filter(
-      ({ result }) => result._tag === "Failure" && !isAtomCommandInterrupted(result),
-    );
-    if (failed.length === 0) return;
-    toastManager.add({
-      type: "error",
-      title: failed.length === outcomes.length ? "Hub not saved" : "Hub saved on some environments",
-      description: `Could not save on ${failed.map(({ label }) => label).join(", ")}. Try again once they reconnect.`,
-    });
-  };
-  const gt = useGT();
-  const m = useMessages();
-  const hubKindLabel = usageSourceKindLabel("cliproxy", m);
-  const searchableSetting = useSearchableSetting();
-  const [adding, setAdding] = useState<"cliproxy" | "http" | null>(null);
-  const hubsReadOnly = targets.length === 0;
-  // HTTP quota sources answer for one environment's providers, so they stay per environment.
-  const current = targets.find((target) => target.environmentId === environmentId);
-  const httpSources = current
-    ? Object.entries(current.sources).filter(([, source]) => source.kind === "http")
-    : [];
-  const addSource = (input: {
-    readonly kind: "cliproxy" | "http";
-    readonly url: string;
-    readonly managementKey: SettingsSecretValue;
-    readonly label: string;
-  }) => {
-    if (input.kind === "cliproxy") {
-      void writeHubs(planUsageLimitSourceAdd(targets, input));
-      return;
+    const failed = outcomes.filter(({ result }) => result._tag === "Failure");
+    const reported = failed.filter(({ result }) => !isAtomCommandInterrupted(result));
+    const saved = outcomes.length - failed.length;
+    if (reported.length > 0) {
+      toastManager.add({
+        type: "error",
+        title: saved === 0 ? "Hub not saved" : "Hub saved on some environments",
+        description: `Could not save on ${reported.map(({ label }) => label).join(", ")}. Try again once they reconnect.`,
+      });
     }
-    if (!current) return;
-    const label = input.label.trim();
-    void writeHubs([
-      {
-        environmentId,
-        patch: {
-          usageLimitSources: {
-            [usageSourceId(input.url, current.sources, "http")]: {
-              kind: "http",
-              url: input.url,
-              managementKey: input.managementKey,
-              enabled: true,
-              ...(label ? { label } : {}),
-            },
-          },
-        },
-      },
-    ]);
+    return { saved, failed: failed.length };
   };
+  const [editing, setEditing] = useState<UsageSourceTarget | null>(null);
+  const [removing, setRemoving] = useState<{
+    readonly kind: UsageSourceKind;
+    readonly id: UsageLimitSourceId;
+    readonly name: string;
+  } | null>(null);
+  const kinds: ReadonlyArray<{ readonly kind: UsageSourceKind; readonly description: string }> = [
+    ...(targets.length > 0
+      ? [{ kind: "cliproxy" as const, description: gt`Limits of every account a hub pools` }]
+      : []),
+    ...(readOnly
+      ? []
+      : [{ kind: "http" as const, description: gt`Limits your own endpoint reports as JSON` }]),
+  ];
+
+  const httpRemovalDescription = (
+    <T>
+      Its limits no longer show in Usage. Any key stored on <Var>{environmentLabel}</Var> is
+      deleted.
+    </T>
+  );
 
   return (
     <>
       <SettingsSection
         {...searchableSetting("usage-providers")}
+        description={gt`Other places to read subscription limits from. They show in Usage → Limits.`}
         headerAction={
-          !hubsReadOnly || current ? (
-            <div className="flex flex-wrap justify-end gap-2">
-              {!hubsReadOnly ? (
-                <Button size="xs" variant="outline" onClick={() => setAdding("cliproxy")}>
-                  <PlusIcon className="size-3" aria-hidden />
-                  <T>Add hub</T>
-                </Button>
-              ) : null}
-              {current ? (
-                <Button size="xs" variant="outline" onClick={() => setAdding("http")}>
-                  <PlusIcon className="size-3" aria-hidden />
-                  <T>Add HTTP source</T>
-                </Button>
-              ) : null}
-            </div>
+          kinds.length > 0 ? (
+            <Menu>
+              <MenuTrigger render={<Button size="xs" variant="outline" />}>
+                <PlusIcon className="size-3" aria-hidden />
+                <T>Add source</T>
+              </MenuTrigger>
+              <MenuPopup align="end">
+                {kinds.map(({ kind, description }) => {
+                  const Icon = KIND_ICONS[kind];
+                  return (
+                    <MenuItem key={kind} onClick={() => setEditing({ kind, saved: null })}>
+                      <Icon aria-hidden />
+                      <span className="grid py-0.5">
+                        <span>{usageSourceKindLabel(kind, m)}</span>
+                        <span className="text-xs text-muted-foreground">{description}</span>
+                      </span>
+                    </MenuItem>
+                  );
+                })}
+              </MenuPopup>
+            </Menu>
           ) : null
         }
       >
         {hubs.length === 0 && httpSources.length === 0 ? (
-          <SettingsRow title={gt`No usage sources configured.`} />
-        ) : (
-          <>
-            {hubs.map((hub) => (
-              <SettingsRow
-                key={hub.url}
-                title={
-                  <span dir={hub.label === hub.url ? undefined : textDirection(hub.label)}>
-                    {hub.label}
-                  </span>
-                }
-                description={
-                  <span className="break-all">
-                    {hub.enabled ? hubKindLabel : gt`${{ name: hubKindLabel }} · Disabled`}
-                    {hub.label !== hub.url ? ` · ${hub.url}` : ""}
-                    {hub.missingFrom.length > 0
-                      ? ` · Not saved on ${hub.missingFrom.map(({ label }) => label).join(", ")}. Add it again with its key.`
-                      : ""}
-                  </span>
-                }
-                control={
-                  <RemoveUsageProviderButton
-                    label={hub.label}
-                    description={HUB_REMOVAL_DESCRIPTION}
-                    onConfirm={() => void writeHubs(planUsageLimitSourceRemoval(targets, hub.url))}
-                  />
-                }
-              />
-            ))}
-            {httpSources.map(([id, source]) => {
-              const kindLabel = usageSourceKindLabel(source.kind, m);
-              const label = source.label?.trim() || source.url;
-              return (
-                <SettingsRow
-                  key={id}
-                  title={
-                    <span dir={label === source.url ? undefined : textDirection(label)}>
-                      {label}
-                    </span>
-                  }
-                  description={
-                    <span className="break-all">
-                      {source.enabled ? kindLabel : gt`${{ name: kindLabel }} · Disabled`}
-                      {label !== source.url ? ` · ${source.url}` : ""}
-                    </span>
-                  }
-                  control={
-                    <RemoveUsageProviderButton
-                      label={label}
-                      description={
-                        <T>
-                          The saved connection and its credentials are removed from this
-                          environment.
-                        </T>
-                      }
-                      onConfirm={() =>
-                        void writeHubs([
-                          { environmentId, patch: { usageLimitSources: { [id]: null } } },
-                        ])
-                      }
-                    />
-                  }
-                />
-              );
-            })}
-          </>
-        )}
+          <SettingsRow title={gt`No usage sources yet`} />
+        ) : null}
+        {hubs.map((hub) => {
+          const id = UsageLimitSourceId.make(hub.url);
+          const here = hub.cells.find((cell) => cell.environmentId === environmentId);
+          const cell = here ?? hub.cells[0]!;
+          const name = usageSourceName({
+            label: hub.label === hub.url ? undefined : hub.label,
+            url: hub.url,
+          });
+          const missingFrom = hub.missingFrom.filter((target) =>
+            manageable.has(target.environmentId),
+          );
+          const problems = [
+            here?.source.enabled
+              ? readings?.find((reading) => reading.id === here.id)?.error
+              : undefined,
+            missingFrom.length > 0
+              ? `Not saved on ${missingFrom.map(({ label }) => label).join(", ")}. Edit it and enter its key to add it there.`
+              : undefined,
+          ].filter((problem) => problem !== undefined);
+          return (
+            <SettingsItemRow
+              key={id}
+              environmentId={cell.environmentId}
+              settingPath={`usageLimitSources.${cell.id}`}
+              icon={<NetworkIcon aria-hidden />}
+              name={name}
+              detail={
+                <>
+                  {usageSourceKindLabel("cliproxy", m)} · <bdi dir="ltr">{hub.url}</bdi>
+                </>
+              }
+              problem={problems.length > 0 ? problems.join(" ") : undefined}
+              enabled={hub.enabled}
+              readOnly={!hub.cells.some((entry) => manageable.has(entry.environmentId))}
+              onEnabledChange={(enabled) =>
+                void writeHubs(planUsageLimitSourceEnabled(targets, hub.url, enabled))
+              }
+              onEdit={() =>
+                setEditing({ kind: "cliproxy", saved: { id, source: hub.cells[0]!.source } })
+              }
+              onRemove={() => setRemoving({ kind: "cliproxy", id, name })}
+            />
+          );
+        })}
+        {httpSources.map(([key, source]) => {
+          const id = UsageLimitSourceId.make(key);
+          const name = usageSourceName(source);
+          const Icon = KIND_ICONS[source.kind];
+          return (
+            <SettingsItemRow
+              key={id}
+              environmentId={environmentId}
+              settingPath={`usageLimitSources.${id}`}
+              icon={<Icon aria-hidden />}
+              name={name}
+              detail={
+                <>
+                  {usageSourceKindLabel(source.kind, m)} · <bdi dir="ltr">{source.url}</bdi>
+                </>
+              }
+              problem={
+                source.enabled ? readings?.find((reading) => reading.id === id)?.error : undefined
+              }
+              enabled={source.enabled}
+              readOnly={readOnly}
+              onEnabledChange={(enabled) =>
+                updateSettings({ usageLimitSources: { [id]: { ...source, enabled } } })
+              }
+              onEdit={() => setEditing({ kind: source.kind, saved: { id, source } })}
+              onRemove={() => setRemoving({ kind: source.kind, id, name })}
+            />
+          );
+        })}
       </SettingsSection>
-      {adding !== null && (adding === "cliproxy" ? !hubsReadOnly : current !== undefined) ? (
-        <AddUsageLimitSourceDialog
-          open
-          kind={adding}
-          onOpenChange={(open) => {
-            if (!open) setAdding(null);
-          }}
+      {editing !== null && kinds.some(({ kind }) => kind === editing.kind) ? (
+        <UsageLimitSourceDialog
+          target={editing}
           environmentId={environmentId}
-          environmentLabel={current?.label ?? environmentId}
-          onAdd={addSource}
+          environmentLabel={environmentLabel}
+          sources={editing.kind === "cliproxy" ? hubSources : sources}
+          saveHub={async (hub) => {
+            const { saved } = await writeHubs(
+              editing.saved === null
+                ? planUsageLimitSourceAdd(targets, hub)
+                : planUsageLimitSourceEdit(targets, editing.saved.source, hub),
+            );
+            // The row names the environments that failed, and saving again there needs an edit.
+            return saved > 0;
+          }}
+          // A save that finishes after another dialog opened leaves that one open.
+          onClose={() => setEditing((current) => (current === editing ? null : current))}
         />
       ) : null}
-    </>
-  );
-}
-
-function RemoveUsageProviderButton({
-  label,
-  description,
-  onConfirm,
-}: {
-  readonly label: string;
-  readonly description: ReactNode;
-  readonly onConfirm: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
-        <T>Remove</T>
-      </Button>
-      <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              <T>
-                Remove <Var>{label}</Var>?
-              </T>
-            </AlertDialogTitle>
-            <AlertDialogDescription>{description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              <T>Cancel</T>
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setOpen(false);
-                onConfirm();
-              }}
-            >
-              <T>Remove</T>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      {removing !== null && kinds.some(({ kind }) => kind === removing.kind) ? (
+        <RemoveSettingsItemDialog
+          name={removing.name}
+          description={
+            removing.kind === "cliproxy" ? HUB_REMOVAL_DESCRIPTION : httpRemovalDescription
+          }
+          onRemove={async () =>
+            removing.kind === "cliproxy"
+              ? (await writeHubs(planUsageLimitSourceRemoval(targets, removing.id))).failed === 0
+              : saveSettings({ usageLimitSources: { [removing.id]: null } })
+          }
+          onClose={() => setRemoving((current) => (current === removing ? null : current))}
+        />
+      ) : null}
     </>
   );
 }

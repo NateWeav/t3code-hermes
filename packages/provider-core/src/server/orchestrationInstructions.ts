@@ -232,6 +232,19 @@ export function stripT3PromptInstructions(text: string): string {
   return end === -1 ? text : text.slice(0, end);
 }
 
+/** The instruction blocks a replayed prompt carries, each with the exact text T3 sent. */
+export function t3PromptInstructionBlocks(text: string): ReadonlyArray<string> {
+  const open = "<t3_code_instructions>\n";
+  const start = text.indexOf(open);
+  const end = start === -1 ? -1 : text.indexOf("\n</t3_code_instructions>", start);
+  // Which sections follow `<runtime_info>` varies, but together they always end the prompt.
+  const runtimeStart = text.lastIndexOf(T3_RUNTIME_START);
+  return [
+    ...(end === -1 ? [] : [text.slice(start + open.length, end)]),
+    ...(runtimeStart === -1 ? [] : [text.slice(runtimeStart).trimEnd()]),
+  ];
+}
+
 const orchestrationInstructions = (hasDeviceTools: boolean, hasBrowserTools: boolean) =>
   T3_CODE_ORCHESTRATION_INSTRUCTIONS +
   (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : "") +

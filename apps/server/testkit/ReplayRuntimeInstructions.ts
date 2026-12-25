@@ -1,6 +1,7 @@
 import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
+import { t3PromptInstructionBlocks } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 
 export function materializeReplayTranscriptRuntimeInstructions(
@@ -163,6 +164,16 @@ export function materializeReplayTranscriptRuntimeInstructions(
             ? frame.params.update
             : undefined;
         if (isRecord(update) && update.sessionUpdate === "config_option_update") configUpdates++;
+        // Hermes replays the messages still in context, so notes seen there are not sent again.
+        if (
+          runtime.driver === "hermes" &&
+          isRecord(update) &&
+          update.sessionUpdate === "user_message_chunk" &&
+          isRecord(frame?.params)
+        ) {
+          const notes = t3PromptInstructionBlocks(promptPartText(update.content) ?? "").at(-1);
+          if (notes !== undefined) deliveredNotes.set(frame.params.sessionId, notes);
+        }
         const isConfigWriteResult =
           frame?.kind === "response" && frame.method === "session/set_config_option";
         const supersededWrite = isConfigWriteResult && configUpdatesAtWrite !== configUpdates;

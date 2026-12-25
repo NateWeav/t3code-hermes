@@ -44,6 +44,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { parseSessionUpdateEvent } from "@t3tools/provider-acp/server/runtimeModel";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { makeFakeAcpRuntime } from "@t3tools/provider-acp/testing";
 import {
   discardLostHermesTurnsOnPrompt,
   hideHermesStopNotices,
@@ -2556,6 +2557,130 @@ describe("Hermes rollback", () => {
         },
       });
       assert.equal(prompts.at(-1), "/title again");
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+});
+
+describe("Hermes reopened sessions", () => {
+  it.effect("resend T3's instructions only when the replayed context lost them", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-reopen-" });
+      const threadId = ThreadId.make("hermes-v2-reopen");
+      const policy = runtimePolicy("full-access");
+      const modelSelection = { instanceId, model: "hermes-4" };
+      const sessionId = "hermes-session";
+      /** One process: opens the session, runs a turn, and returns what Hermes was sent. */
+      const runProcess = (
+        ordinal: number,
+        reopened?: {
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly replay: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
+        },
+      ) =>
+        Effect.gen(function* () {
+          let sent = "";
+          const adapter = yield* makeHermesAdapterV2({
+            instanceId,
+            settings: hermesSettings("hermes"),
+            environment: { HERMES_HOME: home },
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            selfInvocation: yield* resolveSelfInvocation(),
+            makeRuntime: (runtimeInput) =>
+              makeFakeAcpRuntime({
+                sessionId,
+                onStart: (controller) =>
+                  Effect.forEach(reopened?.replay ?? [], (update) =>
+                    controller.emitSessionUpdate(update, sessionId),
+                  ).pipe(
+                    Effect.as({
+                      sessionId,
+                      initializeResult: {
+                        protocolVersion: 1,
+                        agentCapabilities: { loadSession: true },
+                      },
+                      sessionSetupResult: {},
+                      modelConfigId: undefined,
+                    }),
+                  ),
+                onPrompt: (payload) =>
+                  Effect.sync(() => {
+                    // Hermes stores a prompt's text blocks as one message, joined by newlines.
+                    sent = payload.prompt
+                      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                      .join("\n");
+                    return { stopReason: "end_turn" as const };
+                  }),
+              }).pipe(Effect.map((fake) => fake.attach(runtimeInput))),
+          });
+          const session = yield* adapter.openSession({
+            threadId,
+            providerSessionId: ProviderSessionId.make(`hermes-v2-session-reopen-${ordinal}`),
+            modelSelection,
+            runtimePolicy: policy,
+            ...(reopened === undefined ? {} : { initialNativeThreadId: sessionId }),
+          });
+          const providerThread =
+            reopened === undefined
+              ? yield* session.ensureThread({ threadId, modelSelection, runtimePolicy: policy })
+              : yield* session.resumeThread({
+                  providerThread: reopened.providerThread,
+                  modelSelection,
+                  runtimePolicy: policy,
+                });
+          yield* session.startTurn(
+            turnInput({
+              threadId,
+              providerThread,
+              runtimePolicy: policy,
+              now: yield* DateTime.now,
+              model: modelSelection.model,
+              ordinal,
+            }),
+          );
+          const events = Array.from(
+            yield* session.events.pipe(
+              Stream.takeUntil((event) => event.type === "turn.terminal"),
+              Stream.runCollect,
+            ),
+          );
+          const settled = events.findLast(
+            (event) => event.type === "provider_thread.updated",
+          )?.providerThread;
+          return { sent, providerThread: settled ?? providerThread };
+        }).pipe(Effect.scoped);
+      const replayed = (
+        text: string,
+        meta?: { readonly [key: string]: Schema.Json },
+      ): EffectAcpSchema.SessionUpdate => ({
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text },
+        ...(meta === undefined ? {} : { _meta: { hermes: meta } }),
+      });
+
+      const first = yield* runProcess(1);
+      assert.include(first.sent, "<t3_code_instructions>");
+      assert.include(first.sent, "<runtime_info>");
+      const { providerThread } = first;
+
+      const kept = yield* runProcess(2, { providerThread, replay: [replayed(first.sent)] });
+      assert.equal(kept.sent, "test prompt");
+      // The record survives a turn that carried nothing, so the next reopen can use it too.
+      const keptAgain = yield* runProcess(3, {
+        providerThread: kept.providerThread,
+        replay: [replayed(first.sent), replayed(kept.sent)],
+      });
+      assert.equal(keptAgain.sent, "test prompt");
+
+      // Hermes compressed the first turn away, or shows it only as an ask its model no longer sees.
+      for (const replay of [
+        [replayed("[CONTEXT COMPACTION] Summary of earlier turns", { compactionSummary: true })],
+        [replayed(first.sent, { contentRefused: true })],
+      ]) {
+        const lost = yield* runProcess(4, { providerThread, replay });
+        assert.include(lost.sent, "<t3_code_instructions>");
+        assert.include(lost.sent, "<runtime_info>");
+      }
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 });

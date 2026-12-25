@@ -736,6 +736,15 @@ export function isHermesUnpromptedTurnUpdate(
   );
 }
 
+/** A replayed ask the model refused: Hermes keeps it on screen but drops it from the context. */
+export function isHermesRefusedAsk(notification: EffectAcpSchema.SessionNotification): boolean {
+  const { update } = notification;
+  const hermes = "_meta" in update ? update._meta?.["hermes"] : undefined;
+  return (
+    typeof hermes === "object" && hermes !== null && Reflect.get(hermes, "contentRefused") === true
+  );
+}
+
 /**
  * The gateway restarted or dropped the connection under a turn: Hermes fences that turn as
  * `unknown` and will not say how it ended. The attached `hermes acp` only re-reads the fence

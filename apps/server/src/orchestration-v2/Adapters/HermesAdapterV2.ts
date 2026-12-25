@@ -47,6 +47,7 @@ import {
   hermesSteering,
   hideHermesStopNotices,
   isHermesGatewayTurnLoss,
+  isHermesRefusedAsk,
   isHermesUnpromptedTurnUpdate,
   makeHermesAcpRuntime,
   makeHermesClarifyCallFilter,
@@ -258,8 +259,9 @@ export function makeHermesAcpAdapterFlavor(
     mcpHttpHeaders: [{ name: MCP_CALL_LIMIT_HEADER, value: String(ACP_MCP_CALL_LIMIT_MS) }],
     supportsCompaction: true,
     compactionCommand: "/compress",
-    // Hermes compresses on its own near the context limit and sends no compaction update for it.
-    compactsSilently: true,
+    // Hermes compresses on its own near the context limit and sends no compaction update for it. Its
+    // `session/load` replays only what the model still sees, plus refused asks kept for display.
+    replayedMessageInContext: (notification) => !isHermesRefusedAsk(notification),
     // The gateway's `/undo N` (`session.mutate rewind`) drops the session's last N user turns. It
     // answers its own slash commands, and a Stop before admission, with no usage: no user turn.
     rewindSession: {

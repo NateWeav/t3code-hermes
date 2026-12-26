@@ -11999,7 +11999,7 @@
   "7d15dc75ec276b91": "Odczytywanie konfiguracji agentów…",
   "14f96c8b70800339": "Nie udało się odczytać konfiguracji agentów",
   "afa0931235ed3081": "Nie znaleziono serwerów MCP",
-  "b298e5b4f45ba80f": "Żaden z Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity ani fx nie wymienia serwera w swojej konfiguracji.",
+  "dac4dba094933087": "Żaden z Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity, fx ani Hermes nie wymienia serwera w swojej konfiguracji.",
   "3a47c1420ef44a91": "Wszyscy agenci",
   "e9f4c03a60bb16e0": "Źródło",
   "1c5d25b5c3efcf91": "Transport SSE",

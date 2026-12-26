@@ -10774,7 +10774,7 @@
   "7d15dc75ec276b91": "Reading your agents' configs…",
   "14f96c8b70800339": "Couldn't read your agents' configs",
   "afa0931235ed3081": "No MCP servers found",
-  "b298e5b4f45ba80f": "None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity or fx names one in its config.",
+  "dac4dba094933087": "None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity, fx or Hermes names one in its config.",
   "3a47c1420ef44a91": "All agents",
   "e9f4c03a60bb16e0": "From",
   "1c5d25b5c3efcf91": "SSE transport",

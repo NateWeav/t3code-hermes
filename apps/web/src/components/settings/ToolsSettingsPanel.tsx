@@ -1106,8 +1106,8 @@ function AgentMcpServerRows({
         title={<T>No MCP servers found</T>}
         description={
           <T>
-            None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity or fx names one in
-            its config.
+            None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity, fx or Hermes names
+            one in its config.
           </T>
         }
       />,

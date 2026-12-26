@@ -26,8 +26,12 @@ import openrouterDark from "./openrouter-dark.svg";
 import piLight from "./pi-light.svg";
 import piDark from "./pi-dark.svg";
 import antigravity from "./antigravity.png";
+import hermes from "./hermes.png";
 
-export const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoader }> = {
+export const providerIcons: Record<
+  string,
+  { light: ImageLoader; dark: ImageLoader; tinted?: boolean }
+> = {
   acpRegistry: { light: acpRegistryLight, dark: acpRegistryDark },
   claudeAgent: { light: claudeAgentLight, dark: claudeAgentDark },
   codex: { light: codexLight, dark: codexDark },
@@ -41,4 +45,5 @@ export const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoad
   openrouter: { light: openrouterLight, dark: openrouterDark },
   pi: { light: piLight, dark: piDark },
   antigravity: { light: antigravity, dark: antigravity },
+  hermes: { light: hermes, dark: hermes, tinted: true },
 };

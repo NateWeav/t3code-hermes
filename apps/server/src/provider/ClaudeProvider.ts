@@ -63,6 +63,7 @@ import {
   discoverClaudeSkills,
   readClaudeLaunchArgSettings,
   readClaudeSettingsEnv,
+  SkillOverrides,
 } from "./Drivers/ClaudeSkills.ts";
 import type { ProviderWorkspaceSnapshot } from "@t3tools/provider-core/server/driver";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
@@ -494,18 +495,20 @@ const CLAUDE_LAUNCH_ARG_AUTH_ENV = [
   "ANTHROPIC_BASE_URL",
 ] as const;
 
-// Claude Code drops the whole --settings layer, disableAllHooks included, over any other value.
+// Claude Code drops the whole --settings layer, disableAllHooks included, over any value these
+// two decoders reject.
 const ProbeEnabledPlugins = Schema.Record(
   Schema.String,
   Schema.Union([Schema.Boolean, Schema.Array(Schema.String)]),
 );
 const decodeProbeEnabledPlugins = Schema.decodeUnknownOption(ProbeEnabledPlugins);
+const decodeProbeSkillOverrides = Schema.decodeUnknownOption(SkillOverrides);
 
 /**
- * What the probe takes from the --settings launch argument, which chat applies: plugin switches,
- * and the API key, token, and endpoint of an inline, absolute, or `~/` value. Nothing else is
- * taken: hooks, helpers, and PATH-like env could run code or change what the probe launches.
- * Auth in a project-relative file is not machine-wide.
+ * What the probe takes from --settings, which chat applies: plugin switches, skill overrides, and
+ * the API key, token, and endpoint of an inline, absolute, or `~/` value (a project-relative file's
+ * auth is not machine-wide). Nothing else: hooks, helpers, and PATH-like env could run code or
+ * change what the probe launches.
  */
 const readClaudeLaunchArgProbeSettings = Effect.fn("readClaudeLaunchArgProbeSettings")(function* (
   claudeSettings: ClaudeSettings,
@@ -514,6 +517,7 @@ const readClaudeLaunchArgProbeSettings = Effect.fn("readClaudeLaunchArgProbeSett
   {
     readonly authEnv: Record<string, string>;
     readonly enabledPlugins: typeof ProbeEnabledPlugins.Type | undefined;
+    readonly skillOverrides: typeof SkillOverrides.Type | undefined;
   },
   never,
   FileSystem.FileSystem | Path.Path
@@ -540,6 +544,7 @@ const readClaudeLaunchArgProbeSettings = Effect.fn("readClaudeLaunchArgProbeSett
       }),
     ),
     enabledPlugins: Option.getOrUndefined(decodeProbeEnabledPlugins(settings?.enabledPlugins)),
+    skillOverrides: Option.getOrUndefined(decodeProbeSkillOverrides(settings?.skillOverrides)),
   };
 });
 
@@ -549,6 +554,7 @@ const encodeClaudeProbeSettingsFile = Schema.encodeEffect(
       disableAllHooks: Schema.Boolean,
       env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
       enabledPlugins: Schema.optionalKey(ProbeEnabledPlugins),
+      skillOverrides: Schema.optionalKey(SkillOverrides),
     }),
   ),
 );
@@ -568,10 +574,11 @@ const probeClaudeCapabilities = (
   });
   return Effect.gen(function* () {
     const claudeEnvironment = yield* makeClaudeEnvironment(claudeSettings, environment);
-    const { authEnv: launchAuthEnv, enabledPlugins } = yield* readClaudeLaunchArgProbeSettings(
-      claudeSettings,
-      cwd,
-    );
+    const {
+      authEnv: launchAuthEnv,
+      enabledPlugins,
+      skillOverrides,
+    } = yield* readClaudeLaunchArgProbeSettings(claudeSettings, cwd);
     const hasLaunchAuth = Object.keys(launchAuthEnv).length > 0;
     const executablePath = yield* resolveClaudeSdkExecutablePath(
       claudeSettings.binaryPath,
@@ -588,7 +595,7 @@ const probeClaudeCapabilities = (
       : 0;
     // A private file keeps launch credentials off argv and at --settings precedence, as in chat.
     let settingsFile: string | undefined;
-    if (hasLaunchAuth || enabledPlugins !== undefined) {
+    if (hasLaunchAuth || enabledPlugins !== undefined || skillOverrides !== undefined) {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       settingsFile = path.join(
@@ -601,6 +608,7 @@ const probeClaudeCapabilities = (
           ...CLAUDE_CAPABILITIES_PROBE_SETTINGS,
           ...(hasLaunchAuth ? { env: launchAuthEnv } : {}),
           ...(enabledPlugins === undefined ? {} : { enabledPlugins }),
+          ...(skillOverrides === undefined ? {} : { skillOverrides }),
         }),
         { mode: 0o600 },
       );

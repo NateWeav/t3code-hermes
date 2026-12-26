@@ -446,6 +446,107 @@ export function isCompatibleUsageContractVersion(version: number, expected: numb
   return version >= USAGE_MERGE_COMPATIBLE_SINCE && version <= expected;
 }
 
+interface ProviderSpend {
+  readonly usd: number;
+  readonly t3Usd: number;
+}
+
+/** What one computer's own history adds up to. Environments that read the same folder are one. */
+export interface ComputerUsage {
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  /** Only providers whose history could be read, even if there was none, and the part T3 Code ran. */
+  readonly spend: ReadonlyMap<UsageProviderKind, ProviderSpend>;
+}
+
+/**
+ * A client that does not know mirrored sources cannot tell a copy from the machine's own answer
+ * and would count both, so it gets the summary without them.
+ */
+export function withoutMirroredUsage(summary: UsageSummary): UsageSummary {
+  const mirrored = new Set(
+    summary.sources.flatMap((source) =>
+      source.mirror === undefined
+        ? []
+        : [`${source.fingerprint.provider}\0${source.fingerprint.resolvedHomePath}`],
+    ),
+  );
+  if (mirrored.size === 0) return summary;
+  return {
+    ...summary,
+    buckets: summary.buckets.filter(
+      (bucket) => !mirrored.has(`${bucket.provider}\0${bucket.sourcePath ?? ""}`),
+    ),
+    sources: summary.sources.filter((source) => source.mirror === undefined),
+  };
+}
+
+/** Each computer's cost by provider, counting every folder once as `mergeUsage` does. */
+export function usageByComputer(
+  environments: readonly EnvironmentUsage[],
+  expectedContractVersion: number,
+): ReadonlyArray<ComputerUsage> {
+  // A copy one computer holds of another would join the two into one.
+  const current = environments.flatMap((environment) =>
+    isCompatibleUsageContractVersion(environment.summary.contractVersion, expectedContractVersion)
+      ? [{ ...environment, summary: withoutMirroredUsage(environment.summary) }]
+      : [],
+  );
+  const sourceKey = sourceIdentity(
+    current.flatMap(({ summary }) => summary.sources.map(({ fingerprint }) => fingerprint)),
+  );
+  const { ownerScanByFingerprint, supplementalBucketsByEnvironment, sessionsByFingerprint } =
+    claimSources(current, sourceKey);
+  let computers: Array<{
+    readonly environmentIds: EnvironmentId[];
+    readonly folders: Set<string>;
+    readonly spend: Map<UsageProviderKind, ProviderSpend>;
+  }> = [];
+  const add = (
+    spend: Map<UsageProviderKind, ProviderSpend>,
+    provider: UsageProviderKind,
+    more: ProviderSpend,
+  ) => {
+    const known = spend.get(provider) ?? { usd: 0, t3Usd: 0 };
+    spend.set(provider, { usd: known.usd + more.usd, t3Usd: known.t3Usd + more.t3Usd });
+  };
+  for (const environment of current) {
+    const read = environment.summary.sources.filter(({ status }) => status !== "failed");
+    const computer = {
+      environmentIds: [environment.environmentId],
+      // Cursor's usage belongs to an account, which several computers can share.
+      folders: new Set(
+        read.flatMap(({ fingerprint }) =>
+          fingerprint.provider === "cursor" ? [] : [sourceKey(fingerprint)],
+        ),
+      ),
+      spend: new Map<UsageProviderKind, ProviderSpend>(
+        read.map(({ fingerprint }) => [fingerprint.provider, { usd: 0, t3Usd: 0 }]),
+      ),
+    };
+    const { buckets } = ownedContribution(
+      environment,
+      ownerScanByFingerprint,
+      supplementalBucketsByEnvironment.get(environment.environmentId) ?? new Set(),
+      sessionsByFingerprint,
+      sourceKey,
+    );
+    for (const { provider, costUsd, t3CostUsd = 0 } of buckets) {
+      add(computer.spend, provider, { usd: costUsd, t3Usd: t3CostUsd });
+    }
+    const shared = computers.filter(({ folders }) =>
+      [...folders].some((folder) => computer.folders.has(folder)),
+    );
+    computers = computers.filter((known) => !shared.includes(known));
+    for (const known of shared) {
+      computer.environmentIds.unshift(...known.environmentIds);
+      for (const folder of known.folders) computer.folders.add(folder);
+      for (const [provider, spend] of known.spend) add(computer.spend, provider, spend);
+    }
+    computers.push(computer);
+  }
+  return computers;
+}
+
 const EMPTY_MERGED: MergedUsage = {
   costUsd: 0,
   uncachedInputTokens: 0,

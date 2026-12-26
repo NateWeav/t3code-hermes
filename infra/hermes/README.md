@@ -644,7 +644,9 @@ diff on its card: the patch now carries that parameter itself. Its `d657833cdf` 
 is the same change after upstream's approval gate learned to show cards for scheduled jobs (`a6f629b976`)
 and moved the card's sandbox facts to `approval/boundary.py` (`a43cbad2e4`). Its `e6b00677ca` version
 (`main`, 2026-12-26) is the same change after upstream's approval cards learned to carry a guarded file
-write's diff (`18585f05a9`).
+write's diff (`18585f05a9`). It also makes "Allow for session" cover only the exact command or
+`execute_code` script the editor was shown: earlier versions saved it under Hermes's own flag, so it also
+covered other commands with that flag, and every later script.
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.

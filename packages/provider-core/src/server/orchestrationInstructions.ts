@@ -163,6 +163,7 @@ const T3_INSTRUCTIONS_CLOSE = "\n</t3_code_instructions>";
  */
 const signed = (guidance: string) =>
   `${guidance}\n\n[T3 Code ${NodeCrypto.createHash("sha256").update(guidance).digest("hex").slice(0, 16)}]`;
+const T3_GUIDANCE_SIGNATURE = /\n\n\[T3 Code [0-9a-f]{16}\]$/;
 
 /**
  * ACP lacks system/developer fields; inject context on first prompt and tool/mode changes.
@@ -263,15 +264,17 @@ export function stripT3PromptInstructions(text: string): string {
 
 /** The instruction blocks a replayed prompt carries, each with the exact text T3 sent. */
 export function t3PromptInstructionBlocks(text: string): ReadonlyArray<string> {
-  const open = "<t3_code_instructions>\n";
-  const start = text.indexOf(open);
-  const end = start === -1 ? -1 : text.indexOf("\n</t3_code_instructions>", start);
+  // A request can quote an envelope, on either side of T3's own, so every block is read.
+  const guidance = text
+    .split("<t3_code_instructions>\n")
+    .slice(1)
+    .flatMap((block) => {
+      const end = block.indexOf(T3_INSTRUCTIONS_CLOSE);
+      return end === -1 ? [] : [block.slice(0, end).replace(T3_GUIDANCE_SIGNATURE, "")];
+    });
   // Which sections follow `<runtime_info>` varies, but together they always end the prompt.
   const runtimeStart = text.lastIndexOf(T3_RUNTIME_START);
-  return [
-    ...(end === -1 ? [] : [text.slice(start + open.length, end)]),
-    ...(runtimeStart === -1 ? [] : [text.slice(runtimeStart).trimEnd()]),
-  ];
+  return [...guidance, ...(runtimeStart === -1 ? [] : [text.slice(runtimeStart).trimEnd()])];
 }
 
 const orchestrationInstructions = (hasDeviceTools: boolean, hasBrowserTools: boolean) =>

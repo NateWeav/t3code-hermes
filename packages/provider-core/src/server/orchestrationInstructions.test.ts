@@ -204,6 +204,7 @@ describe("T3 device instructions", () => {
         hasT3Mcp: false,
         hasDeviceTools: false,
         hasBrowserTools: false,
+        backgroundWait: false,
       },
     });
     assert.equal(stripT3PromptInstructions(quotesEnvelope), `${wrappedAcp}\nWhat is this?`);

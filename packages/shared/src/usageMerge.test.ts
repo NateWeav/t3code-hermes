@@ -17,6 +17,7 @@ import {
   modelRows,
   selectEnvironmentUsage,
   sortProjectUsage,
+  usageByComputer,
   type EnvironmentUsage,
 } from "./usageMerge.ts";
 
@@ -565,6 +566,19 @@ describe("mirrored usage", () => {
     // The two hubs read the same own directory once, and the fresher copy of the desktop's.
     expect(merged.costUsd).toBe(10);
     expect(merged.mirrors.map((mirror) => mirror.syncedAt)).toEqual(["2026-08-06T00:00:00.000Z"]);
+  });
+
+  it("keeps two computers apart when one holds a copy of the other", () => {
+    const computers = usageByComputer(
+      [hub("hub", 5, "2026-08-06T00:00:00.000Z"), desktop],
+      USAGE_CONTRACT_VERSION,
+    );
+    expect(
+      computers.map(({ environmentIds, spend }) => [environmentIds, spend.get("claude")?.usd]),
+    ).toEqual([
+      [["hub"], 1],
+      [["desktop"], 7],
+    ]);
   });
 
   it("lets a copy follow its machine in the environment selection", () => {

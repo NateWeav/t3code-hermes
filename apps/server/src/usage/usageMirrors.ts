@@ -9,7 +9,6 @@ import {
   UsageExport,
   type UsageSource,
   type UsageSourceFingerprint,
-  type UsageSummary,
 } from "@t3tools/contracts/usage";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as Effect from "effect/Effect";
@@ -146,26 +145,4 @@ export function makeUsageMirrorReader() {
     }
     return sources;
   });
-}
-
-/**
- * A client that does not know mirrored sources cannot tell a copy from the machine's own answer
- * and would count both, so it gets the summary without them.
- */
-export function withoutMirroredUsage(summary: UsageSummary): UsageSummary {
-  const mirrored = new Set(
-    summary.sources.flatMap((source) =>
-      source.mirror === undefined
-        ? []
-        : [`${source.fingerprint.provider}\0${source.fingerprint.resolvedHomePath}`],
-    ),
-  );
-  if (mirrored.size === 0) return summary;
-  return {
-    ...summary,
-    buckets: summary.buckets.filter(
-      (bucket) => !mirrored.has(`${bucket.provider}\0${bucket.sourcePath ?? ""}`),
-    ),
-    sources: summary.sources.filter((source) => source.mirror === undefined),
-  };
 }

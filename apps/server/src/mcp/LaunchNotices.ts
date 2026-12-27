@@ -58,7 +58,7 @@ export class LaunchNotices extends Context.Service<
     /** Returns once the notice is stored. Asking again for the same run sends no second message. */
     readonly watch: (notice: LaunchNotice) => Effect.Effect<void>;
   }
->()("t3/mcp/LaunchNotices") {}
+>()("t3-hermes/mcp/LaunchNotices") {}
 
 const noticeKey = (notice: LaunchNotice) =>
   `${notice.environmentId ?? "here"}:${notice.threadId}:${notice.runId}`;

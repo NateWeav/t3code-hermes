@@ -106,7 +106,9 @@ describe("Codex replay fixtures", () => {
 
   it.effect("shows the model and effort Codex reports when it starts a native child", () => {
     const fixture = findReplayFixture("subagent_v2")!;
-    const driver = fixture.providers.find((provider) => provider.driver === "codex")!;
+    const recorded = fixture.providers.find((provider) => provider.driver === "codex")!;
+    // The recording's own details say the child reported no model, which this transcript changes.
+    const { assertProviderDetails: _details, ...driver } = recorded;
     return runReplayFixture({
       fixtureName: fixture.name,
       buildInput: fixture.buildInput,

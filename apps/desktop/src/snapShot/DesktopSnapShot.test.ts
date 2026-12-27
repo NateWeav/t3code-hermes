@@ -1483,7 +1483,7 @@ it.effect.each(["darwin", "win32"] as const)(
       Effect.gen(function* () {
         const service = yield* DesktopSnapShot.make;
         const enabled = yield* service
-          .configure(enabledSettings())
+          .configure(enabledSettings({ snapShotShortcut: { kind: "both-shift-keys" } }))
           .pipe(Effect.forkScoped({ startImmediately: true }));
         const helper = (platform === "darwin" ? spawnedPollers : shortcutProcesses).at(-1)!;
 

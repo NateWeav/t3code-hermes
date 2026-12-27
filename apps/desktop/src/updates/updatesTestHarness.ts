@@ -45,7 +45,7 @@ export interface UpdatesHarnessOptions {
   readonly packageType?: string | undefined;
   /** Whether `dpkg --search` finds the running executable. */
   readonly dpkgSearchFinds?: boolean;
-  /** dpkg's file list for the t3code package. /opt links to /srv/opt, where the app runs. */
+  /** dpkg's file list for the t3-hermes package. /opt links to /srv/opt, where the app runs. */
   readonly dpkgFileList?: string;
   readonly extractedAppImage?: boolean;
   readonly installRecord?: string | undefined;
@@ -275,7 +275,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const deletedFiles = new Set<string>();
   const packageFiles: Record<string, string | undefined> = {
     "/missing/resources/package-type": options.packageType,
-    "/var/lib/dpkg/info/t3code.list": options.dpkgFileList,
+    "/var/lib/dpkg/info/t3-hermes.list": options.dpkgFileList,
   };
   let previousInstallRecord = options.installRecord;
   const isInstallRecord = (path: string) =>

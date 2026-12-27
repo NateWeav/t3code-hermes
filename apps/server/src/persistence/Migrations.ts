@@ -547,6 +547,7 @@ const migrationEntries = [
     "SharedSessionSubagentIndexes",
     () => import("./Migrations/189_SharedSessionSubagentIndexes.ts"),
   ],
+  [190, "LaunchNotices", () => import("./Migrations/190_LaunchNotices.ts")],
   // Fork: never add fork migrations here. Any id this fork takes is one upstream
   // will assign later, and the migrator would skip upstream's migration at it
   // (see reconcileForkMigrations).

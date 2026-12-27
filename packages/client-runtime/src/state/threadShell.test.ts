@@ -601,12 +601,16 @@ describe("v2 thread shell lists", () => {
     }
 
     // Fork: a monitor left running shows Monitoring only once the user has seen the block.
-    const monitored = presentThreadShell(environmentId, {
-      ...shell,
-      pendingBackgroundTasks: [{ taskId: "watch", kind: "monitor" as const, awaited: true }],
-    });
-    expect(row(monitored, null)).toBe("action");
-    expect(row(monitored, "2026-12-07T12:00:00.000Z")).toBe("monitoring");
+    const monitored = (lastVisitedAt: DateTime.Utc | null) =>
+      presentThreadShell(environmentId, {
+        ...shell,
+        lastVisitedAt,
+        pendingBackgroundTasks: [{ taskId: "watch", kind: "monitor" as const, awaited: true }],
+      });
+    expect(resolveThreadListRowStatus(monitored(null))).toBe("action");
+    expect(
+      resolveThreadListRowStatus(monitored(DateTime.makeUnsafe("2026-12-07T12:00:00.000Z"))),
+    ).toBe("monitoring");
   });
 
   it("asks for input while the agent waits on work only the user can finish", () => {

@@ -327,6 +327,26 @@ it.layer(
     ),
   );
 
+  it.effect("says when a GitHub release lookup got no answer", () =>
+    enrichProviderSnapshotWithVersionAdvisory(installedPackageToolProvider, {
+      provider: driver("packageTool"),
+      packageName: null,
+      update: null,
+      githubReleaseRepository: "example/release-tool",
+    }).pipe(
+      Effect.provide(ProviderLatestVersions.layer),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 403 }))),
+        ),
+      ),
+      Effect.map((provider) => {
+        expect(provider.versionAdvisory).toMatchObject({ latestVersion: null, checkFailed: true });
+      }),
+    ),
+  );
+
   it.effect("reads the latest version from the npm registry", () =>
     resolveLatestProviderVersion(manualPackageTool).pipe(
       Effect.provide(ProviderLatestVersions.layer),
@@ -1515,32 +1535,48 @@ it.layer(
         writeExecutable(NodePath.join(tempDir, "bin", "brew"));
         const kegBinary = NodePath.join(tempDir, "Caskroom", "package-tool", "1.0.0", "tool");
         writeExecutable(kegBinary);
+        const unversionedBinary = NodePath.join(
+          tempDir,
+          "Caskroom",
+          "package-tool",
+          "latest",
+          "tool",
+        );
+        writeExecutable(unversionedBinary);
         // Like Homebrew, `brew info` reads cached metadata; only `brew update` refreshes it.
         let metadataRefreshed = false;
-        const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
-          packageToolUpdate,
-          { binaryPath: kegBinary, env: { PATH: "" } },
-        ).pipe(
-          Effect.provideService(HostProcess.Platform, "darwin"),
-          Effect.provideService(
-            ChildProcessSpawner.ChildProcessSpawner,
-            stdoutSpawner((_command, args) => {
-              if (args[0] === "--prefix") return `${tempDir}\n`;
-              if (args[0] === "update") {
-                metadataRefreshed = true;
-                return "";
-              }
-              const version = metadataRefreshed ? "1.1.0" : "1.0.0";
-              return JSON.stringify({ formulae: [], casks: [{ version }] });
-            }),
-          ),
-        );
+        const resolve = (binaryPath: string) =>
+          resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
+            binaryPath,
+            env: { PATH: "" },
+          }).pipe(
+            Effect.provideService(HostProcess.Platform, "darwin"),
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              stdoutSpawner((_command, args) => {
+                if (args[0] === "--prefix") return `${tempDir}\n`;
+                if (args[0] === "update") {
+                  metadataRefreshed = true;
+                  return "";
+                }
+                const version = metadataRefreshed ? "1.1.0" : "1.0.0";
+                return JSON.stringify({ formulae: [], casks: [{ version }] });
+              }),
+            ),
+          );
+        const capabilities = yield* resolve(kegBinary);
 
         // A status probe only reads; the refresh an explicit check runs is what fetches.
         expect(yield* capabilities.lookupLatestVersion!).toBe("1.0.0");
         expect(metadataRefreshed).toBe(false);
         yield* capabilities.refreshLatestVersionSource!.run;
         expect(yield* capabilities.lookupLatestVersion!).toBe("1.1.0");
+
+        // Without a release to compare, a lookup would always read as a failed check.
+        const unversioned = yield* resolve(unversionedBinary);
+        expect(unversioned.lookupLatestVersion).toBeUndefined();
+        expect(unversioned.refreshLatestVersionSource).toBeUndefined();
+        expect(unversioned.latestVersion).toBeNull();
       }),
   );
 

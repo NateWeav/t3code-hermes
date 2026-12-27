@@ -317,7 +317,9 @@ export function delegatedChildIsWorking(thread: OrchestrationV2ThreadShell): boo
 export function shellRuntime(thread: OrchestrationV2ThreadShell): ThreadRuntimeSummary | null {
   const parkAtIdle =
     backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []) &&
-    thread.status !== "failed";
+    // These need the user now, whatever still runs.
+    thread.status !== "failed" &&
+    thread.latestRunPermissionDenied !== true;
   // A mirrored Hermes run works outside T3's runs, so its liveness is the only signal. It reads
   // as Working (Monitoring between turns) yet stays archivable, since nothing here can stop it.
   const hermesRun = thread.hermesRun;

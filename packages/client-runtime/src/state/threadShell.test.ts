@@ -593,6 +593,14 @@ describe("v2 thread shell lists", () => {
       expect(row(denied, "2026-12-07T11:00:00.000Z")).toBe("action");
       expect(row(denied, "2026-12-07T12:00:00.000Z")).toBe("ready");
     }
+
+    // Fork: a monitor left running shows Monitoring only once the user has seen the block.
+    const monitored = presentThreadShell(environmentId, {
+      ...shell,
+      pendingBackgroundTasks: [{ taskId: "watch", kind: "monitor" as const, awaited: true }],
+    });
+    expect(row(monitored, null)).toBe("action");
+    expect(row(monitored, "2026-12-07T12:00:00.000Z")).toBe("monitoring");
   });
 
   it("asks for input while the agent waits on work only the user can finish", () => {

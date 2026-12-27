@@ -327,6 +327,26 @@ it.layer(
     ),
   );
 
+  it.effect("says when a GitHub release lookup got no answer", () =>
+    enrichProviderSnapshotWithVersionAdvisory(installedPackageToolProvider, {
+      provider: driver("packageTool"),
+      packageName: null,
+      update: null,
+      githubReleaseRepository: "example/release-tool",
+    }).pipe(
+      Effect.provide(ProviderLatestVersions.layer),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 403 }))),
+        ),
+      ),
+      Effect.map((provider) => {
+        expect(provider.versionAdvisory).toMatchObject({ latestVersion: null, checkFailed: true });
+      }),
+    ),
+  );
+
   it.effect("reads the latest version from the npm registry", () =>
     resolveLatestProviderVersion(manualPackageTool).pipe(
       Effect.provide(ProviderLatestVersions.layer),

@@ -26,6 +26,7 @@ import { mSource, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
+import { hasUnseenPermissionDenial } from "./threadSettled.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 
 export interface EnvironmentProject extends OrchestrationProjectShell {
@@ -319,7 +320,11 @@ export function shellRuntime(thread: OrchestrationV2ThreadShell): ThreadRuntimeS
     backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []) &&
     // These need the user now, whatever still runs.
     thread.status !== "failed" &&
-    thread.latestRunPermissionDenied !== true;
+    !hasUnseenPermissionDenial({
+      source: thread,
+      latestRun: { completedAt: nullableIso(thread.latestRunCompletedAt ?? null) },
+      lastVisitedAt: nullableIso(thread.lastVisitedAt ?? null),
+    });
   // A mirrored Hermes run works outside T3's runs, so its liveness is the only signal. It reads
   // as Working (Monitoring between turns) yet stays archivable, since nothing here can stop it.
   const hermesRun = thread.hermesRun;

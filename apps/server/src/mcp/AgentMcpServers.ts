@@ -357,12 +357,18 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
       (instance) => variable(instance, "COPILOT_HOME") || copilotHome,
     ),
   ].map((folder) => path.join(folder, "mcp-config.json"));
-  const hermesFiles = enabledInstances(providerInstances, "hermes").map((instance) =>
-    path.join(
-      resolveHermesHome({ HERMES_HOME: variable(instance, "HERMES_HOME") }, home),
-      "config.yaml",
-    ),
-  );
+  const hermesFiles = enabledInstances(providerInstances, "hermes").map((instance) => {
+    const configured = variable(instance, "HERMES_HOME");
+    // Hermes's Windows default, which its installer leaves without a HERMES_HOME.
+    const folder =
+      windows && configured === ""
+        ? path.join(
+            variable(instance, "LOCALAPPDATA") || path.join(home, "AppData", "Local"),
+            "hermes",
+          )
+        : resolveHermesHome({ HERMES_HOME: configured }, home);
+    return path.join(folder, "config.yaml");
+  });
   const unique = (files: Array<string>) => [...new Set(files)];
   const files: ReadonlyArray<ConfigFile> = [
     ...unique(claudeFiles).map((file) => ({

@@ -83,7 +83,11 @@ import { claudeSendUserMessageInput } from "./claude_send_user_message/input.ts"
 import { assertClaudeSendUserMessageOutput } from "./claude_send_user_message/output.ts";
 import { claudeResultIsErrorInput } from "./claude_result_is_error/input.ts";
 import { assertClaudeResultIsErrorOutput } from "./claude_result_is_error/output.ts";
-import { assertClaudeUsageLimitOutput } from "./usage_limit/claude_output.ts";
+import {
+  assertClaudeUsageLimitDetails,
+  assertHermesUsageLimitDetails,
+  assertUsageLimitOutput,
+} from "./usage_limit/output.ts";
 import { kiroCompactionInput } from "./kiro_compaction/input.ts";
 import { kiroForkFromTurnInput } from "./kiro_fork_from_turn/input.ts";
 import { assertKiroForkFromTurnOutput } from "./kiro_fork_from_turn/output.ts";
@@ -741,7 +745,15 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./usage_limit/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeUsageLimitOutput,
+        assertOutput: assertUsageLimitOutput,
+        assertProviderDetails: assertClaudeUsageLimitDetails,
+      },
+      {
+        driver: ProviderDriverKind.make("hermes"),
+        transcriptFile: new URL("./usage_limit/hermes_transcript.ndjson", import.meta.url),
+        modelSelection: HERMES_MODEL_SELECTION,
+        assertOutput: assertUsageLimitOutput,
+        assertProviderDetails: assertHermesUsageLimitDetails,
       },
     ],
   },

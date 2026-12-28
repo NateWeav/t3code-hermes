@@ -758,6 +758,18 @@
       ]
     },
     {
+      "id": "acp-turn-failure",
+      "title": "Usage limits and failure reasons",
+      "neededFor": "The usage limit notice, its reset time and automatic resume when a Hermes model runs out of quota, and errors that say what went wrong. Without it, T3 Code never learns when a limit resets, and most failed turns give no reason.",
+      "versions": [
+        {
+          "file": "acp-turn-failure/e6b00677ca47.patch",
+          "hermesCommit": "e6b00677ca470da2426cb6e209d6041bed12b12d",
+          "hermesCommitDate": "2026-12-26T17:39:18Z"
+        }
+      ]
+    },
+    {
       "id": "session-reset-policy",
       "title": "Session reset policy",
       "neededFor": "Idle and daily resets of gateway conversations (Discord, Telegram and the like) from your config's session_reset block. Applying it also turns the plugin on in your Hermes config. Without it, Hermes v0.23 and later ignores session_reset, and a chat only starts over on /new or /reset.",

@@ -60,6 +60,7 @@ import {
   normalizeHermesT3McpToolCall,
   normalizeHermesTerminalResult,
   readHermesCompressReply,
+  readHermesLimitReply,
   registerHermesProcessReports,
   resendHermesPromptsRefusedBusy,
   resolveHermesAcpBaseModelId,
@@ -327,7 +328,9 @@ export function makeHermesAcpAdapterFlavor(
       const launched = yield* adoptOrLaunchRuntime(input);
       const runtime = hideHermesStopNotices(
         stripHermesProjectedReasoning(
-          resendHermesPromptsRefusedBusy(discardLostHermesTurnsOnPrompt(launched)),
+          resendHermesPromptsRefusedBusy(
+            discardLostHermesTurnsOnPrompt(readHermesLimitReply(launched)),
+          ),
         ),
       );
       const launchedAt = launchTimes.get(launched);

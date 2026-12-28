@@ -25,7 +25,8 @@ The scenarios above replay turns, so they cannot see that a provider has no sign
 [parityFeatures.ts](../../apps/server/scripts/parityFeatures.ts) collects the facts on each run. It creates each driver in a temporary home with an empty environment, no network and no provider CLI, and reads its snapshot, adapter, usage reader and the server's own registries. A mock ACP agent stands in for the agents T3 Code launches over ACP. [features.ts](features.ts) turns the facts into rows.
 
 - **Score**: of the features Claude, Codex or Antigravity has, the share this provider has. A feature none of them has is shown and not scored.
-- **`n/a`**: the provider cannot have the feature. The reason is in `features.ts`.
+- **`n/a`**: the provider cannot have the feature, or it depends on the agent the user configures. The reason is in `features.ts`.
+- **`yes` for text generation**: the provider's own code took the request. Without a CLI, the sandbox cannot check the text that comes back.
 - **`?`**: the probe could not tell, usually because the provider needs its CLI to get that far. It counts neither way.
 - **Snapshot contradicts the provider's code**: the snapshot tells clients something the adapter or text generation does not back up, in either direction.
 

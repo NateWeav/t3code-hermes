@@ -57,7 +57,7 @@ export function assertBackgroundTaskAfterRootOutput(
     (event, index) =>
       index > waitingRunIndex &&
       event.type === "provider-thread.updated" &&
-      (event.payload.pendingBackgroundTasks?.length ?? 0) === 0,
+      event.payload.pendingBackgroundTasks?.length === 0,
   );
   const wakeRunIndex = result.domainEvents.findIndex(
     (event) => event.type === "run.created" && event.payload.id === wakeRun.id,

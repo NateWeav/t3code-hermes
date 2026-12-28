@@ -63,6 +63,7 @@ export const PARITY_FEATURES: ReadonlyArray<ParityFeature> = [
     id: "sessionImport",
     label: "Imports existing sessions",
     has: (facts) => facts.importsSessions,
+    na: agentDecides,
   },
   {
     id: "viewedSession",
@@ -81,7 +82,7 @@ export const PARITY_FEATURES: ReadonlyArray<ParityFeature> = [
   },
   {
     id: "usagePermission",
-    label: "Usage reads wait for permission",
+    label: "Usage history waits for permission",
     has: (facts) => facts.respectsUsagePermission,
     na: (facts) => (facts.readsUsageHistory ? undefined : "Reads no usage history."),
   },

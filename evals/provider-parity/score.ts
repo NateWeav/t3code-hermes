@@ -653,6 +653,8 @@ export function renderSummary(card: Scorecard, baseline?: Scorecard): string {
   lines.push(
     `## Scenarios`,
     "",
+    `Notes are shortened. scorecard.json has every failure in full.`,
+    "",
     `| Scenario | Facet | Hermes | Live | Claude | Codex | Note |`,
     `| --- | --- | --- | --- | --- | --- | --- |`,
   );

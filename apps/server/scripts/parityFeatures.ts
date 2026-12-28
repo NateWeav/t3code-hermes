@@ -344,20 +344,27 @@ const readFacts = Effect.fn("parityFeatures.readFacts")(function* (
 
       const usage = BUILT_IN_USAGE_DRIVERS.find((entry) => entry.driverKind === kind)?.usage;
       // The server passes only allowed instances, and asks a transcript reader once per instance.
-      // A scan reader gets the list, so one that finds sources for an empty list ignores it.
+      // A scan reader gets the list, so it must look at it, and find nothing when it is empty.
+      let checkedInstances = false;
+      const noInstances = new Proxy([], {
+        get: (target, key, receiver) => {
+          checkedInstances = true;
+          return Reflect.get(target, key, receiver);
+        },
+      });
       const respectsUsagePermission =
         usage === undefined
           ? null
           : usage.kind === "transcripts"
             ? true
             : (yield* usage.scan({
-                instances: [],
+                instances: noInstances,
                 settings,
                 windowStartMs: 0,
                 retentionCutoffMs: 0,
                 awaitRefresh: true,
                 stateDir: sandbox.home,
-              })).length === 0;
+              })).length === 0 && checkedInstances;
 
       return {
         driver: kind,
@@ -377,7 +384,7 @@ const readFacts = Effect.fn("parityFeatures.readFacts")(function* (
           SETS_IDLE_TIMEOUT.test(source) ||
           // ProviderSessionManager gives a session that cannot resume the longer timeout itself.
           (capabilities.turns.supportsNativeResume !== true && !NEGOTIATES_RESUME.test(source)),
-        importsSessions: importable.has(kind) || instance.acpSessionManagement !== undefined,
+        importsSessions: importable.has(kind) || running.nativeSessions?.canList === true,
         discoversMcpServers: mcpDrivers.has(kind),
         classifiesUsageLimits: SETS_USAGE_LIMIT_CLASS.test(source),
         readsUsageHistory: usage !== undefined,

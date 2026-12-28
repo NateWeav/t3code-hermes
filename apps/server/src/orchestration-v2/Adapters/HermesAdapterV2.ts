@@ -74,7 +74,10 @@ import {
 } from "../../provider/acp/HermesToolCards.ts";
 import * as HermesSpareRuntime from "../../provider/acp/HermesSpareRuntime.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import {
+  mergeProviderInstanceEnvironment,
+  withVendorCliInstallPath,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -508,7 +511,9 @@ export const HermesAdapterV2Driver: ProviderAdapterDriver<
       return yield* makeHermesAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
-        environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        environment: yield* withVendorCliInstallPath(
+          yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        ),
         childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
         selfInvocation: yield* resolveSelfInvocation(),
         spareRuntime: input.enabled,

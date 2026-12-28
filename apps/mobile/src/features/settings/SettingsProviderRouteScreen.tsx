@@ -31,6 +31,7 @@ import {
   isProviderUpdateActive,
 } from "@t3tools/client-runtime/provider-update";
 import { providerPageStatus } from "@t3tools/client-runtime/provider-page-text";
+import { providerTerminalSetup } from "@t3tools/client-runtime/provider-terminal-setup";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -71,6 +72,7 @@ import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-en
 import { leaveSettingsPage, pushSettingsPage } from "./settings-navigation";
 import { ProviderAccount } from "./ProviderAccount";
 import { ProviderProgramSection, ProviderVersionSection } from "./ProviderProgram";
+import { ProviderTerminalSetupSection } from "./ProviderTerminalSetupSection";
 import { ProviderUsageAccess } from "./ProviderUsageAccess";
 import { useProviderInstanceEditor } from "./useProviderInstanceEditor";
 
@@ -329,6 +331,12 @@ function ProviderDetail(props: {
   // Off in some checkouts only: the switch can still turn off the rest.
   const denied = !enablement.enabled && !enablement.mixed && enableDenial !== undefined;
   const status = providerPageStatus(provider, enablement, instance.config, m);
+  const terminalSetup = providerTerminalSetup(
+    provider,
+    instance.config,
+    environment.serverConfig.environment.platform.os,
+    m,
+  );
   const signInKey = providerSignInKeyRow({
     description,
     disabled,
@@ -418,6 +426,13 @@ function ProviderDetail(props: {
             locked={locked}
           />
         ) : null}
+        {terminalSetup === null ? null : (
+          <ProviderTerminalSetupSection
+            environment={environment}
+            instanceId={instanceId}
+            setup={terminalSetup}
+          />
+        )}
         {!locked && provider && canManageProviderAccount(provider) ? (
           <ProviderAccount environment={environment} provider={provider} signInKey={signInKey} />
         ) : signInKey === null ? null : (

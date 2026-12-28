@@ -16,7 +16,7 @@ const INSTALL_RUNNING = new Set<ProviderInstallState["phase"]>([
   "extracting",
   "verifying",
 ]);
-const REPORTS_SIGNED_OUT = new Set<string>(["claudeAgent", "codex"]);
+const REPORTS_SIGNED_OUT = new Set<string>(["claudeAgent", "codex", "hermes"]);
 const AUTH_RUNNING = new Set<ProviderAuthState["phase"]>(["starting", "waiting", "verifying"]);
 
 export const isInstallRunning = (state: ProviderInstallState | null | undefined) =>

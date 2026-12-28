@@ -23,7 +23,7 @@ const VENDOR_CLI_INSTALL_COMMANDS = {
 
 export type VendorCliInstallDriver = keyof typeof VENDOR_CLI_INSTALL_COMMANDS;
 
-function isVendorCliInstallDriver(driver: string): driver is VendorCliInstallDriver {
+export function isVendorCliInstallDriver(driver: string): driver is VendorCliInstallDriver {
   return Object.hasOwn(VENDOR_CLI_INSTALL_COMMANDS, driver);
 }
 
@@ -39,25 +39,35 @@ export function vendorCliBinary(driver: VendorCliInstallDriver): string {
   return VENDOR_CLI_INSTALL_COMMANDS[driver].binary;
 }
 
+interface InstallHost {
+  readonly platform: NodeJS.Platform;
+  readonly home: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+const environmentReader = (input: InstallHost) => (name: string) =>
+  (input.platform === "win32"
+    ? Object.entries(input.env).findLast(([key]) => key.toUpperCase() === name)?.[1]
+    : input.env[name]
+  )?.trim() || undefined;
+
+/** Hermes's own installer, which the user runs in a terminal, publishes `hermes` here. */
+function hermesInstallDirectory(input: InstallHost): string {
+  const read = environmentReader(input);
+  if (input.platform !== "win32") return `${read("HOME") ?? input.home}/.local/bin`;
+  const localAppData =
+    read("LOCALAPPDATA") ?? `${read("USERPROFILE") ?? input.home}\\AppData\\Local`;
+  return `${read("HERMES_HOME") ?? `${localAppData}\\hermes`}\\bin`;
+}
+
 /**
  * Where each script puts its CLI, given the env the script runs with. None of them changes the
  * PATH of a process that is already running, so the server appends these to the PATH it gives
  * providers.
  */
-function vendorCliInstallDirectory(
-  driver: VendorCliInstallDriver,
-  input: {
-    readonly platform: NodeJS.Platform;
-    readonly home: string;
-    readonly env: NodeJS.ProcessEnv;
-  },
-): string {
+function vendorCliInstallDirectory(driver: VendorCliInstallDriver, input: InstallHost): string {
   const windows = input.platform === "win32";
-  const read = (name: string) =>
-    (windows
-      ? Object.entries(input.env).findLast(([key]) => key.toUpperCase() === name)?.[1]
-      : input.env[name]
-    )?.trim() || undefined;
+  const read = environmentReader(input);
   if (!windows) return `${read("HOME") ?? input.home}/.local/bin`;
   const profile = read("USERPROFILE") ?? input.home;
   const localAppData = read("LOCALAPPDATA") ?? `${profile}\\AppData\\Local`;
@@ -71,11 +81,12 @@ function vendorCliInstallDirectory(
   }
 }
 
-export function vendorCliInstallDirectories(input: {
-  readonly platform: NodeJS.Platform;
-  readonly home: string;
-  readonly env: NodeJS.ProcessEnv;
-}): ReadonlyArray<string> {
+export function vendorCliInstallDirectories(input: InstallHost): ReadonlyArray<string> {
   const drivers = Object.keys(VENDOR_CLI_INSTALL_COMMANDS).filter(isVendorCliInstallDriver);
-  return [...new Set(drivers.map((driver) => vendorCliInstallDirectory(driver, input)))];
+  return [
+    ...new Set([
+      ...drivers.map((driver) => vendorCliInstallDirectory(driver, input)),
+      hermesInstallDirectory(input),
+    ]),
+  ];
 }

@@ -198,6 +198,7 @@ export function ProviderInstanceDetail({
   secretSources,
   account,
   codexCliSwitch,
+  setsUpInAccount,
   managedRuntime,
   acpProjects = NO_PROJECTS,
   hiddenModels,
@@ -232,6 +233,8 @@ export function ProviderInstanceDetail({
   }) => ReactNode;
   /** Moves Codex between its ChatGPT connection and the CLI's sign-in; null where neither applies. */
   readonly codexCliSwitch: { readonly notice: ReactNode; readonly switchBack: ReactNode };
+  /** The account rows say what to do next, so the page states no problem of its own. */
+  readonly setsUpInAccount: boolean;
   /** Replaces the launch fields where T3 Code manages the runtime itself. */
   readonly managedRuntime: ReactNode;
   readonly acpProjects?: typeof NO_PROJECTS | undefined;
@@ -269,9 +272,10 @@ export function ProviderInstanceDetail({
   const fixedByAccountRow =
     !readOnly &&
     provider !== undefined &&
-    (provider.installed
-      ? provider.auth.status === "unauthenticated" && canManageProviderAccount(provider)
-      : provider.setup?.canInstall === true);
+    (setsUpInAccount ||
+      (provider.installed
+        ? provider.auth.status === "unauthenticated" && canManageProviderAccount(provider)
+        : provider.setup?.canInstall === true));
   const showsProblem =
     (tone === "warning" || tone === "danger") && !fixedByAccountRow && !isReinstall && !progress;
   const missing = showsProblem ? missingProviderProgram(provider, instance.config, m) : null;

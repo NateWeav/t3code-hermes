@@ -6255,6 +6255,7 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "von ", { "i": 3, "v": "v" }] }
   ],
+  "2c4af8a4cebff4a7": "Open Hermes settings",
   "da26d922c7e1895b": ["Stopp für ", ["name"], " erzwingen"],
   "c4664e872a13bbbb": "Threads nach Umgebung filtern",
   "52df2c66071357de": "Threads nach Projekt filtern",
@@ -7921,6 +7922,9 @@
   "964bf1f1730cb384": [["provider"], " ist nicht installiert"],
   "304d81d7536cfb68": "Gemischt",
   "1e827ff95187f71f": "Bereit",
+  "d8f78e87d83ce2d9": ["Install ", ["provider"]],
+  "308b095b44663ddf": ["Run ", ["provider"], "'s installer in a terminal. It takes a few minutes and ends by asking you to choose a model provider and sign in."],
+  "6c7fd3af77114a3a": [["provider"], " has no model provider yet. Run this in a terminal to choose one and sign in."],
   "8eacea665a81477b": "Nicht eingerichtet",
   "fe670bac1732e300": ["Diese Sitzung kann Anbieter anzeigen, aber ihre Einstellungen hier nicht ändern: ", ["environments"]],
   "3a5b4b9346aff588": "Das MCP-Gateway ist aus. Du kannst dich hier nicht anmelden, und Agenten nutzen diese Anmeldungen nicht.",

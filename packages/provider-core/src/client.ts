@@ -36,6 +36,14 @@ export interface ProviderIconGradient {
   readonly stops: ReadonlyArray<{ readonly offset: number; readonly color: string }>;
 }
 
+export interface ProviderTerminalSetupCommands {
+  readonly binary: string;
+  readonly install: { readonly posix: string; readonly windows: string };
+  /** Follows the instance's own binary. */
+  readonly signInArgs: string;
+  readonly documentationUrl: string;
+}
+
 export interface ProviderClientDefinition {
   readonly driverKind: ProviderDriverKind;
   readonly label: string;
@@ -46,6 +54,8 @@ export interface ProviderClientDefinition {
   readonly signInKey?: ProviderSignInKey;
   /** Installs the provider's program in any terminal, where one command does. */
   readonly installCommand?: string;
+  /** The provider's own commands, where T3 Code can't install it or sign it in itself. */
+  readonly terminalSetup?: ProviderTerminalSetupCommands;
   readonly hasDefaultInstance?: boolean;
   readonly badgeLabel?: string;
   /** `false` lists the provider under Add provider's "Show more" instead of up front. */

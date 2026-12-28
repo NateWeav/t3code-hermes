@@ -2288,7 +2288,7 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
   }
 
   let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
-  let vendorCli = instance.driver === "antigravity";
+  let vendorCli = instance.driver === "antigravity" || instance.driver === "hermes";
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
     if (Option.isSome(config)) {

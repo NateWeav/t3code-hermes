@@ -327,7 +327,8 @@ channel config lookup upstream's `/model` now reads (`8da8ca8d7a`). Its `0e8e421
 (`main`, 2026-11-18) is the same change on upstream's `fallback_model_state` picker fallback
 (`730d593fe3`) and the `tier` argument its route gate now takes (`786314cef1`). Its `model_state`
 hunk starts below the `def` line, which `acp-model-picker-reuse` renames, so it still reverses with
-that patch installed. Its `bf905263d8` version (`main`, 2026-12-28) is the same change beside the
+that patch installed. Its `e6b00677ca` version (`main`, 2026-12-26) is that same text, still correct
+there. Its `bf905263d8` version (`main`, 2026-12-28) is the same change beside the
 editor MCP wait constant upstream added to `acp_adapter/gateway_server.py` (`851f129ddd`).
 
 Restart the Hermes gateway and the T3 Code server after applying the patch: the gateway runs the
@@ -352,8 +353,8 @@ reasoning message upstream sends after a streamed reply. Its `ae2a81ccc00e` vers
 from `_show_reasoning_for_source`, where upstream moved it; that check now also stops a reply's live
 deltas when reasoning shows, so without the patch an ACP session with `show_reasoning` on would also
 stop streaming its answer. Its `da9c2bd62f` version (`main`, 2026-11-18) is the same, after upstream
-renamed the store refusal that check caught. Its `bf905263d8` version (`main`, 2026-12-28) is the same,
-beside a constant upstream added above that check (`559dd3bcf4`). Restart the Hermes gateway after applying it. Run
+renamed the store refusal that check caught. Its `e6b00677ca` version (`main`, 2026-12-26) is that same
+text, still correct there. Its `bf905263d8` version (`main`, 2026-12-28) is the same, beside a constant upstream added above that check (`559dd3bcf4`). Restart the Hermes gateway after applying it. Run
 the patch's `tests/gateway/test_local_viewer_reasoning.py` in a scratch checkout, as for
 `acp-delegation-progress`.
 

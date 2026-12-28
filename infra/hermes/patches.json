@@ -168,6 +168,11 @@
           "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
           "hermesCommitDate": "2026-12-28T11:48:43Z",
           "file": "acp-fast-mode/bf905263d8a6.patch"
+        },
+        {
+          "hermesCommit": "e6b00677ca470da2426cb6e209d6041bed12b12d",
+          "hermesCommitDate": "2026-12-26T17:39:18Z",
+          "file": "acp-fast-mode/e6b00677ca47.patch"
         }
       ]
     },
@@ -193,6 +198,11 @@
           "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
           "hermesCommitDate": "2026-12-28T11:48:43Z",
           "file": "acp-reasoning-once/bf905263d8a6.patch"
+        },
+        {
+          "hermesCommit": "e6b00677ca470da2426cb6e209d6041bed12b12d",
+          "hermesCommitDate": "2026-12-26T17:39:18Z",
+          "file": "acp-reasoning-once/e6b00677ca47.patch"
         }
       ]
     },

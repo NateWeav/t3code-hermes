@@ -4,7 +4,7 @@ import {
   describeHindsightMachine,
 } from "@t3tools/client-runtime/state/hindsight-stores";
 import { useContext, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { environmentPresentations } from "../../state/presentation";
@@ -43,7 +43,11 @@ export function EnvironmentAgentMemorySettings() {
   const [apiKeyDraft, setApiKeyDraft] = useState("");
 
   const write = async (change: Parameters<typeof store.write>[0]) => {
-    await store.write(change);
+    const failure = await store.write(change);
+    if (failure !== null) {
+      Alert.alert("Memory settings not saved", failure);
+      return;
+    }
     setUrlDraft(null);
     setApiKeyDraft("");
   };

@@ -1,7 +1,7 @@
 /**
  * What the mobile clients' Hermes pages do, without rendering: each store reads one environment's
  * Hermes data and tracks the changes an open page has in flight. Create one per mounted page; its
- * atoms go away with it.
+ * atoms go away with it, except patch changes, which run on.
  */
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesCronJob, HermesCronJobId } from "@t3tools/contracts/hermesCron";
@@ -202,6 +202,14 @@ const NO_PATCH_WORK: HermesPatchWork = {
   updateSummary: null,
 };
 
+/** Kept alive per environment: an update outlives the page that started it, which must show it again. */
+const patchWorkAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(NO_PATCH_WORK).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`hermes-patches:work:${environmentId}`),
+  ),
+);
+
 export interface HermesPatchesPage extends HermesPatchWork {
   readonly snapshot: HermesPatchesSnapshot | null;
   readonly isPending: boolean;
@@ -227,7 +235,7 @@ export function createHermesPatchesStore(
   environmentId: EnvironmentId,
 ) {
   const queryAtom = server.hermesPatches({ environmentId, input: {} });
-  const workAtom = Atom.make(NO_PATCH_WORK).pipe(Atom.withLabel("hermes-patches:work"));
+  const workAtom = patchWorkAtom(environmentId);
   const pageAtom = Atom.make((get): HermesPatchesPage => {
     const result = get(queryAtom);
     const snapshot = AsyncResult.getOrElse(result, () => null);

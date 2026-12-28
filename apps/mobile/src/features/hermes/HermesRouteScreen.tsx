@@ -633,6 +633,11 @@ function HindsightMemoryScreen({
   const hindsightAvailable = unavailable === null && memory.error === null;
 
   const emptyState = describeHindsightEmptyList(memory.submittedQuery);
+  // The search box goes away with a failed recall, so the failure offers the way back to browsing.
+  const clearSearch =
+    memory.submittedQuery === "" ? null : (
+      <ActionButton label="Clear search" onPress={clearRecall} />
+    );
   return (
     // oxlint-disable-next-line t3code/require-registered-list-scroll -- Hermes pins its tabs above this list under a solid header (SettingsHermes), so there is no header scroll edge to register with.
     <LegendList
@@ -696,14 +701,18 @@ function HindsightMemoryScreen({
             description={unavailable.description}
             actionLabel="Try again"
             onAction={memory.retry}
-          />
+          >
+            {clearSearch}
+          </CenteredState>
         ) : memory.error !== null ? (
           <CenteredState
             title="Hindsight is unavailable"
             description={memory.error}
             actionLabel="Try again"
             onAction={memory.retry}
-          />
+          >
+            {clearSearch}
+          </CenteredState>
         ) : memory.isPending ? (
           <CenteredState
             title="Loading Hindsight"

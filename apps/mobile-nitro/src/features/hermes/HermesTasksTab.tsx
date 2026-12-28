@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   describeHermesJobStatus,
   describeHermesJobSummary,
@@ -6,16 +7,11 @@ import {
   formatHermesTimestamp,
   HERMES_NEW_TASK_TEMPLATE,
 } from "@t3tools/client-runtime/state/hermes-cron";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  HermesCronJob,
-  HermesCronJobId,
-  HermesCronRun,
-  HermesCronRunOutput,
-} from "@t3tools/contracts/hermesCron";
+import type { HermesCronJob, HermesCronJobId, HermesCronRun } from "@t3tools/contracts/hermesCron";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
@@ -339,56 +335,33 @@ function RunRow(props: {
   );
 }
 
-type OutputState = "pending" | "error" | HermesCronRunOutput;
-
-interface RunOutputProps {
-  readonly environmentId: EnvironmentId;
-  readonly run: HermesCronRun;
-}
-
-function RunOutput(props: RunOutputProps) {
-  const [attempt, setAttempt] = useState(0);
-  return (
-    <RunOutputRead key={attempt} {...props} onRetry={() => setAttempt((current) => current + 1)} />
-  );
-}
-
 /** Mounted only while its run is open, so a task list never asks for full messages. */
-function RunOutputRead(props: RunOutputProps & { readonly onRetry: () => void }) {
+function RunOutput(props: { readonly environmentId: EnvironmentId; readonly run: HermesCronRun }) {
   const theme = useTheme();
   const m = useMessages();
-  const { environmentId } = props;
-  const { jobId, id: runId } = props.run;
-  const [output, setOutput] = useState<OutputState>("pending");
-  useEffect(() => {
-    let active = true;
-    void runAtomCommand(
-      appAtomRegistry,
-      serverEnvironment.hermesCronGetRunOutput,
-      { environmentId, input: { jobId, runId } },
-      { reportFailure: false },
-    ).then((result) => {
-      if (active) setOutput(result._tag === "Success" ? result.value : "error");
-    });
-    return () => {
-      active = false;
-    };
-  }, [environmentId, jobId, runId]);
-
-  if (output === "pending") {
+  const outputAtom = serverEnvironment.hermesCronRunOutput({
+    environmentId: props.environmentId,
+    input: { jobId: props.run.jobId, runId: props.run.id },
+  });
+  const result = useAtomValue(outputAtom);
+  const output = AsyncResult.getOrElse(result, () => null);
+  if (result.waiting && !output?.content) {
     return (
       <Text fontSize={14} color={theme.muted}>
         Loading output…
       </Text>
     );
   }
-  if (output === "error" || !output.content) {
+  if (!output?.content) {
     return (
       <View>
         <Text fontSize={14} color={theme.muted} numberOfLines={0}>
-          {output === "error" ? "Could not load run output." : "Output is no longer available."}
+          {output === null ? "Could not load run output." : "Output is no longer available."}
         </Text>
-        <TextButton label={m(msg("Try again"))} onPress={props.onRetry} />
+        <TextButton
+          label={m(msg("Try again"))}
+          onPress={() => appAtomRegistry.refresh(outputAtom)}
+        />
       </View>
     );
   }

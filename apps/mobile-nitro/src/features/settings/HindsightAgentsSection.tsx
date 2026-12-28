@@ -12,7 +12,7 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, serverEnvironment } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { ActionRow, FieldRow, TextBlock, ToggleRow } from "./controls.tsx";
-import { type HindsightSettingsDraft, NO_HINDSIGHT_DRAFT } from "./HindsightSettingsSection.tsx";
+import type { HindsightSettingsDraft } from "./HindsightSettingsSection.tsx";
 
 /**
  * apps/mobile's Hindsight for every agent: one switch over every connected environment. Each one
@@ -37,15 +37,25 @@ export function HindsightAgentsSection(props: {
   // The inputs hold their own text, so a write remounts them with what is saved now.
   const [revision, setRevision] = useState(0);
   const locked = !page.editable;
-  const write = async (change: HindsightSharedWrite) => {
-    await store.write(change);
-    props.onChangeDraft(NO_HINDSIGHT_DRAFT);
+  const [problem, setProblem] = useState<string | null>(null);
+  /** `saved` is the part of the draft this change writes; the rest stays, as does all of it on a failure. */
+  const write = async (
+    change: HindsightSharedWrite,
+    saved: Partial<HindsightSettingsDraft> = {},
+  ) => {
+    setProblem(null);
+    const failure = await store.write(change);
+    setProblem(failure);
+    if (failure !== null) return;
+    props.onChangeDraft((current) => ({ ...current, ...saved }));
     setRevision((current) => current + 1);
   };
+  const urlEdited = url !== null && url.trim() !== shared.url;
   return (
     <GroupedSection
       title="Memory"
       separated
+      problem={problem ?? undefined}
       footer="Gives Claude Code, Codex, and Hermes on every connected environment long-term memory in one Hindsight server. Turning it off removes only what T3 Code added."
     >
       <ToggleRow
@@ -74,13 +84,13 @@ export function HindsightAgentsSection(props: {
         disabled={locked}
         onChange={(text) => props.onChangeDraft((current) => ({ ...current, url: text }))}
       />
-      {url === null || url.trim() === shared.url ? null : (
+      {!urlEdited ? null : (
         <ActionRow
           key="save-url"
           icon="checkmark"
           title="Save server"
           disabled={locked}
-          onPress={() => void write({ kind: "server", url: url.trim() })}
+          onPress={() => void write({ kind: "server", url: url.trim() }, { url: null })}
         />
       )}
       {shared.hasOverride ? (
@@ -89,7 +99,7 @@ export function HindsightAgentsSection(props: {
           icon="arrow.uturn.backward"
           title="Use each machine's own server"
           disabled={locked}
-          onPress={() => void write({ kind: "server", url: "" })}
+          onPress={() => void write({ kind: "server", url: "" }, { url: null })}
         />
       ) : null}
       <FieldRow
@@ -106,8 +116,10 @@ export function HindsightAgentsSection(props: {
           key="save-key"
           icon="checkmark"
           title="Save API key"
-          disabled={locked}
-          onPress={() => void write({ kind: "apiKey", apiKey: apiKey.trim() })}
+          // A key goes to the saved server, so a new one is saved first.
+          disabled={locked || urlEdited}
+          {...(urlEdited ? { line: "Save the server first" } : {})}
+          onPress={() => void write({ kind: "apiKey", apiKey: apiKey.trim() }, { apiKey: "" })}
         />
       ) : shared.hasKey || shared.keysElsewhere ? (
         <ActionRow

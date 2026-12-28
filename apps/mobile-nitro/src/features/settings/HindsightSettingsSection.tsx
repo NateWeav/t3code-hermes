@@ -68,7 +68,12 @@ export function HindsightSettingsSection(props: {
       setFailed(true);
       return;
     }
-    setDraft(NO_HINDSIGHT_DRAFT);
+    // Only what was written; an edit to another field is still waiting for its own Save.
+    setDraft((current) => ({
+      url: patch.baseUrl === undefined ? current.url : null,
+      bank: patch.defaultBank === undefined ? current.bank : null,
+      apiKey: patch.apiKey === undefined || patch.apiKey === "" ? current.apiKey : "",
+    }));
     setRevision((current) => current + 1);
     appAtomRegistry.refresh(banksAtom);
   };

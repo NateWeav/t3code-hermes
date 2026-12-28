@@ -154,6 +154,9 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
               lines={[unavailable?.description ?? hindsight.error]}
             />
             <ActionRow icon="arrow.clockwise" title={m(msg("Try again"))} onPress={store.refresh} />
+            {page.submittedQuery === "" ? null : (
+              <ActionRow icon="xmark" title="Clear search" onPress={() => store.submitQuery("")} />
+            )}
           </GroupedSection>
         ) : null}
         {available ? (

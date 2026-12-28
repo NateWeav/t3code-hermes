@@ -1,8 +1,8 @@
 import { describeHermesRunDelivery } from "@t3tools/client-runtime/state/hermes-cron";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { HermesCronRun, HermesCronRunOutput } from "@t3tools/contracts/hermesCron";
+import type { HermesCronRun } from "@t3tools/contracts/hermesCron";
 import { IconChevronRight } from "@tabler/icons-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -10,8 +10,8 @@ import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 export function HermesRunDelivery(props: {
@@ -19,7 +19,6 @@ export function HermesRunDelivery(props: {
   readonly run: HermesCronRun;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const iconColor = useUniwindTheme()["--color-icon-muted"];
   const delivery = props.run.delivery;
   const summary = describeHermesRunDelivery(props.run);
@@ -73,14 +72,7 @@ export function HermesRunDelivery(props: {
               {expanded ? "Hide output" : "Show output"}
             </Text>
           </Pressable>
-          {expanded ? (
-            <RunOutput
-              key={`${props.environmentId}:${props.run.jobId}:${props.run.id}:${attempt}`}
-              environmentId={props.environmentId}
-              run={props.run}
-              onRetry={() => setAttempt((current) => current + 1)}
-            />
-          ) : null}
+          {expanded ? <RunOutput environmentId={props.environmentId} run={props.run} /> : null}
         </>
       ) : (
         <Text className="text-xs text-foreground-muted">{summary.missingOutput}</Text>
@@ -89,55 +81,28 @@ export function HermesRunDelivery(props: {
   );
 }
 
-type OutputState =
-  | { readonly status: "pending" }
-  | { readonly status: "error" }
-  | { readonly status: "loaded"; readonly output: HermesCronRunOutput };
-
 // Mounted only after a run is expanded; snapshots never trigger full-output requests.
-function RunOutput(props: {
-  readonly environmentId: EnvironmentId;
-  readonly run: HermesCronRun;
-  readonly onRetry: () => void;
-}) {
-  const getRunOutput = useAtomCommand(serverEnvironment.hermesCronGetRunOutput, {
-    reportFailure: false,
-  });
-  const [state, setState] = useState<OutputState>({ status: "pending" });
+function RunOutput(props: { readonly environmentId: EnvironmentId; readonly run: HermesCronRun }) {
   const { environmentId, run } = props;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches this run's output from the server once per run and ignores a late reply after unmount
-  useEffect(() => {
-    let active = true;
-    void getRunOutput({ environmentId, input: { jobId: run.jobId, runId: run.id } }).then(
-      (result) => {
-        if (!active) return;
-        setState(
-          result._tag === "Success"
-            ? { status: "loaded", output: result.value }
-            : { status: "error" },
-        );
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [environmentId, getRunOutput, run.id, run.jobId]);
-
-  if (state.status === "pending") {
+  const query = useEnvironmentQuery(
+    serverEnvironment.hermesCronRunOutput({
+      environmentId,
+      input: { jobId: run.jobId, runId: run.id },
+    }),
+  );
+  const output = query.data;
+  if (query.isPending && !output?.content) {
     return <Text className="text-sm text-foreground-muted">Loading output…</Text>;
   }
-  if (state.status === "error" || !state.output.content) {
+  if (!output?.content) {
     return (
       <View className="gap-1">
         <Text className="text-sm text-foreground-muted">
-          {state.status === "error"
-            ? "Could not load run output."
-            : "Output is no longer available."}
+          {output === null ? "Could not load run output." : "Output is no longer available."}
         </Text>
         <Pressable
           accessibilityRole="button"
-          onPress={props.onRetry}
+          onPress={query.refresh}
           className="min-h-11 justify-center"
         >
           <Text className="text-sm text-foreground">Try again</Text>
@@ -147,13 +112,13 @@ function RunOutput(props: {
   }
   return (
     <View className="gap-2">
-      {state.output.source ? (
+      {output.source ? (
         <Text className="text-xs text-foreground-muted">
-          Source: {state.output.source === "session" ? "session output" : "delivery output"}
+          Source: {output.source === "session" ? "session output" : "delivery output"}
         </Text>
       ) : null}
-      <RunOutputMarkdown content={state.output.content} />
-      {state.output.truncated ? (
+      <RunOutputMarkdown content={output.content} />
+      {output.truncated ? (
         <Text className="text-xs text-foreground-muted">
           Output shortened because it exceeds the display limit.
         </Text>

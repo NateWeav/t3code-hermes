@@ -371,31 +371,32 @@ export function createHindsightMachinesStore(
      * Makes one change on every machine this client may write to. A machine without a server is
      * handed the shared one, and a key entered here also finishes the machines that were waiting
      * for it. Each machine's server and key move together; see `hindsightSharedPatch`.
+     * Resolves to null, or the machines it was not saved on.
      */
-    write: async (write: HindsightSharedWrite): Promise<void> => {
+    write: async (write: HindsightSharedWrite): Promise<string | null> => {
       const { writable, handoff } = registry.get(pageAtom);
       registry.set(savingAtom, true);
-      await Promise.all(
-        writable.flatMap((machine) => {
+      const failed = await Promise.all(
+        writable.map(async (machine) => {
           const patch = hindsightSharedPatch(machine, handoff, write);
-          return patch === null
-            ? []
-            : [
-                runAtomCommand(
-                  registry,
-                  server.updateSettings,
-                  {
-                    environmentId: machine.environmentId,
-                    input: { patch: { integrations: { hindsight: patch } } },
-                  },
-                  { label: "save Hindsight agent memory" },
-                ),
-              ];
+          if (patch === null) return [];
+          const result = await runAtomCommand(
+            registry,
+            server.updateSettings,
+            {
+              environmentId: machine.environmentId,
+              input: { patch: { integrations: { hindsight: patch } } },
+            },
+            { label: "save Hindsight agent memory" },
+          );
+          return result._tag === "Success" ? [] : [machine.label];
         }),
       );
       // The server answers from its new settings on the next read; read now.
       for (const { environmentId } of writable) registry.refresh(banksAtom(environmentId));
       registry.set(savingAtom, false);
+      const labels = failed.flat();
+      return labels.length === 0 ? null : `Not saved on ${labels.join(", ")}. Try again.`;
     },
   };
 }

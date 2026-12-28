@@ -29,6 +29,8 @@ import * as HermesChatHubService from "./HermesChatHubService.ts";
 
 const HUB_THREAD = ThreadId.make("thread-hub");
 const OTHER_THREAD = ThreadId.make("thread-other");
+/** Not in the projection, as a mistyped or purged thread would be. */
+const MISSING_THREAD = ThreadId.make("thread-missing");
 
 /** A hub as the settings carry it, in channel `111` by default. */
 function hubSettings(overrides: Record<string, unknown> = {}) {
@@ -142,13 +144,14 @@ function makeLayer(
         }),
     }),
     Layer.mock(ProjectionStore.ProjectionStoreV2)({
-      getThreadRecords: (threadId: string) =>
-        Effect.sync(
-          () =>
-            ({
-              thread: null,
-              turnItems: [...items.values()].filter((item) => item.threadId === threadId),
-            }) as never,
+      getThreadRecords: (threadId) =>
+        Effect.suspend(() =>
+          threadId === MISSING_THREAD
+            ? Effect.fail(new ProjectionStore.ProjectionStoreThreadNotFoundError({ threadId }))
+            : Effect.succeed({
+                thread: null,
+                turnItems: [...items.values()].filter((item) => item.threadId === threadId),
+              } as never),
         ),
     }),
     Layer.mock(EventSink.EventSinkV2)({
@@ -422,12 +425,15 @@ describe("HermesChatHubService", () => {
       yield* service.sync;
       expect(first.cardEvents()).toMatchObject([{ threadId: OTHER_THREAD, outcome: "updated" }]);
 
-      // The takedown's write fails and the server restarts before the retry.
+      // The takedown's write fails, and the server restarts before the retry with Hermes off.
+      // A detach naming no real thread must not hold it up either.
+      yield* service.unlink({ sessionKey: KEY, threadId: MISSING_THREAD });
       yield* service.unlink({ sessionKey: KEY, threadId: OTHER_THREAD });
       failing = true;
       yield* service.sync;
       const restarted = makeLayer(hermes.home, {
         hubs: [],
+        hermesEnabled: false,
         baseDir,
         existingItems: first.itemEvents(),
       });

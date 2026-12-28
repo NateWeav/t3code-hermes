@@ -17,6 +17,7 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -118,14 +119,15 @@ function makeLayer(
     readonly existingItems?: ReadonlyArray<OrchestrationV2TurnItem>;
     /** Fails the first event sink write, as a transient failure would. */
     readonly failFirstWrite?: boolean;
-    /** Fails a project read while it returns true, as a busy database would. */
-    readonly failProjectRead?: () => boolean;
+    /** What fails for now, as a busy disk or database would; `end` is ending a run's thread. */
+    readonly failing?: () => "settings" | "project" | "end" | null;
     /** Fails a write holding an event id already stored, as the event store's unique key does. */
     readonly rejectDuplicateEvents?: boolean;
   } = {},
 ) {
   let failWrite = options.failFirstWrite ?? false;
   const dispatched: OrchestrationV2ServerCommand[] = [];
+  const rejectedIds = new Set<string>();
   const written: OrchestrationV2DomainEvent[] = [];
   const items = new Map((options.existingItems ?? []).map((item) => [item.id, item]));
   const threads = new Map<ThreadId, OrchestrationV2AppThread>(
@@ -135,7 +137,28 @@ function makeLayer(
   const dependencies = Layer.mergeAll(
     Layer.mock(Orchestrator.OrchestratorV2)({
       dispatch: (command) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          const { commandId, type: commandType } = command;
+          // A command that failed stays rejected under its id, as its receipt makes it.
+          if (rejectedIds.has(commandId)) {
+            return yield* new Orchestrator.OrchestratorCommandPreviouslyRejectedError({
+              commandId,
+              commandType,
+              detail: "transient",
+            });
+          }
+          if (
+            options.failing?.() === "end" &&
+            command.type === "thread.hermes-run.set" &&
+            command.hermesRun?.live === false
+          ) {
+            rejectedIds.add(commandId);
+            return yield* new Orchestrator.OrchestratorDispatchError({
+              commandId,
+              commandType,
+              cause: new Error("transient"),
+            });
+          }
           dispatched.push(command);
           if (command.type === "thread.create") {
             threads.set(command.threadId, {
@@ -200,7 +223,7 @@ function makeLayer(
       listShells: () => Effect.succeed([project]),
       getShell: (projectId) =>
         Effect.suspend(() =>
-          options.failProjectRead?.()
+          options.failing?.() === "project"
             ? Effect.fail(
                 new ProjectService.ProjectOperationError({
                   operation: "read-project",
@@ -211,15 +234,35 @@ function makeLayer(
             : Effect.succeed(projectId === PROJECT_ID ? Option.some(project) : Option.none()),
         ),
     }),
-    ServerSettings.layerTest({
-      providerInstances: {
-        [ProviderInstanceId.make("hermes")]: {
-          driver: ProviderDriverKind.make("hermes"),
-          enabled: options.hermesEnabled ?? true,
-          environment: [{ name: "HERMES_HOME", value: root, sensitive: false }],
-        },
-      },
-    }),
+    Layer.effect(
+      ServerSettings.ServerSettingsService,
+      Effect.map(ServerSettings.ServerSettingsService, (settings) => ({
+        ...settings,
+        getSettings: Effect.suspend(() =>
+          options.failing?.() === "settings"
+            ? Effect.fail(
+                new ServerSettingsError({
+                  settingsPath: "settings.json",
+                  operation: "read-secret",
+                  cause: new Error("transient"),
+                }),
+              )
+            : settings.getSettings,
+        ),
+      })),
+    ).pipe(
+      Layer.provide(
+        ServerSettings.layerTest({
+          providerInstances: {
+            [ProviderInstanceId.make("hermes")]: {
+              driver: ProviderDriverKind.make("hermes"),
+              enabled: options.hermesEnabled ?? true,
+              environment: [{ name: "HERMES_HOME", value: root, sensitive: false }],
+            },
+          },
+        }),
+      ),
+    ),
     ServerConfig.layerTest(process.cwd(), { prefix: "t3-hermes-runs-" }),
   );
   return {
@@ -652,14 +695,14 @@ describe("HermesRunService", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.live("never drops a live run over its project, whose thread would stay locked", () => {
+  it.live("never drops a live run over a failure that passes, or its thread stays locked", () => {
     const hermes = makeHermesHome();
-    let failing = true;
+    let failing: "settings" | "project" | "end" | null = null;
     const readable = liveThread("run-stuck");
     const orphaned = liveThread("run-orphan", ProjectId.make("project-gone"));
     const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
       liveThreads: [readable, orphaned],
-      failProjectRead: () => failing,
+      failing: () => failing,
     });
     return Effect.gen(function* () {
       const startedAt = (yield* nowSeconds) - 60;
@@ -677,11 +720,13 @@ describe("HermesRunService", () => {
         }
       });
       const service = yield* HermesRunService.HermesRunService;
-      // Unreadable is not gone: both runs stay followed.
-      yield* service.sync;
-      expect(dispatched).toEqual([]);
+      // Unreadable is not gone, and a rejected end has not ended: both runs stay followed.
+      for (failing of ["settings", "project", "end"] as const) {
+        yield* service.sync;
+        expect(dispatched).toEqual([]);
+      }
 
-      failing = false;
+      failing = null;
       yield* service.sync;
       expect(dispatched).toMatchObject([
         { type: "thread.hermes-run.set", threadId: readable.id, hermesRun: { live: false } },

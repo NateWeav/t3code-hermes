@@ -6,6 +6,9 @@ In a Hermes thread, type `$` or `/` and pick a skill. Hermes loads it before it 
 message. You can name several skills, anywhere in the text, and in a message that steers a running
 turn.
 
+T3 Code does not send a Hermes skill's contents to the composer, so typing `:` to paste a skill's
+text does not offer them. To read one, open the Skills tab.
+
 The menu lists the skills of the Hermes instance you selected, so instances with different
 `HERMES_HOME` folders offer different skills. It includes folders set in `skills.external_dirs` and
 `skills.create_dir`, and leaves out skills you turned off with `hermes skills`. Changes to the library appear

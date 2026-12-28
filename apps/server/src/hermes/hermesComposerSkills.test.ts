@@ -27,13 +27,13 @@ const makeFixture = Effect.gen(function* () {
       environment: { HOME: root, HERMES_HOME: path.join(root, home) },
       cwd: cwd === null ? null : path.join(root, cwd),
     }).pipe(Effect.provideService(HostProcess.Platform, "linux"));
-  return { root, write, skill, list };
+  return { write, skill, list };
 });
 
 it.layer(NodeServices.layer)("Hermes composer skills", (it) => {
   it.effect("lists what a session in this home and folder can load", () =>
     Effect.gen(function* () {
-      const { root, write, skill, list } = yield* makeFixture;
+      const { write, skill, list } = yield* makeFixture;
       yield* skill("a/skills/ops/deploy", "deploy");
       yield* skill("a/skills/ops/notes", "Release Notes v1.2");
       yield* skill("a/skills/ops/off", "off");
@@ -74,7 +74,7 @@ it.layer(NodeServices.layer)("Hermes composer skills", (it) => {
       ]);
       expect(trusted[0]?.skill).toEqual({
         name: "deploy",
-        path: `${root}/repo/.hermes/skills/deploy/SKILL.md`,
+        path: "hermes://skill/deploy",
         scope: "project",
         enabled: true,
         description: "From repo/.hermes/skills/deploy",

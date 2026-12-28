@@ -143,14 +143,14 @@ async function readSkills(
         Array.from(roots, async (root) => {
           scanned.add(root);
           const { headers } = await readHermesSkillHeaders(root).catch(() => ({ headers: [] }));
-          return headers.map((header) => ({ ...header, root }));
+          return headers;
         }),
       )
     )
       .flat()
       .filter(({ skill }) => !claimed.has(skill.name));
     const copies = Map.groupBy(found, ({ skill }) => skill.name);
-    for (const { skill, platforms, root } of found) {
+    for (const { skill, platforms } of found) {
       claimed.add(skill.name);
       const loadName = copies.get(skill.name)?.length === 1 ? skill.name : skill.path;
       const name = mentionName(loadName) ?? mentionName(NodePath.posix.basename(skill.path));
@@ -168,7 +168,8 @@ async function readSkills(
         loadName,
         skill: {
           name,
-          path: NodePath.join(root, skill.path, "SKILL.md"),
+          // Not a file path, which would let clients fetch the skill's contents.
+          path: `hermes://skill/${encodeURIComponent(loadName)}`,
           scope,
           enabled: true,
           ...(name === loadName ? {} : { displayName: loadName }),

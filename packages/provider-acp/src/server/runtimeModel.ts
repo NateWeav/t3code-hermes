@@ -10,6 +10,7 @@ import {
   type AcpChangedPaths,
 } from "./clientPolicy.ts";
 import type {
+  OrchestrationV2FileSearchResult,
   OrchestrationV2ProviderThreadNativeMetadata,
   OrchestrationV2WebSearchResult,
 } from "@t3tools/contracts/orchestrationV2";
@@ -57,6 +58,8 @@ export interface AcpToolCallState {
     readonly query: string;
     readonly results: ReadonlyArray<OrchestrationV2WebSearchResult>;
   };
+  /** As `webSearch`, for a file search whose text lists the files it found. */
+  readonly foundFiles?: ReadonlyArray<OrchestrationV2FileSearchResult>;
   /** Set only by a flavor's `normalizeToolCall`: the surface this tool drove. */
   readonly toolSurface?: ToolActivitySurface;
 }

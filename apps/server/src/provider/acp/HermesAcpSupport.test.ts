@@ -633,6 +633,22 @@ describe("normalizeHermesToolCard", () => {
     ]);
   });
 
+  it("lists each file a search by name found", () => {
+    const listed = (counts: string) =>
+      card(
+        "search_files: *.ts",
+        "search",
+        "Searching for '*.ts' (files) in src",
+        `File search results\nFound ${counts}.\n\n- src/a.ts\n- src/my dir/b.ts`,
+      ).foundFiles;
+    const files = [{ fileName: "src/a.ts" }, { fileName: "src/my dir/b.ts" }];
+    expect(listed("2 files; showing 2")).toEqual(files);
+    expect(listed("90 files; showing 2")).toEqual([
+      ...files,
+      { fileName: "src", preview: "(Found 90 files; showing 2.)" },
+    ]);
+  });
+
   it("shows an MCP tool's own result, and a summary of several fields whole", () => {
     const issue = '{"id": "T3-1", "title": "Fix the cards"}';
     const start = '{\n  "id": "T3-1"\n}';

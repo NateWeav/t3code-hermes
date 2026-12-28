@@ -3,7 +3,10 @@
  * `rawInput` or `rawOutput`. This reads that text (`acp_adapter/tools.py`) back into what T3's tool
  * cards show. Text it does not recognize stays as Hermes sent it.
  */
-import type { OrchestrationV2WebSearchResult } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2FileSearchResult,
+  OrchestrationV2WebSearchResult,
+} from "@t3tools/contracts/orchestrationV2";
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
@@ -102,6 +105,27 @@ function fileMatchesAsGrep(text: string): string | undefined {
   return output.join("\n");
 }
 
+const FILE_LIST = /^File search results\nFound (\d+) files?; showing (\d+)\.\n\n/;
+
+/**
+ * The files a search by name lists. When Hermes lists only some, its count follows as a note on the
+ * searched folder, as `parseGrepOutput` keeps notes.
+ */
+function parseFoundFiles(
+  text: string,
+  rawInput: unknown,
+): ReadonlyArray<OrchestrationV2FileSearchResult> | undefined {
+  const [heading, found, shown] = FILE_LIST.exec(text) ?? [];
+  if (heading === undefined) return undefined;
+  const files = text
+    .slice(heading.length)
+    .split("\n")
+    .flatMap((line) => (/^- \S/.test(line) ? [{ fileName: line.slice(2) }] : []));
+  if (found === shown) return files;
+  const path = (rawInput as { readonly path?: string } | undefined)?.path ?? ".";
+  return [...files, { fileName: path, preview: `(Found ${found} files; showing ${shown}.)` }];
+}
+
 const MEMORY_ACTIONS: Readonly<Record<string, string>> = {
   "+": "add",
   "~": "replace",
@@ -176,6 +200,9 @@ export function normalizeHermesToolCard(incoming: AcpToolCallState): AcpToolCall
     case "search_files": {
       const toolCall = keepSearchInput(tool, incoming);
       const text = isSettled(toolCall) ? soleText(toolCall.data.content) : undefined;
+      const foundFiles =
+        text === undefined ? undefined : parseFoundFiles(text, toolCall.data.rawInput);
+      if (foundFiles !== undefined) return { ...toolCall, foundFiles };
       const matches = text === undefined ? undefined : fileMatchesAsGrep(text);
       return matches === undefined ? toolCall : withData(toolCall, { rawOutput: matches });
     }

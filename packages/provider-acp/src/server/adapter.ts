@@ -2697,18 +2697,20 @@ function buildAcpStandardToolTurnItem(input: {
           }) ?? title,
         type: "file_search",
         ...(pattern === undefined ? {} : { pattern }),
-        ...(path === undefined || (pathIsQuery && searchOutput === undefined)
-          ? {}
-          : {
-              results: grepResults
-                ? [...grepResults]
-                : [
-                    {
-                      fileName: path,
-                      ...(searchOutput === undefined ? {} : { preview: searchOutput }),
-                    },
-                  ],
-            }),
+        ...(toolCall.foundFiles !== undefined
+          ? { results: [...toolCall.foundFiles] }
+          : path === undefined || (pathIsQuery && searchOutput === undefined)
+            ? {}
+            : {
+                results: grepResults
+                  ? [...grepResults]
+                  : [
+                      {
+                        fileName: path,
+                        ...(searchOutput === undefined ? {} : { preview: searchOutput }),
+                      },
+                    ],
+              }),
       };
     }
     case "execute": {

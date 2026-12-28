@@ -965,9 +965,9 @@ export function readHermesLimitReply(
           return failure === undefined || !isAcpRequestError(error)
             ? error
             : new EffectAcpErrors.AcpRequestError({
-                code: error.code,
-                errorMessage: error.errorMessage,
+                ...error,
                 data: { details: HERMES_TURN_FAILED, hermes: { failure } },
+                cause: error,
               });
         }),
       ),

@@ -917,9 +917,10 @@ CLIProxyAPI answers 503 `auth_unavailable`, with no reset time, once every accou
 Code reports that failure as a usage limit when the proxy's text names `usage_limit_reached`.
 
 Verified against hermes-agent `e6b00677ca` (`main`, 2026-12-26), alone and after the other patches. Restart
-the Hermes gateway after applying it. The patch's `tests/acp_adapter/test_gateway_turn_failure.py` drives a
-real gateway daemon and `hermes acp` process against a loopback model that refuses. Run it in a scratch
-checkout, as for `acp-delegation-progress`.
+the Hermes gateway and the T3 Code server after applying or removing it: the gateway works out the reason,
+and the `hermes acp` processes T3 Code already started keep their old code. The patch's
+`tests/acp_adapter/test_gateway_turn_failure.py` drives a real gateway daemon and `hermes acp` process
+against a loopback model that refuses. Run it in a scratch checkout, as for `acp-delegation-progress`.
 
 ## `session-reset-policy`
 

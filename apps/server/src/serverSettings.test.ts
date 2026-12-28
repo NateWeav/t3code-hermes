@@ -1120,6 +1120,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           provider: SecretProviderId.make("personal"),
           reference: "op://Private/Simlock/token",
         };
+        const x86simReference = {
+          provider: SecretProviderId.make("personal"),
+          reference: "op://Private/X86Sim/token",
+        };
         const antigravityReference = {
           provider: SecretProviderId.make("personal"),
           reference: "op://Private/Gemini/key",
@@ -1183,6 +1187,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
               maxLeaseMinutes: 60,
             },
           ],
+          x86simDeviceHosts: [
+            {
+              kind: "x86sim",
+              id: "linux-host",
+              label: "Linux x86Sim",
+              hubUrl: "https://linux-host.test:7380",
+              token: x86simReference,
+            },
+          ],
           providerInstances: {
             [antigravity]: {
               driver: ProviderDriverKind.make("antigravity"),
@@ -1222,6 +1235,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
         assert.equal(legacy.easDeviceHosts[0]?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.simlockDeviceHosts[0]?.agentToken, SECRET_REDACTED);
+        assert.equal(legacy.x86simDeviceHosts[0]?.token, SECRET_REDACTED);
         const configOf = (settings: ServerSettings, id: ProviderInstanceId) =>
           settings.providerInstances[id]?.config as Record<string, unknown> | undefined;
         assert.equal(configOf(legacy, antigravity)?.apiKey, SECRET_REDACTED);
@@ -1233,6 +1247,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           textGenerators: legacy.textGenerators,
           easDeviceHosts: legacy.easDeviceHosts,
           simlockDeviceHosts: legacy.simlockDeviceHosts,
+          x86simDeviceHosts: legacy.x86simDeviceHosts,
           providerInstances: legacy.providerInstances,
         });
         assert.deepEqual(echoed.sourceControlHosts.bitbucket?.accessToken, reference);
@@ -1251,6 +1266,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         });
         assert.deepEqual(echoed.easDeviceHosts[0]?.accessToken, easReference);
         assert.deepEqual(echoed.simlockDeviceHosts[0]?.agentToken, simlockReference);
+        assert.deepEqual(echoed.x86simDeviceHosts[0]?.token, x86simReference);
         assert.deepEqual(configOf(echoed, antigravity)?.apiKey, antigravityReference);
         assert.deepEqual(configOf(echoed, openCode)?.serverPassword, openCodeReference);
         assert.isTrue(Option.isSome(yield* stored("github", "tokens", "ghe.acme.test")));
@@ -1271,6 +1287,23 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(
           (yield* moved("typed-token")).simlockDeviceHosts[0]?.agentToken,
           "typed-token",
+        );
+        const movedX86Sim = (token: (typeof echoed.x86simDeviceHosts)[number]["token"]) =>
+          serverSettings.updateSettings({
+            x86simDeviceHosts: [
+              {
+                ...echoed.x86simDeviceHosts[0]!,
+                hubUrl: "https://elsewhere.test:7380",
+                token,
+              },
+            ],
+          });
+        assert.equal((yield* movedX86Sim(SECRET_REDACTED)).x86simDeviceHosts[0]?.token, "");
+        yield* serverSettings.updateSettings({ x86simDeviceHosts: echoed.x86simDeviceHosts });
+        assert.equal((yield* movedX86Sim(x86simReference)).x86simDeviceHosts[0]?.token, "");
+        assert.equal(
+          (yield* movedX86Sim("typed-x86sim-token")).x86simDeviceHosts[0]?.token,
+          "typed-x86sim-token",
         );
       }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
@@ -1504,6 +1537,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.elevenlabs",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
+        "x86simDeviceHosts.[].token",
         "usageLimitSources.*.managementKey",
         "textGenerators.*.apiKey",
       ]);

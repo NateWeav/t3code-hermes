@@ -97,7 +97,32 @@ export const SimlockDeviceHostConfig = Schema.Struct({
 });
 export type SimlockDeviceHostConfig = typeof SimlockDeviceHostConfig.Type;
 
-export type DeviceHostConfig = SshDeviceHostConfig | EasDeviceHostConfig | SimlockDeviceHostConfig;
+/**
+ * iOS Simulators served by an x86Sim hub (https://github.com/x86sim/x86sim) on x86 Linux.
+ * T3 never installs x86Sim; the hub and its devices are the user's own.
+ */
+export const X86SimDeviceHostConfig = Schema.Struct({
+  kind: Schema.Literal("x86sim"),
+  id: ConfiguredDeviceHostId,
+  label: TrimmedNonEmptyString,
+  /** The hub's origin, such as http://127.0.0.1:7380 or https://linux-host.example.ts.net. */
+  hubUrl: TrimmedNonEmptyString.check(Schema.isPattern(/^https?:\/\/[^\s/]+\/?$/)),
+  /**
+   * Hub control token (or view token to watch only), kept in the secret store or secret provider.
+   * Optional when the hub accepts unauthenticated local or tailnet owner requests.
+   */
+  token: SettingsSecretValue.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("")),
+    Schema.annotateKey({ settingsSecret: true }),
+  ),
+});
+export type X86SimDeviceHostConfig = typeof X86SimDeviceHostConfig.Type;
+
+export type DeviceHostConfig =
+  | SshDeviceHostConfig
+  | EasDeviceHostConfig
+  | SimlockDeviceHostConfig
+  | X86SimDeviceHostConfig;
 
 const uniqueHostIds = Schema.makeFilter(
   (hosts: ReadonlyArray<{ readonly id: string }>) =>
@@ -116,6 +141,9 @@ export const EasDeviceHostConfigs = Schema.Array(EasDeviceHostConfig).check(uniq
 
 /** Kept apart from the other host lists for the same reason as Expo hosts. */
 export const SimlockDeviceHostConfigs = Schema.Array(SimlockDeviceHostConfig).check(uniqueHostIds);
+
+/** Kept apart from the other host lists for the same reason as Expo hosts. */
+export const X86SimDeviceHostConfigs = Schema.Array(X86SimDeviceHostConfig).check(uniqueHostIds);
 
 export const DeviceEasAccountInput = Schema.Struct({
   /** A saved Expo host whose stored token is checked when no new token is given. */
@@ -151,6 +179,32 @@ export type DeviceSimlockIdentity = typeof DeviceSimlockIdentity.Type;
 
 export class DeviceSimlockIdentityError extends Schema.TaggedError<DeviceSimlockIdentityError>()(
   "DeviceSimlockIdentityError",
+  { reason: Schema.String },
+) {
+  override get message(): string {
+    return this.reason;
+  }
+}
+
+export const DeviceX86SimStatusInput = Schema.Struct({
+  hubUrl: TrimmedNonEmptyString,
+  /** A saved x86Sim host whose stored token is checked when no new token is given. */
+  hostId: Schema.optional(DeviceHostId),
+  token: Schema.optional(SettingsSecretValue),
+});
+export type DeviceX86SimStatusInput = typeof DeviceX86SimStatusInput.Type;
+
+export const DeviceX86SimStatus = Schema.Struct({
+  version: Schema.String,
+  role: Schema.Literals(["control", "view"]),
+  local: Schema.Boolean,
+  phone: Schema.NullOr(Schema.String),
+  tokenSource: Schema.Literals(["entered", "settings", "none"]),
+});
+export type DeviceX86SimStatus = typeof DeviceX86SimStatus.Type;
+
+export class DeviceX86SimStatusError extends Schema.TaggedError<DeviceX86SimStatusError>()(
+  "DeviceX86SimStatusError",
   { reason: Schema.String },
 ) {
   override get message(): string {
@@ -224,10 +278,15 @@ const SimlockDeviceHostSummary = Schema.Struct({
   ...deviceHostSummaryFields,
   kind: Schema.Literal("simlock"),
 });
+const X86SimDeviceHostSummary = Schema.Struct({
+  ...deviceHostSummaryFields,
+  kind: Schema.Literal("x86sim"),
+});
 export const DeviceHostSummary = Schema.Union([
   MachineDeviceHostSummary,
   EasDeviceHostSummary,
   SimlockDeviceHostSummary,
+  X86SimDeviceHostSummary,
 ]);
 export type DeviceHostSummary = typeof DeviceHostSummary.Type;
 
@@ -270,6 +329,8 @@ const deviceServiceStateFields = {
   supportsEasHosts: Schema.optional(Schema.Boolean),
   /** Servers from before Simlock hosts ignore `simlockDeviceHosts`. */
   supportsSimlockHosts: Schema.optional(Schema.Boolean),
+  /** Servers from before x86Sim hosts ignore `x86simDeviceHosts`. */
+  supportsX86SimHosts: Schema.optional(Schema.Boolean),
   hostStatus: DeviceHostStatus,
   hostStatusDetail: Schema.optional(Schema.String),
   hostStatuses: DeviceHostStatuses,
@@ -294,6 +355,7 @@ const DeviceServiceStateWire = Schema.Struct({
   hosts: Schema.Array(MachineDeviceHostSummary),
   easHosts: Schema.optional(Schema.Array(EasDeviceHostSummary)),
   simlockHosts: Schema.optional(Schema.Array(SimlockDeviceHostSummary)),
+  x86simHosts: Schema.optional(Schema.Array(X86SimDeviceHostSummary)),
 });
 const DeviceServiceStateDecoded = Schema.Struct({
   ...deviceServiceStateFields,
@@ -307,9 +369,14 @@ export const DeviceServiceState = DeviceServiceStateWire.pipe(
       typeof DeviceServiceStateDecoded.Type,
       typeof DeviceServiceStateWire.Type
     >({
-      decode: ({ easHosts, simlockHosts, ...state }) => ({
+      decode: ({ easHosts, simlockHosts, x86simHosts, ...state }) => ({
         ...state,
-        hosts: [...state.hosts, ...(easHosts ?? []), ...(simlockHosts ?? [])],
+        hosts: [
+          ...state.hosts,
+          ...(easHosts ?? []),
+          ...(simlockHosts ?? []),
+          ...(x86simHosts ?? []),
+        ],
       }),
       encode: (state) => ({
         ...state,
@@ -322,6 +389,9 @@ export const DeviceServiceState = DeviceServiceStateWire.pipe(
         ),
         simlockHosts: state.hosts.filter(
           (host): host is typeof SimlockDeviceHostSummary.Type => host.kind === "simlock",
+        ),
+        x86simHosts: state.hosts.filter(
+          (host): host is typeof X86SimDeviceHostSummary.Type => host.kind === "x86sim",
         ),
       }),
     }),

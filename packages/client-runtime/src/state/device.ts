@@ -58,6 +58,10 @@ export function createDeviceEnvironmentAtoms<R, E>(
       label: "environment-data:device:eas-account",
       tag: WS_METHODS.deviceEasAccount,
     }),
+    x86simStatus: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:device:x86sim-status",
+      tag: WS_METHODS.deviceX86SimStatus,
+    }),
     list: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:device:list",
       tag: WS_METHODS.deviceList,

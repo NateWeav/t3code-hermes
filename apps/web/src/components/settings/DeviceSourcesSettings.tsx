@@ -16,6 +16,7 @@ import type {
   EasDeviceHostConfig,
   SimlockDeviceHostConfig,
   SshDeviceHostConfig,
+  X86SimDeviceHostConfig,
 } from "@t3tools/contracts/device";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
@@ -60,6 +61,12 @@ import {
   updateSimlockDeviceHosts,
   type SimlockTokenEntry,
 } from "./simlockDeviceHostsSettings.logic";
+import {
+  newX86SimDeviceHost,
+  updateX86SimDeviceHosts,
+  x86simDeviceHostRemoved,
+} from "@t3tools/client-runtime/device/x86sim-device-hosts";
+import { X86SimDeviceHostEditor } from "./X86SimDeviceHostEditor";
 import { useHostConnectionChecks } from "./useHostConnectionChecks";
 
 const deviceHostStatesAtom = environmentAtomList("web-device-host-states", (environmentId) =>
@@ -123,7 +130,14 @@ type Editing =
       /** Where the editor checks the Expo account: an environment that holds the host. */
       readonly environmentId: EnvironmentId;
     }
-  | { readonly kind: "simlock"; readonly host: SimlockDeviceHostConfig; readonly isNew: boolean };
+  | { readonly kind: "simlock"; readonly host: SimlockDeviceHostConfig; readonly isNew: boolean }
+  | {
+      readonly kind: "x86sim";
+      readonly host: X86SimDeviceHostConfig;
+      readonly isNew: boolean;
+      /** Where the editor checks the x86Sim hub: an environment that holds the host. */
+      readonly environmentId: EnvironmentId;
+    };
 
 /** What a configured host is doing on one environment, when it is not simply working. */
 function hostStatus(
@@ -169,6 +183,7 @@ const hostPlatforms = (state: DeviceServiceState | undefined, hostId: string) =>
 export function DeviceSourcesSettings(props: {
   readonly supportsEas: boolean;
   readonly supportsSimlock: boolean;
+  readonly supportsX86Sim: boolean;
 }) {
   const subsection = useSettingsSubsection();
   const gt = useGT();
@@ -199,6 +214,10 @@ export function DeviceSourcesSettings(props: {
       simlockLocked: isManagedSettingPath(
         environment.serverConfig?.managedPolicy,
         "simlockDeviceHosts",
+      ),
+      x86simLocked: isManagedSettingPath(
+        environment.serverConfig?.managedPolicy,
+        "x86simDeviceHosts",
       ),
       state: result ? Option.getOrUndefined(AsyncResult.value(result)) : undefined,
     };
@@ -335,6 +354,31 @@ export function DeviceSourcesSettings(props: {
         })),
       gt`Simlock host not removed everywhere`,
     );
+
+  const x86simMembers = members.filter((member) => !member.x86simLocked);
+  const saveX86Sim = async (
+    host: X86SimDeviceHostConfig,
+    remove: boolean,
+    previous?: X86SimDeviceHostConfig,
+  ) => {
+    const keepToken =
+      previous !== undefined && host.token === previous.token && host.hubUrl === previous.hubUrl;
+    const saved = await write(
+      x86simMembers.map((member) => ({
+        environmentId: member.environmentId,
+        patch: {
+          x86simDeviceHosts: updateX86SimDeviceHosts(
+            member.settings?.x86simDeviceHosts ?? [],
+            host,
+            remove,
+            keepToken,
+          ),
+        },
+      })),
+      remove ? gt`x86Sim host not removed everywhere` : gt`x86Sim host not saved everywhere`,
+    );
+    if (saved) setEditing(null);
+  };
 
   const [testingHosts, setTestingHosts] = useState<ReadonlySet<string>>(new Set());
   const testSsh = async ({ host, members }: DeviceHostGroup) => {
@@ -582,6 +626,63 @@ export function DeviceSourcesSettings(props: {
     }
   }
 
+  if (props.supportsX86Sim) {
+    const x86simHosts = new Map<string, X86SimDeviceHostConfig>();
+    for (const member of members)
+      for (const host of member.settings?.x86simDeviceHosts ?? [])
+        if (!x86simHosts.has(host.id)) x86simHosts.set(host.id, host);
+    for (const host of x86simHosts.values()) {
+      const holders = members.filter((member) =>
+        (member.settings?.x86simDeviceHosts ?? []).some((candidate) => candidate.id === host.id),
+      );
+      const [firstHolder] = holders;
+      if (!firstHolder) continue;
+      const checkOn = (
+        holders.find((member) => member.environmentId === primary?.environmentId) ?? firstHolder
+      ).environmentId;
+      const editable = x86simMembers.some((member) =>
+        (member.settings?.x86simDeviceHosts ?? []).some((candidate) => candidate.id === host.id),
+      );
+      rows.push({
+        key: `x86sim:${host.id}`,
+        shared: true,
+        title: host.label,
+        kind: "x86Sim",
+        description: host.hubUrl.replace(/^https?:\/\//, ""),
+        environments: active.map((member) => {
+          const added = (member.settings?.x86simDeviceHosts ?? []).some(
+            (candidate) => candidate.id === host.id,
+          );
+          if (!added)
+            return { environmentId: member.environmentId, label: member.label, added: false };
+          const status = hostStatus(member.state, host.id, m);
+          return {
+            environmentId: member.environmentId,
+            label: member.label,
+            added: true,
+            platforms: hostPlatforms(member.state, host.id),
+            status:
+              status?.tone === "error" && member.state?.supportsHostRetry
+                ? {
+                    ...status,
+                    action: {
+                      label: gt`Retry`,
+                      run: () => retry(member.environmentId, host.id),
+                    },
+                  }
+                : status,
+          };
+        }),
+        actions: editable
+          ? rowActions(
+              () => setEditing({ kind: "x86sim", host, isNew: false, environmentId: checkOn }),
+              () => void saveX86Sim(host, true),
+            )
+          : null,
+      });
+    }
+  }
+
   const addMenu = (
     <Menu>
       <MenuTrigger
@@ -624,6 +725,21 @@ export function DeviceSourcesSettings(props: {
             }
           >
             <T>Simlock pool</T>
+          </MenuItem>
+        ) : null}
+        {props.supportsX86Sim && x86simMembers.length > 0 ? (
+          <MenuItem
+            onClick={() =>
+              primary &&
+              setEditing({
+                kind: "x86sim",
+                host: newX86SimDeviceHost(randomUUID()),
+                isNew: true,
+                environmentId: primary.environmentId,
+              })
+            }
+          >
+            <T>x86Sim hub</T>
           </MenuItem>
         ) : null}
       </MenuPopup>
@@ -688,6 +804,25 @@ export function DeviceSourcesSettings(props: {
           environments={simlockEnvironments}
           busy={busy}
           onSave={(host, tokens) => void saveSimlock(host, tokens)}
+          onClose={() => setEditing(null)}
+        />
+      ) : editing?.kind === "x86sim" ? (
+        <X86SimDeviceHostEditor
+          key={editing.host.id}
+          environmentId={editing.environmentId}
+          host={editing.host}
+          isNew={editing.isNew}
+          removed={
+            !editing.isNew &&
+            x86simDeviceHostRemoved(
+              members.flatMap((member) =>
+                member.settings ? [member.settings.x86simDeviceHosts ?? []] : [],
+              ),
+              editing.host.id,
+            )
+          }
+          busy={busy}
+          onSave={(host) => void saveX86Sim(host, false, editing.isNew ? undefined : editing.host)}
           onClose={() => setEditing(null)}
         />
       ) : null}

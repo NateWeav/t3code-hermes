@@ -919,9 +919,8 @@ also cancels their automatic resumes and keeps their ends from starting a turn, 
 after a Stop. The session's processes and other sessions' subagents are left alone. The answer is
 `{"stopped": true}` only when none of the session's still runs.
 
-T3 Code sends it on Stop while the session has a background subagent running, before the turn's cancel and
-once more after it, since the turn can launch another in between. Any other answer, or a Hermes without the
-patch, leaves those subagents marked as possibly still running instead of stopped. T3 Code asks only for
+T3 Code sends it on Stop when the session has a background subagent running, once the turn's cancel has
+settled, since until then the turn can launch another. Any other answer, or a Hermes without the patch, leaves those subagents marked as possibly still running instead of stopped. T3 Code asks only for
 subagents it saw launch, so one that outlived a T3 Code restart is not stopped until another runs beside it.
 
 It builds on `acp-active-steering`, whose `ext_method` it extends; apply that first. A session whose turns run

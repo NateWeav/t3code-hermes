@@ -218,8 +218,13 @@ const runMockTurn = (input: {
   readonly afterContinuationUpdates?: ReadonlyArray<MockProcessReport>;
   /** What Hermes reports once it is sent `_hermes/process_stop`. */
   readonly stopReports?: ReadonlyArray<MockProcessReport>;
-  /** Whether Hermes confirms `_hermes/subagents_stop`; absent, it does not know the method. */
-  readonly subagentsStop?: boolean;
+  /** Hermes's answer to `_hermes/subagents_stop`; without `confirms` it does not know the method. */
+  readonly subagentsStop?: {
+    readonly confirms?: boolean;
+    readonly updates: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
+  };
+  /** Stops the first turn once its updates are in, and ends its prompt only when cancelled. */
+  readonly stopFirstTurn?: boolean;
   /** Runs after the first turn ends, before `idleUpdates`: what a caller does between runs. */
   readonly afterTurn?: (input: {
     readonly session: ProviderAdapterSessionRuntime;
@@ -270,6 +275,8 @@ const runMockTurn = (input: {
       extensions.get("_hermes/process")!({ sessionId, ...process });
     const stops: Array<unknown> = [];
     const subagentStops: Array<unknown> = [];
+    const updatesDelivered = yield* Deferred.make<void>();
+    const cancelled = yield* Deferred.make<void>();
     const adapter = yield* makeHermesAdapterV2({
       instanceId,
       settings,
@@ -306,21 +313,26 @@ const runMockTurn = (input: {
                             yield* report(sessionIdSeen!, update);
                           }
                         }),
+                  cancel: Deferred.succeed(cancelled, undefined).pipe(
+                    Effect.andThen(runtime.cancel),
+                  ),
                   request: (method, payload) =>
-                    Effect.suspend(() => {
+                    Effect.gen(function* () {
                       if (method !== "_hermes/subagents_stop") {
-                        return runtime.request(method, payload);
+                        return yield* runtime.request(method, payload);
                       }
                       subagentStops.push(payload);
-                      return input.subagentsStop === undefined
-                        ? Effect.fail(
-                            new EffectAcpErrors.AcpRequestError({
-                              code: -32601,
-                              errorMessage: "Method not found",
-                              method,
-                            }),
-                          )
-                        : Effect.succeed({ stopped: input.subagentsStop });
+                      for (const update of input.subagentsStop?.updates ?? []) {
+                        yield* deliver!({ sessionId: sessionIdSeen!, update });
+                      }
+                      if (input.subagentsStop?.confirms === undefined) {
+                        return yield* new EffectAcpErrors.AcpRequestError({
+                          code: -32601,
+                          errorMessage: "Method not found",
+                          method,
+                        });
+                      }
+                      return { stopped: input.subagentsStop.confirms };
                     }),
                   prompt: () =>
                     Effect.gen(function* () {
@@ -354,6 +366,11 @@ const runMockTurn = (input: {
                         if (runtimeInput.onOutgoingResponse !== undefined) {
                           yield* runtimeInput.onOutgoingResponse(requestId);
                         }
+                      }
+                      if (input.stopFirstTurn === true) {
+                        yield* Deferred.succeed(updatesDelivered, undefined);
+                        yield* Deferred.await(cancelled);
+                        return { stopReason: "cancelled" as const };
                       }
                       return { stopReason: "end_turn" as const };
                     }),
@@ -395,6 +412,23 @@ const runMockTurn = (input: {
       }),
     );
     const untilTerminal = session.events.pipe(
+      Stream.tap((event) =>
+        input.stopFirstTurn === true &&
+        event.type === "provider_turn.updated" &&
+        event.providerTurn.status === "running"
+          ? Deferred.await(updatesDelivered).pipe(
+              Effect.andThen(
+                session.interruptTurn({
+                  providerThread,
+                  providerTurnId: event.providerTurn.id,
+                  requestRuntimeRestart: true,
+                }),
+              ),
+              Effect.orDie,
+              Effect.forkScoped,
+            )
+          : Effect.void,
+      ),
       Stream.tap((event) =>
         event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending"
           ? session
@@ -1673,22 +1707,21 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
 
   // They run in the Hermes gateway, which neither the turn's cancel nor its viewer's exit reaches.
   it.effect.each([
+    { name: "reads as stopped once Hermes confirms it", confirms: true, status: "interrupted" },
     {
-      name: "reads as stopped once Hermes confirms it",
-      subagentsStop: true,
+      name: "reads as stopped once Hermes confirms it, with the turn still running",
+      confirms: true,
+      running: true,
       status: "interrupted",
     },
-    {
-      name: "never reads as stopped while Hermes says one runs",
-      subagentsStop: false,
-      status: "idle",
-    },
+    { name: "never reads as stopped while Hermes says one runs", confirms: false, status: "idle" },
     { name: "never reads as stopped without the patch", status: "idle" },
   ] as const)("a background subagent $name on Stop", (row) =>
     Effect.gen(function* () {
       const dispatched = delegationFixture.cases.find((item) => item.name === "dispatched")!;
       const settled = yield* Deferred.make<OrchestrationV2Subagent>();
-      const { subagentStops, sessionId } = yield* runMockTurn({
+      const running = "running" in row;
+      const { events, subagentStops, sessionId } = yield* runMockTurn({
         name: `subagent-stop-${row.name.replaceAll(" ", "-")}`,
         mockEnvironment: {},
         // As the driver wires it: without a sink nothing outlives the turn.
@@ -1697,9 +1730,31 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
           { ...dispatched.start, rawInput: dispatched.args } as EffectAcpSchema.SessionUpdate,
           { ...dispatched.complete, rawOutput: dispatched.result } as EffectAcpSchema.SessionUpdate,
         ],
-        ...("subagentsStop" in row ? { subagentsStop: row.subagentsStop } : {}),
+        stopFirstTurn: running,
+        subagentsStop: {
+          ...("confirms" in row ? { confirms: row.confirms } : {}),
+          // Hermes sends each child's end ahead of its answer.
+          updates: !("confirms" in row && row.confirms)
+            ? []
+            : [
+                {
+                  sessionUpdate: "tool_call_update",
+                  toolCallId: dispatched.start.toolCallId,
+                  status: "in_progress",
+                  rawOutput: {
+                    hermesDelegation: {
+                      event: "subagent.complete",
+                      subagent_id: "sa-0-test1234",
+                      task_index: 0,
+                      status: "interrupted",
+                    },
+                  },
+                },
+              ],
+        },
         afterTurn: ({ session, providerThread, events }) =>
           Effect.gen(function* () {
+            if (running) return;
             const turn = events.findLast((event) => event.type === "provider_turn.updated");
             assert(turn?.type === "provider_turn.updated");
             // The turn goes on settling past its terminal event.
@@ -1717,7 +1772,9 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
             yield* Deferred.succeed(settled, ended.value.subagent);
           }).pipe(Effect.orDie),
       });
-      const subagent = yield* Deferred.await(settled);
+      const last = events.findLast((event) => event.type === "subagent.updated");
+      assert(last?.type === "subagent.updated");
+      const subagent = running ? last.subagent : yield* Deferred.await(settled);
       assert.deepEqual(subagentStops, [{ sessionId }]);
       assert.equal(subagent.status, row.status);
       assert.equal(

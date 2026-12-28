@@ -296,6 +296,8 @@ export function makeHermesDelegation() {
   const spawnedTasks = new Map<string, SpawnedTask>();
   // Continue calls by call id: frames after the run settled carry no rawInput.
   const continuations = new Map<string, { readonly subagentId: string; readonly prompt: string }>();
+  // Calls that asked for the background: a Stop can come before Hermes says it dispatched them.
+  const backgroundCalls = new Map<string, true>();
   // Subagents a continue call runs again: Hermes always runs those in the background.
   const continuedTasks = new Map<string, true>();
   const lineages = new Map<string, Lineage>();
@@ -323,6 +325,9 @@ export function makeHermesDelegation() {
       children = remember(launches, tool.toolCallId, startChildren(tool));
     }
     const args = record(tool.data.rawInput);
+    if (children !== undefined && args.background === true) {
+      remember(backgroundCalls, tool.toolCallId, true);
+    }
     const named = text(args.subagent_id);
     const message = text(args.message);
     if (args.action === "continue" && named !== undefined && message !== undefined) {
@@ -369,7 +374,7 @@ export function makeHermesDelegation() {
     isDetached: (nativeTaskId: string): boolean => {
       const toolCallId = /^(.*):(?:task|subagent):[^:]*$/s.exec(nativeTaskId)?.[1];
       if (toolCallId === undefined) return false;
-      if (dispatched.has(toolCallId)) return true;
+      if (dispatched.has(toolCallId) || backgroundCalls.has(toolCallId)) return true;
       const open = lineages.get(toolCallId)?.open;
       let id: string | undefined = nativeTaskId;
       for (let hops = 0; id !== undefined && hops <= (open?.size ?? 0); hops++) {

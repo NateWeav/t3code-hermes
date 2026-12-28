@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -245,6 +246,16 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       ),
     );
 
+    // The interval leaves a working Hermes alone, so a session that cannot start looks again. One
+    // send retries its start several times: one check covers them all.
+    const checkAfterFailedStart = snapshot.getSnapshot.pipe(
+      Effect.flatMap((current) =>
+        shouldRefreshHermesProviderOnInterval(current) ? Effect.void : snapshot.refresh,
+      ),
+      Semaphore.makeUnsafe(1).withPermitsIfAvailable(1),
+      Effect.ignoreCause({ log: true }),
+    );
+
     return {
       instanceId,
       driverKind: DRIVER_KIND,
@@ -255,18 +266,10 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       snapshot,
       orchestrationAdapter: {
         ...orchestrationAdapter,
-        // The interval leaves a working Hermes alone, so a session that cannot start looks again.
         openSession: (sessionInput) =>
           orchestrationAdapter
             .openSession(sessionInput)
-            .pipe(
-              Effect.tapError(() =>
-                snapshot.refresh.pipe(
-                  Effect.ignoreCause({ log: true }),
-                  Effect.forkIn(providerScope),
-                ),
-              ),
-            ),
+            .pipe(Effect.tapError(() => checkAfterFailedStart.pipe(Effect.forkIn(providerScope)))),
       },
       textGeneration,
     } satisfies ProviderInstance;

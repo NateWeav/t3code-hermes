@@ -108,6 +108,44 @@ it.layer(testLayer)("HermesDriver", (it) => {
     ),
   );
 
+  it.effect.skipIf(windowsHost)("runs a `~` command and shares threads by home", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { tempDir, launcher } = yield* makeHermesInstall({ gitCheckout: true });
+      const work = path.join(tempDir, "work");
+      const linked = path.join(tempDir, "linked");
+      yield* fs.makeDirectory(work);
+      yield* fs.symlink(work, linked);
+      const create = (instanceId: string, homePath: string, variable?: string) =>
+        HermesDriver.create({
+          instanceId: ProviderInstanceId.make(instanceId),
+          displayName: undefined,
+          enabled: false,
+          environment:
+            variable === undefined
+              ? []
+              : [{ name: "HERMES_HOME", value: variable, sensitive: false }],
+          config: { ...HermesDriver.defaultConfig(), binaryPath: "~/bin/hermes", homePath },
+        }).pipe(Effect.provideService(HostProcess.HomeDirectory, tempDir));
+
+      const folder = yield* create("hermes-folder", "~/work", "/elsewhere");
+      const { update } = yield* folder.snapshot.resolveMaintenance();
+      expect(update?.executable).toBe(launcher);
+      // The config folder wins over the variable.
+      expect(update?.env?.HERMES_HOME).toBe(work);
+
+      const variable = yield* create("hermes-variable", "", "~/linked");
+      const other = yield* create("hermes-other", "~/other");
+      const { continuationKey } = folder.continuationIdentity;
+      expect(variable.continuationIdentity.continuationKey).toBe(continuationKey);
+      expect(other.continuationIdentity.continuationKey).not.toBe(continuationKey);
+    }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),
+      Effect.scoped,
+    ),
+  );
+
   it.effect.skipIf(windowsHost)("stays manual-only for an install that is not a git checkout", () =>
     Effect.gen(function* () {
       const { launcher } = yield* makeHermesInstall({ gitCheckout: false });

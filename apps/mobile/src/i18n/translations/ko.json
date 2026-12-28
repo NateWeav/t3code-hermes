@@ -7239,6 +7239,7 @@
   "3c7a5cdba2f0ac13": "실행할 프로그램의 이름 또는 전체 경로입니다.",
   "04e7b762ed2c5c71": "Codex가 설정, 로그인 정보, 세션을 저장하는 위치입니다. CODEX_HOME를 설정합니다.",
   "742e4ad73b370b2e": "Claude가 설정, 로그인 정보, 세션을 저장하는 위치입니다. CLAUDE_CONFIG_DIR를 설정합니다.",
+  "fa9ae8ab5f0538ec": "Hermes가 설정, 로그인 정보, 세션을 저장하는 위치입니다. HERMES_HOME를 설정합니다.",
   "73cd3de8811baafb": "두 번째 계정용 별도 로그인입니다.",
   "a11d4aaba4b92904": "codex app-server에 전달할 추가 인수입니다.",
   "fd8cd77752d4afdb": "claude에 전달할 추가 인수입니다.",

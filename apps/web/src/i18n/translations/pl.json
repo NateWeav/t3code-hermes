@@ -10457,6 +10457,7 @@
   "3c7a5cdba2f0ac13": "Program do uruchomienia: nazwa lub pełna ścieżka.",
   "04e7b762ed2c5c71": "Tu Codex przechowuje ustawienia, dane logowania i sesje. Ustawia CODEX_HOME.",
   "742e4ad73b370b2e": "Tu Claude przechowuje ustawienia, dane logowania i sesje. Ustawia CLAUDE_CONFIG_DIR.",
+  "fa9ae8ab5f0538ec": "Tu Hermes przechowuje ustawienia, dane logowania i sesje. Ustawia HERMES_HOME.",
   "73cd3de8811baafb": "Osobne logowanie dla drugiego konta.",
   "a11d4aaba4b92904": "Dodatkowe argumenty dla codex app-server.",
   "fd8cd77752d4afdb": "Dodatkowe argumenty dla claude.",

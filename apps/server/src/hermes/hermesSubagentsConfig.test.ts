@@ -3,8 +3,11 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { writeHermesT3SubagentsOnly } from "./hermesSubagentsConfig.ts";
+import { makeHermesT3SubagentsSync, writeHermesT3SubagentsOnly } from "./hermesSubagentsConfig.ts";
 
 const withConfig = (contents: string | null) =>
   Effect.gen(function* () {
@@ -97,6 +100,49 @@ describe("writeHermesT3SubagentsOnly", () => {
         { _tag: "unsupported" },
       );
       assert.strictEqual(yield* scalar.read, "agent:\n  disabled_toolsets: web, memory\n");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("makeHermesT3SubagentsSync", () => {
+  it.effect("restores delegation once no running instance of a home wants it off", () =>
+    Effect.gen(function* () {
+      const original = "agent:\n  max_turns: 80\n";
+      const shared = yield* withConfig(original);
+      const own = yield* withConfig("agent:\n  disabled_toolsets:\n    - delegation\n");
+      const path = yield* Path.Path;
+      const userHome = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const sync = makeHermesT3SubagentsSync();
+      const hermes = (configFile: string, enabled: boolean, t3SubagentsOnly: boolean) => ({
+        driver: ProviderDriverKind.make("hermes"),
+        enabled,
+        config: { homePath: path.dirname(configFile), t3SubagentsOnly },
+      });
+      const apply = (instances: Record<string, ReturnType<typeof hermes>>) =>
+        sync({
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: Object.fromEntries(
+            Object.entries(instances).map(([id, instance]) => [
+              ProviderInstanceId.make(id),
+              instance,
+            ]),
+          ),
+        }).pipe(Effect.provideService(HostProcess.HomeDirectory, userHome));
+      const on = hermes(shared.configFile, true, true);
+
+      // An instance that is off shares the home and does not undo it.
+      yield* apply({ work: on, spare: hermes(shared.configFile, false, false) });
+      assert.include(yield* shared.read, "- delegation # managed by T3 Code");
+
+      yield* apply({ work: hermes(shared.configFile, false, true) });
+      assert.strictEqual(yield* shared.read, original);
+
+      yield* apply({ work: on, mine: hermes(own.configFile, true, true) });
+      assert.include(yield* shared.read, "- delegation # managed by T3 Code");
+      yield* apply({});
+      assert.strictEqual(yield* shared.read, original);
+      // The user's own entry stays.
+      assert.include(yield* own.read, "- delegation");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

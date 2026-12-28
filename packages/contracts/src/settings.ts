@@ -1080,6 +1080,14 @@ export const HermesSettings = makeProviderSettingsSchema(
         providerSettingsForm: { placeholder: "hermes", clearWhenEmpty: "omit" },
       }),
     ),
+    homePath: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Config folder",
+        description: "Where Hermes keeps its settings, sign-in and sessions. Sets HERMES_HOME.",
+        providerSettingsForm: { placeholder: "~/.hermes", clearWhenEmpty: "omit" },
+      }),
+    ),
     customModels: Schema.Array(Schema.String).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
@@ -1094,7 +1102,7 @@ export const HermesSettings = makeProviderSettingsSchema(
       }),
     ),
   },
-  { order: ["binaryPath", "t3SubagentsOnly"] },
+  { order: ["binaryPath", "homePath", "t3SubagentsOnly"] },
 );
 export type HermesSettings = typeof HermesSettings.Type;
 

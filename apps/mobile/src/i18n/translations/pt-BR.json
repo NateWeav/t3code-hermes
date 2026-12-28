@@ -7923,6 +7923,7 @@
   "3c7a5cdba2f0ac13": "Programa a executar, como nome ou caminho completo.",
   "04e7b762ed2c5c71": "Onde o Codex guarda as configurações, o login e as sessões. Define CODEX_HOME.",
   "742e4ad73b370b2e": "Onde o Claude guarda as configurações, o login e as sessões. Define CLAUDE_CONFIG_DIR.",
+  "fa9ae8ab5f0538ec": "Onde o Hermes guarda as configurações, o login e as sessões. Define HERMES_HOME.",
   "73cd3de8811baafb": "Login separado para uma segunda conta.",
   "a11d4aaba4b92904": "Argumentos adicionais para codex app-server.",
   "fd8cd77752d4afdb": "Argumentos adicionais para claude.",

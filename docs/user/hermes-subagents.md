@@ -39,8 +39,10 @@ approval.
 - The setting turns off Hermes's `delegation` toolset in your Hermes `config.yaml`. That file is
   shared with the `hermes` command line and gateway, so Hermes's own subagents are off there too
   while the setting is on.
-- Turning it off removes only the entry T3 Code added. If you disabled `delegation` yourself, it
-  stays disabled.
+- Turning it off, turning Hermes off, or removing it from T3 Code removes only the entry T3 Code
+  added. If you disabled `delegation` yourself, it stays disabled.
+- If several Hermes accounts share a config folder, the setting stays on there while any of them
+  that is turned on uses it.
 - It applies from the next Hermes session. A conversation already in progress keeps the tools it
   started with.
 - A config file that cannot be read is never overwritten. If `agent.disabled_toolsets` is written as

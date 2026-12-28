@@ -275,6 +275,7 @@ import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as HermesChatHubService from "./hermes/HermesChatHubService.ts";
 import * as HermesKanbanService from "./hermes/HermesKanbanService.ts";
 import * as HermesPatchService from "./hermes/HermesPatchService.ts";
+import * as HermesSubagentsConfig from "./hermes/hermesSubagentsConfig.ts";
 import * as HindsightAgentMemory from "./integrations/hindsight/HindsightAgentMemory.ts";
 import * as HindsightService from "./integrations/hindsight/HindsightService.ts";
 import * as PaperclipService from "./integrations/paperclip/PaperclipService.ts";
@@ -935,6 +936,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       ),
     ),
   ),
+  HermesSubagentsConfig.layer,
   // Fork: starts the Hermes watchers. The same layer objects as the bare
   // layers above, so memoization means each `start` runs the served instance.
   // HermesRunService.start had no call site before this: the run watcher was

@@ -2460,6 +2460,13 @@ it.layer(
       config: { homePath: "/configured/claude" },
       expectedHome: "/configured/claude",
     },
+    {
+      name: "Hermes home",
+      driver: "hermes",
+      variable: "HERMES_HOME",
+      config: { homePath: "/configured/hermes" },
+      expectedHome: "/configured/hermes",
+    },
   ])("prefers $name over the instance environment", ({ driver, variable, config, expectedHome }) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;

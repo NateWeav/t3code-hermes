@@ -6,7 +6,7 @@ import * as NodeChildProcess from "node:child_process";
 import { withTerminalLease } from "../workspace/workspaceLease.ts";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ResourceMonitorProcessTableEntry } from "@t3tools/contracts/resourceTelemetry";
-import { ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
+import { ClaudeSettings, CodexSettings, HermesSettings } from "@t3tools/contracts/settings";
 import {
   DEFAULT_TERMINAL_ID,
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
@@ -87,6 +87,7 @@ import {
   resolveCodexHomeLayout,
   withCodexSqliteHome,
 } from "../provider/Drivers/CodexHomeLayout.ts";
+import { resolveHermesLaunch } from "../hermes/hermesLaunch.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -158,6 +159,7 @@ const TERMINAL_ENV_BLOCKLIST = new Set([
 const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
 const MAX_TERMINAL_LABEL_LENGTH = 128;
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
+const decodeHermesSettings = Schema.decodeUnknownOption(HermesSettings);
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
 
 class TerminalSubprocessCheckError extends Schema.TaggedError<TerminalSubprocessCheckError>()(
@@ -2319,6 +2321,15 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     if (Option.isSome(config)) {
       resolved = yield* makeClaudeEnvironment(config.value, resolved).pipe(
         Effect.provideService(Path.Path, input.path),
+      );
+    }
+  } else if (instance.driver === "hermes") {
+    const config = decodeHermesSettings(instance.config ?? {});
+    if (Option.isSome(config)) {
+      resolved = yield* mergeProviderInstanceEnvironment(
+        resolveHermesLaunch(config.value, instance.environment, yield* HostProcess.HomeDirectory)
+          .environment,
+        input.env ?? {},
       );
     }
   }

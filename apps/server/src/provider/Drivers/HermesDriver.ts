@@ -13,11 +13,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../../config.ts";
+import { canonicalHermesHome } from "../../hermes/hermesCronState.ts";
 import { prefetchHermesReleaseTag } from "../../hermes/hermesFastUpdate.ts";
 import { readHermesComposerSkills } from "../../hermes/hermesComposerSkills.ts";
+import { resolveHermesLaunch } from "../../hermes/hermesLaunch.ts";
 import { HERMES_UPDATE_LOCK_KEY, resolveHermesGitCheckout } from "../../hermes/hermesPatches.ts";
 import { makeHermesPatchAdvisoryReader } from "../../hermes/hermesPatchAdvisory.ts";
-import { applyHermesT3SubagentsOnly } from "../../hermes/hermesSubagentsConfig.ts";
 import { makeHermesTextGeneration } from "../../textGeneration/HermesTextGeneration.ts";
 import { hermesUsageReader, type HermesUsageReaderEnv } from "../../usage/usageHermes.ts";
 import {
@@ -25,6 +26,7 @@ import {
   type HermesAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/HermesAdapterV2.ts";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { ProviderDriverError } from "../Errors.ts";
 import {
@@ -36,7 +38,7 @@ import {
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import {
-  defaultProviderContinuationIdentity,
+  type ProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
@@ -134,9 +136,9 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
     instanceId,
     displayName,
     accentColor,
-    environment,
+    environment: instanceEnvironment,
     enabled,
-    config,
+    config: instanceConfig,
   }) {
     const random = yield* SecureRandom.SecureRandom;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -145,13 +147,20 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
     const providerScope = yield* Scope.Scope;
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+    const { config, environment } = resolveHermesLaunch(
+      instanceConfig,
+      instanceEnvironment,
+      yield* HostProcess.HomeDirectory,
+    );
     const processEnv = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment),
     );
-    const continuationIdentity = defaultProviderContinuationIdentity({
+    // Sessions live in the home's `state.db`, so instances that share a home resume each other's
+    // threads. The key is never stored, so threads from before it named the home still resume.
+    const continuationIdentity: ProviderContinuationIdentity = {
       driverKind: DRIVER_KIND,
-      instanceId,
-    });
+      continuationKey: `hermes:home:${yield* canonicalHermesHome(processEnv)}`,
+    };
     const stampIdentity = withInstanceIdentity({
       instanceId,
       displayName,
@@ -159,11 +168,6 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       continuationGroupKey: continuationIdentity.continuationKey,
     });
     const effectiveConfig = { ...config, enabled } satisfies HermesSettings;
-    // Instances rebuild on every settings change, so this is where the toggle lands.
-    yield* applyHermesT3SubagentsOnly({
-      environment: processEnv,
-      enabled: config.t3SubagentsOnly,
-    });
     const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
       resolveProviderMaintenanceCapabilitiesEffect(UPDATE, {
         binaryPath: effectiveConfig.binaryPath,

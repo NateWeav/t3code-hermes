@@ -5,15 +5,31 @@
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import type * as Path from "effect/Path";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  HermesSettings,
+  resolveProviderInstanceEnabled,
+  type ServerSettings,
+} from "@t3tools/contracts/settings";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { resolveHermesReasoningPaths } from "./hermesReasoning.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
+import * as ServerSettingsService from "../serverSettings.ts";
+import { canonicalHermesHome } from "./hermesCronState.ts";
+import { resolveHermesLaunch } from "./hermesLaunch.ts";
 
 const PATH = ["agent", "disabled_toolsets"] as const;
 const TOOLSET = "delegation";
+const decodeHermesSettings = Schema.decodeUnknownOption(HermesSettings);
 const MARKER = " managed by T3 Code (Use T3 Code subagents only)";
 
 type HermesSubagentsConfigOutcome =
@@ -84,18 +100,83 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
   return { _tag: "written" } as const;
 });
 
-/** Applies the setting to the instance's `HERMES_HOME`; never fails the caller. */
-export const applyHermesT3SubagentsOnly = Effect.fn(
-  "hermesSubagentsConfig.applyHermesT3SubagentsOnly",
-)(function* (input: { readonly environment: NodeJS.ProcessEnv; readonly enabled: boolean }) {
-  const { configFile } = resolveHermesReasoningPaths(input.environment);
-  const outcome = yield* writeHermesT3SubagentsOnly({ configFile, enabled: input.enabled });
-  if (outcome._tag !== "written" && outcome._tag !== "unchanged") {
-    yield* Effect.logWarning("Could not update Hermes's subagent setting in config.yaml.", {
-      outcome: outcome._tag,
-      ...("detail" in outcome ? { detail: outcome.detail } : {}),
+/**
+ * Whether delegation should be off in each Hermes instance's `config.yaml`. Instances can share a
+ * home, so one that is off or has the setting off does not undo it for another that runs.
+ */
+const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")(function* (
+  settings: ServerSettings,
+) {
+  const path = yield* Path.Path;
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  const wanted = new Map<string, boolean>();
+  for (const [instanceId, instance] of Object.entries(deriveProviderInstanceConfigMap(settings))) {
+    if (instance.driver !== "hermes") continue;
+    const config = decodeHermesSettings(instance.config ?? {});
+    if (Option.isNone(config)) continue;
+    const { environment } = resolveHermesLaunch(config.value, instance.environment, homeDirectory);
+    const home = environment.findLast(({ name }) => name === "HERMES_HOME");
+    // A home behind an unread secret reference is unknown, not the default one.
+    if (home !== undefined && typeof home.value !== "string") continue;
+    const configFile = path.join(
+      yield* canonicalHermesHome(yield* mergeProviderInstanceEnvironment(environment)),
+      "config.yaml",
+    );
+    const runs =
+      resolveProviderInstanceEnabled(instance) ||
+      Object.values(settings.projectSettingsOverrides).some(
+        (project) =>
+          project.providerInstances?.[ProviderInstanceId.make(instanceId)]?.enabled === true,
+      );
+    wanted.set(
       configFile,
-    });
+      wanted.get(configFile) === true || (runs && config.value.t3SubagentsOnly),
+    );
   }
-  return outcome;
+  return wanted;
 });
+
+/** Brings every `config.yaml` in line with the settings, and restores one no instance uses now. */
+export const makeHermesT3SubagentsSync = () => {
+  const applied = new Map<string, boolean>();
+  return Effect.fn("hermesSubagentsConfig.sync")(function* (settings: ServerSettings) {
+    const wanted = yield* wantedByConfigFile(settings);
+    for (const configFile of applied.keys()) {
+      if (!wanted.has(configFile)) wanted.set(configFile, false);
+    }
+    for (const [configFile, enabled] of wanted) {
+      if (applied.get(configFile) === enabled) continue;
+      const outcome = yield* writeHermesT3SubagentsOnly({ configFile, enabled });
+      if (outcome._tag === "written" || outcome._tag === "unchanged") {
+        applied.set(configFile, enabled);
+        continue;
+      }
+      yield* Effect.logWarning("Could not update Hermes's subagent setting in config.yaml.", {
+        outcome: outcome._tag,
+        ...("detail" in outcome ? { detail: outcome.detail } : {}),
+        configFile,
+      });
+    }
+  });
+};
+
+export const layer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const settings = yield* ServerSettingsService.ServerSettingsService;
+    const sync = makeHermesT3SubagentsSync();
+    const changes = yield* settings.subscribeChanges;
+    yield* Stream.concat(Stream.make(undefined), changes).pipe(
+      Stream.runForEach(() =>
+        settings.getSettings.pipe(
+          Effect.flatMap(sync),
+          Effect.catch((error) =>
+            Effect.logWarning("Could not read settings for Hermes's subagent setting.", {
+              errorTag: error._tag,
+            }),
+          ),
+        ),
+      ),
+      Effect.forkScoped,
+    );
+  }),
+);

@@ -13,7 +13,11 @@ import {
   type HindsightAgentStatus,
   type HindsightAgentTarget,
 } from "@t3tools/contracts/hindsight";
-import { type ServerSettings, resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import {
+  HermesSettings,
+  type ServerSettings,
+  resolveProviderInstanceEnabled,
+} from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { CommandAvailability } from "@t3tools/shared/shell";
 import * as Context from "effect/Context";
@@ -21,6 +25,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -31,6 +36,7 @@ import { isMap, parseDocument } from "yaml";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as ServerConfig from "../../config.ts";
 import { resolveEnabledHermesInstance, resolveHermesHome } from "../../hermes/hermesCronState.ts";
+import { resolveHermesLaunch } from "../../hermes/hermesLaunch.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { deriveProviderInstanceConfigMap } from "../../provider/ProviderInstanceRegistryHydration.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -319,6 +325,8 @@ interface PresentAgent {
   readonly hermesHome: string | null;
 }
 
+const decodeHermesSettings = Schema.decodeUnknownOption(HermesSettings);
+
 /** Inputs a pass depends on; a settings change that leaves this alone is skipped. */
 function reconcileKey(settings: ServerSettings): string {
   const instances = Object.entries(deriveProviderInstanceConfigMap(settings)).filter(
@@ -533,15 +541,18 @@ export const make = Effect.fn("HindsightAgentMemory.make")(function* (
         const otherHomes: Array<string> = [];
         for (const [instanceId, instance] of instances) {
           if (
-            instanceId !== hermes.instanceId &&
-            instance.driver === "hermes" &&
-            resolveProviderInstanceEnabled(instance) &&
-            hermesHomeOf(
-              yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
-            ) !== hermesHome
+            instanceId === hermes.instanceId ||
+            instance.driver !== "hermes" ||
+            !resolveProviderInstanceEnabled(instance)
           ) {
-            otherHomes.push(instanceId);
+            continue;
           }
+          const config = decodeHermesSettings(instance.config ?? {});
+          const environment = Option.isSome(config)
+            ? resolveHermesLaunch(config.value, instance.environment, homeDir).environment
+            : instance.environment;
+          const otherEnv = yield* mergeProviderInstanceEnvironment(environment, hostEnvironment);
+          if (hermesHomeOf(otherEnv) !== hermesHome) otherHomes.push(instanceId);
         }
         present.push({ target: "hermes", customHomeInstances: otherHomes, hermesHome });
       }

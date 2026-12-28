@@ -2973,9 +2973,11 @@ export const layer: Layer.Layer<
         if (rejectedHistory && (yield* hasPendingWork(providerThread))) {
           return yield* failForPendingWork;
         }
-        // The kept turns reached this session only as a summary inside a prompt since taken back.
+        // The kept turns reached this session only as a summary inside a prompt since taken back,
+        // and nothing resends it, as a fork's history is.
         const summaryRewound = projection.contextHandoffs.some(
           (handoff) =>
+            !isPendingForRun(handoff, true) &&
             handoff.toProviderThreadId === providerThread.id &&
             handoff.strategy === "full_thread_summary" &&
             handoff.delivery === undefined &&

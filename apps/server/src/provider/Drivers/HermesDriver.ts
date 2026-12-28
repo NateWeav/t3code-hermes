@@ -198,8 +198,12 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
+      // Each check boots a full `hermes acp` and opens a session, so only an unhealthy one repeats.
+      refreshOnInterval: (current) => current.status !== "ready",
       initialSnapshot: (settings) =>
-        buildInitialHermesProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
+        buildInitialHermesProviderSnapshot(settings.provider, processEnv).pipe(
+          Effect.map(stampIdentity),
+        ),
       checkProvider,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(

@@ -255,11 +255,13 @@ describe("HermesPatchService", () => {
         assert.strictEqual(started.gateway?.state, "restarting");
         yield* Effect.yieldNow;
         assert.include(NodeFS.readFileSync(pidFile, "utf8"), "4242");
+        assert.isTrue((yield* service.gatewayRestartStatus).restarting);
 
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(update);
         yield* service.awaitGatewayRestart;
         assert.include(NodeFS.readFileSync(pidFile, "utf8"), "5151");
+        assert.isFalse((yield* service.gatewayRestartStatus).restarting);
       }).pipe(withInstance(binaryPath, home));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

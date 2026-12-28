@@ -5315,6 +5315,7 @@ const layerHermesWsRpc = HermesServerWsRpcGroup.toLayer(
       [WS_METHODS.hermesPatchRevert]: (input) => hermesPatches.revert(input),
       [WS_METHODS.hermesPatchUpdateHermes]: () => hermesPatches.updateHermes,
       [WS_METHODS.hermesGatewayRestart]: () => hermesPatches.restartGateway,
+      [WS_METHODS.hermesGatewayRestartStatus]: () => hermesPatches.gatewayRestartStatus,
       [WS_METHODS.hindsightListBanks]: (input) => hindsight.listBanks(input),
       [WS_METHODS.hindsightBrowse]: (input) => hindsight.browse(input),
       [WS_METHODS.hindsightRecall]: (input) => hindsight.recall(input),

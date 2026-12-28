@@ -27,14 +27,12 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { useContext, useEffect } from "react";
+import { useContext } from "react";
 
 import { toastManager } from "../components/ui/toast";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 import { useAtomCommand } from "./use-atom-command";
-
-const GATEWAY_RESTART_POLL_MS = 2_000;
 
 const CHANGED_DESCRIPTION =
   "New Hermes sessions pick this up. Running sessions keep what they had.";
@@ -78,18 +76,6 @@ const patchesQuery = (environmentId: EnvironmentId) =>
 
 export const isHermesPatchWorkBusy = (work: HermesPatchWork) =>
   work.changing !== null || work.applyingAll || work.updating;
-
-const startGatewayPolling = (
-  registry: AtomRegistry.AtomRegistry,
-  environmentIds: ReadonlyArray<EnvironmentId>,
-) => {
-  if (environmentIds.length === 0) return;
-  // The restart runs on the server after the request returns; re-read until it is done.
-  const timer = window.setInterval(() => {
-    for (const environmentId of environmentIds) registry.refresh(patchesQuery(environmentId));
-  }, GATEWAY_RESTART_POLL_MS);
-  return () => window.clearInterval(timer);
-};
 
 /**
  * Re-reads the checkout and settles once that read lands. Work stays marked
@@ -205,7 +191,7 @@ function useHermesPatchActions() {
     setWork(environmentId, { requestingRestart: false });
   };
 
-  return { registry, change, applyAll, updateHermes, restartGateway, refresh };
+  return { change, applyAll, updateHermes, restartGateway, refresh };
 }
 
 type ApplyAllOutcome = NonNullable<
@@ -243,17 +229,6 @@ export function useHermesPatches(environmentId: EnvironmentId | null) {
   const query = useEnvironmentQuery(environmentId === null ? null : patchesQuery(environmentId));
   const actions = useHermesPatchActions();
   const work = useAtomValue(environmentId === null ? IDLE_WORK_ATOM : patchWorkAtom(environmentId));
-  const restarting = query.data?.gateway?.state === "restarting";
-  const { registry } = actions;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers gateway restart polling in the action registry until the restart ends or unmount
-  useEffect(
-    () =>
-      environmentId !== null && restarting
-        ? startGatewayPolling(registry, [environmentId])
-        : undefined,
-    [environmentId, restarting, registry],
-  );
 
   const change = async (patchId: HermesPatchId, direction: "apply" | "remove") => {
     if (environmentId === null) return;
@@ -357,18 +332,6 @@ export function useHermesPatchesEverywhere(
 ) {
   const devices = useAtomValue(patchesEverywhereAtom(JSON.stringify(environmentIds)));
   const actions = useHermesPatchActions();
-  const { registry } = actions;
-  const restartingKey = JSON.stringify(
-    devices
-      .filter((device) => device.snapshot?.gateway?.state === "restarting")
-      .map((device) => device.environmentId),
-  );
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers gateway restart polling for every restarting device until those restarts end or unmount
-  useEffect(
-    () => startGatewayPolling(registry, JSON.parse(restartingKey) as EnvironmentId[]),
-    [restartingKey, registry],
-  );
 
   const changeEverywhere = async (patchId: HermesPatchId, direction: "apply" | "remove") => {
     const targets = hermesPatchTargets(

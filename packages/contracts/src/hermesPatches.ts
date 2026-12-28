@@ -155,6 +155,12 @@ export const describeParkedHermesEdits = (stash: string) =>
 export const HermesGatewayRestartInput = Schema.Struct({});
 export type HermesGatewayRestartInput = typeof HermesGatewayRestartInput.Type;
 
+export const HermesGatewayRestartStatusInput = Schema.Struct({});
+
+/** Whether this server is still restarting the gateway: cheap to poll, unlike the snapshot. */
+export const HermesGatewayRestartStatus = Schema.Struct({ restarting: Schema.Boolean });
+export type HermesGatewayRestartStatus = typeof HermesGatewayRestartStatus.Type;
+
 export class HermesPatchError extends Schema.TaggedError<HermesPatchError>()("HermesPatchError", {
   reason: Schema.Literals(["unavailable", "unknownPatch", "wrongState", "commandFailed"]),
   /** Stable, bounded description. The underlying failure travels in `cause`. */

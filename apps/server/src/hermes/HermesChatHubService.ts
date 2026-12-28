@@ -54,7 +54,7 @@ import {
 } from "./hermesChatSeen.ts";
 import { isoFromSeconds } from "./hermesRunTranscript.ts";
 import {
-  readHermesChatChannels,
+  makeHermesChatReader,
   readHermesChatTranscript,
   type HermesChatChannelsRow,
 } from "./hermesChatState.ts";
@@ -238,6 +238,7 @@ const make = Effect.gen(function* () {
   /** Cards each thread already holds: item id → activity key. Seeded from the projection. */
   const writtenCards = new Map<ThreadId, Map<string, string>>();
   let unreadCounter = 0;
+  const chats = makeHermesChatReader();
 
   // A missing or unreadable file means no links, the quiet side.
   const restorePersistedLinks = Effect.gen(function* () {
@@ -324,16 +325,15 @@ const make = Effect.gen(function* () {
     return { settings, home: resolveHermesHome(environment) as string | null };
   });
 
+  const readChannels = (dbPath: string) =>
+    Effect.map(Clock.currentTimeMillis, (nowMs) =>
+      chats.channels(dbPath, { sinceSeconds: nowMs / 1000 - HUB_WINDOW_SECONDS, nowMs }),
+    );
+
   const channelsWindow = Effect.fn("HermesChatHubService.channelsWindow")(function* (
     home: string,
   ): Effect.fn.Return<readonly HermesChatChannelsRow[]> {
-    const nowSeconds = (yield* Clock.currentTimeMillis) / 1000;
-    const rows = yield* Effect.sync(() =>
-      readHermesChatChannels(path.join(home, "state.db"), {
-        sinceSeconds: nowSeconds - HUB_WINDOW_SECONDS,
-      }),
-    );
-    return rows ?? [];
+    return (yield* readChannels(path.join(home, "state.db"))) ?? [];
   });
 
   /** Manual links only, for when Hermes is off and nothing can be derived. */
@@ -410,14 +410,17 @@ const make = Effect.gen(function* () {
     if (context === null) return { availability: "unavailable" as const, conversations: [] };
     if (context.home === null) return { availability: "hermes-off" as const, conversations: [] };
     const home = context.home;
+    const hubs = context.settings.integrations.hermesHubs;
+    // Clients poll this for every visible thread, and most have nothing that could link one.
+    const linkable =
+      hubs.some((hub) => hub.threadId === input.threadId && hub.autoLink) ||
+      [...manualLinks.values()].some((link) => link.threadId === input.threadId);
+    if (!linkable) return { availability: "ready" as const, conversations: [] };
     const dbPath = path.join(home, "state.db");
-    const nowSeconds = (yield* Clock.currentTimeMillis) / 1000;
-    const rows = yield* Effect.sync(() =>
-      readHermesChatChannels(dbPath, { sinceSeconds: nowSeconds - HUB_WINDOW_SECONDS }),
-    );
+    const rows = yield* readChannels(dbPath);
     if (rows === null) return { availability: "unavailable" as const, conversations: [] };
     const links = effectiveLinkedConversations({
-      hubs: context.settings.integrations.hermesHubs,
+      hubs,
       manualLinks: [...manualLinks.values()],
       detached: [...detachedLinks.values()],
       conversations: rows,
@@ -434,8 +437,9 @@ const make = Effect.gen(function* () {
     for (const link of links) {
       // A manual link may name a conversation older than the window, so its
       // detail is read by key rather than from the window's rows.
-      const detail = yield* Effect.sync(() => readHermesChatTranscript(dbPath, link.sessionKey, 0));
-      const conversation = detail?.conversation ?? null;
+      const conversation = yield* Effect.map(Clock.currentTimeMillis, (nowMs) =>
+        chats.conversation(dbPath, link.sessionKey, nowMs),
+      );
       if (conversation === null) continue;
       const lastActivityAt = isoFromSeconds(conversation.lastActivityAt);
       let lastSeenAt = seen.get(link.sessionKey) ?? null;

@@ -225,15 +225,24 @@ describe("readModelsDevCache", () => {
     });
   });
 
-  it("reads a well-formed cache", () => {
+  it("parses a well-formed cache once, until Hermes rewrites it", () => {
     withTempDir((dir) => {
       const file = NodePath.join(dir, "models_dev_cache.json");
-      NodeFS.writeFileSync(
-        file,
-        JSON.stringify(modelsDevCache({ openai: [["gpt-5.4", true]] })),
-        "utf8",
-      );
-      expect(readModelsDevCache(file)).not.toBeNull();
+      const write = (model: string) =>
+        NodeFS.writeFileSync(
+          file,
+          JSON.stringify(modelsDevCache({ openai: [[model, true]] })),
+          "utf8",
+        );
+      write("gpt-5.4");
+      const first = readModelsDevCache(file);
+      expect(first).not.toBeNull();
+      expect(readModelsDevCache(file)).toBe(first);
+
+      write("gpt-5.4-mini");
+      expect(Object.keys(readModelsDevCache(file)?.["openai"]?.models ?? {})).toEqual([
+        "gpt-5.4-mini",
+      ]);
     });
   });
 });

@@ -6,6 +6,7 @@ import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSession
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -37,10 +38,6 @@ export interface HermesSpareRuntimes {
     readonly nextBypass: boolean;
     readonly binding: AcpSessionRuntime.AcpSessionRuntimeBinding;
   }) => Effect.Effect<Runtime | undefined, never, Scope.Scope>;
-  /** Stops the spare; the next one boots when a session or `replace` asks for it. */
-  readonly drop: Effect.Effect<void>;
-  /** Swaps the spare for one that runs Hermes as it is now. */
-  readonly replace: Effect.Effect<void>;
 }
 
 interface Spare {
@@ -49,6 +46,16 @@ interface Spare {
   readonly scope: Scope.Closeable;
   readonly launchedAt: number;
 }
+
+const pools = new Set<Effect.Effect<void>>();
+
+/**
+ * Stops every spare in this process and boots its replacement once the update lock is free. Whoever
+ * holds that lock to change Hermes or its gateway runs this, so no spare outlives the change.
+ */
+export const replaceHermesSpares = Effect.suspend(() =>
+  Effect.forEach([...pools], (replace) => replace, { concurrency: "unbounded", discard: true }),
+);
 
 export const make = Effect.fn("HermesSpareRuntime.make")(function* (options: {
   /** Spawns `hermes acp` with or without the bypass in the given scope, sending it nothing. */
@@ -62,8 +69,7 @@ export const make = Effect.fn("HermesSpareRuntime.make")(function* (options: {
 }) {
   const poolScope = yield* Effect.scope;
   const updateLock = providerUpdateLock(HERMES_UPDATE_LOCK_KEY);
-  // Guards `spare` and `closed`. Taken after `updateLock`, never while waiting for it, so a session
-  // is not held up by an update.
+  // Guards `spare` and `closed`. Taken after `updateLock`, never while waiting for it.
   const permit = yield* Semaphore.make(1);
   let spare: Spare | undefined;
   let closed = false;
@@ -106,10 +112,16 @@ export const make = Effect.fn("HermesSpareRuntime.make")(function* (options: {
     (effect) => updateLock.withPermit(permit.withPermit(effect)),
   );
 
+  const replace = drop.pipe(
+    Effect.andThen(replenish().pipe(Effect.forkIn(poolScope))),
+    Effect.asVoid,
+  );
+  pools.add(replace);
   yield* Effect.addFinalizer(() =>
     permit.withPermit(
       Effect.suspend(() => {
         closed = true;
+        pools.delete(replace);
         return detach.pipe(Effect.flatMap(stop));
       }),
     ),
@@ -155,16 +167,16 @@ export const make = Effect.fn("HermesSpareRuntime.make")(function* (options: {
         }
         yield* Scope.addFinalizer(adopter, stop(current));
         return current.runtime;
-      }),
+      }).pipe(
+        // An update can hold the lock for minutes, so a session then launches its own instead.
+        updateLock.withPermitsIfAvailable(1),
+        Effect.map(Option.getOrUndefined),
+      ),
     );
     nextBypass = input.nextBypass;
     yield* replenish().pipe(Effect.forkIn(poolScope));
     return adopted;
   });
 
-  return {
-    adopt,
-    drop,
-    replace: drop.pipe(Effect.andThen(replenish().pipe(Effect.forkIn(poolScope))), Effect.asVoid),
-  } satisfies HermesSpareRuntimes;
+  return { adopt } satisfies HermesSpareRuntimes;
 });

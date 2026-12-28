@@ -523,7 +523,7 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
           changedSince: hermesChangeCheck({ ...options, ...services }),
         })
       : undefined;
-  const adapter = yield* makeAcpAdapter({
+  return yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeHermesAcpAdapterFlavor({
       ...options,
@@ -538,7 +538,6 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
       : { continuationRequests: options.continuationRequests }),
     ...(options.testHooks === undefined ? {} : { testHooks: options.testHooks }),
   });
-  return { ...adapter, spares };
 });
 
 /** Provider probes wait for the server to be ready for clients, and so does the first spare. */
@@ -568,7 +567,10 @@ export type HermesAdapterV2DriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export const HermesAdapterV2Driver = {
+export const HermesAdapterV2Driver: ProviderAdapterDriver<
+  HermesSettings,
+  HermesAdapterV2DriverEnv
+> = {
   create: Effect.fn("HermesAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<HermesSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
@@ -605,4 +607,4 @@ export const HermesAdapterV2Driver = {
         ),
       ),
   ),
-} satisfies ProviderAdapterDriver<HermesSettings, HermesAdapterV2DriverEnv>;
+};

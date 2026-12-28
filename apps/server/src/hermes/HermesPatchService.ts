@@ -36,6 +36,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { replaceHermesSpares } from "../provider/acp/HermesSpareRuntime.ts";
 import {
   providerUpdateLock,
   withMachineLock,
@@ -122,11 +123,6 @@ export class HermesPatchService extends Context.Service<
     }) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>;
     /** Emits after a patch was applied or removed, so provider snapshots can re-probe. */
     readonly changes: Stream.Stream<void>;
-    /**
-     * Emits when idle Hermes processes should go but nothing needs a new probe: `updateHermes` is
-     * about to rewrite their code, or a new gateway is up.
-     */
-    readonly staleProcesses: Stream.Stream<void>;
     /**
      * Starts `hermes gateway restart` and returns at once. The gateway drains
      * its in-flight work first, which can take minutes; the snapshot reads
@@ -217,7 +213,6 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const changesPubSub = yield* PubSub.unbounded<void>();
-  const staleProcessesPubSub = yield* PubSub.unbounded<void>();
   // Two clicks racing on one checkout would both pass the state check, and a
   // provider update from Settings changes the same checkout, so both share the
   // Hermes update lock.
@@ -422,7 +417,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     ).pipe(
       holdingCheckout,
       Effect.mapError(gitFailed("Could not change the Hermes checkout.")),
-      Effect.tapError(() => PubSub.publish(changesPubSub, undefined)),
+      Effect.tapError(() =>
+        replaceHermesSpares.pipe(Effect.andThen(PubSub.publish(changesPubSub, undefined))),
+      ),
     );
     if (!result.ok) {
       yield* Effect.logWarning("git refused a Hermes patch change").pipe(
@@ -436,6 +433,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
             : "git refused to remove the patch, and the checkout was left unchanged. If patches listed after it build on it, remove those first.",
       });
     }
+    yield* replaceHermesSpares;
     yield* changePatchConfig(checkout, patch.id, direction);
     yield* PubSub.publish(changesPubSub, undefined);
     return yield* readSnapshot(checkout);
@@ -624,6 +622,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   ) {
     const { checkoutRoot } = checkout;
     yield* refuseWhileUpdating(checkout);
+    yield* replaceHermesSpares;
     const previousHeadCommit = yield* provide(readHermesHeadCommit(checkoutRoot)).pipe(
       Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
     );
@@ -820,7 +819,6 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   const updateHermes = Effect.gen(function* () {
     const checkout = yield* locateCheckout();
     if (checkout.availability !== "ready") return yield* notGitCheckout;
-    yield* PubSub.publish(staleProcessesPubSub, undefined);
     return yield* runUpdate(checkout);
   }).pipe(holdingUpdateLock);
 
@@ -860,10 +858,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         result.code === 0
           ? yield* awaitReplacement(checkout.hermesHome, previousPid)
           : yield* readGateway(checkout.hermesHome);
-      if (result.code === 0 && after !== null && after.pid !== previousPid) {
-        yield* PubSub.publish(staleProcessesPubSub, undefined);
-        return null;
-      }
+      if (result.code === 0 && after !== null && after.pid !== previousPid) return null;
       yield* Effect.logWarning("hermes gateway restart did not replace the gateway").pipe(
         Effect.annotateLogs({ exitCode: result.code, replaced: after?.pid !== previousPid }),
       );
@@ -891,6 +886,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
             gatewayPid: previousPid,
           }),
         ),
+        Effect.tap(() => replaceHermesSpares),
         Effect.flatMap((failure) =>
           Ref.update(restartRef, (current) => ({ ...current, running: false, failure })),
         ),
@@ -1036,7 +1032,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       missing.remedy === "updateHermes"
         ? yield* runUpdate(checkout, { alsoApply: missing.patches, emitChange: false })
         : yield* reapply(checkout, missing.patches).pipe(
-            Effect.tapError(() => PubSub.publish(changesPubSub, undefined)),
+            Effect.tapError(() =>
+              replaceHermesSpares.pipe(Effect.andThen(PubSub.publish(changesPubSub, undefined))),
+            ),
             // A server shutting down must not leave half of them on.
             Effect.uninterruptible,
             holdingCheckout,
@@ -1046,6 +1044,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
               parkedLocalChanges: undefined,
             })),
           );
+    if (missing.remedy === "apply" && outcome.reapplied.length > 0) {
+      yield* replaceHermesSpares;
+    }
     // Not for patches an update only put back: their switch may since have been turned off by hand.
     for (const { id } of missing.patches) {
       if (outcome.reapplied.includes(id)) yield* changePatchConfig(checkout, id, "forward");
@@ -1120,7 +1121,6 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     updateHermes,
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),
-    staleProcesses: Stream.fromPubSub(staleProcessesPubSub),
     restartGateway,
     gatewayRestartStatus: Effect.map(Ref.get(restartRef), ({ running }) => ({
       restarting: running,

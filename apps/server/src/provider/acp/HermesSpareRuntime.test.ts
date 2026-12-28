@@ -56,7 +56,7 @@ const makePool = (options: { readonly exited?: boolean; readonly changed?: () =>
     }).pipe(Scope.provide(poolScope));
     const adopt = (bypass: boolean, nextBypass = bypass) =>
       pool.adopt({ bypass, nextBypass, binding: binding("/work/thread") });
-    return { pool, adopt, launches, demand, poolScope };
+    return { adopt, launches, demand, poolScope };
   });
 
 describe("HermesSpareRuntime", () => {
@@ -139,17 +139,18 @@ describe("HermesSpareRuntime", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("drops its spare for an update and boots the next one once the update ends", () =>
+  it.effect("gives up its spare for an update and boots the next one once the update ends", () =>
     Effect.gen(function* () {
-      const { pool, launches, demand } = yield* makePool();
+      const { adopt, launches, demand } = yield* makePool();
       yield* Queue.offer(demand, "foreground");
       const first = yield* Queue.take(launches);
 
       yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermit(
         Effect.gen(function* () {
-          yield* pool.drop;
+          // The update can start before it reaches the spare.
+          assert.isUndefined(yield* adopt(true).pipe(Effect.scoped));
+          yield* HermesSpareRuntime.replaceHermesSpares;
           assert.isTrue(yield* Deferred.isDone(first.stopped));
-          yield* pool.replace;
           yield* TestClock.adjust("1 minute");
           assert.strictEqual(yield* Queue.size(launches), 0);
         }),

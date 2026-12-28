@@ -803,16 +803,6 @@ const layerProviderInstallationRefresh = Layer.effectDiscard(
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const providers = yield* ProviderRegistry.ProviderRegistry;
     const hermesPatches = yield* HermesPatchService.HermesPatchService;
-    const HERMES_DRIVER = ProviderDriverKind.make("hermes");
-    const replaceHermesSpares = instances.listInstances.pipe(
-      Effect.flatMap((entries) =>
-        Effect.forEach(
-          entries.filter((instance) => instance.driverKind === HERMES_DRIVER),
-          (instance) => instance.invalidateCaches ?? Effect.void,
-          { discard: true },
-        ),
-      ),
-    );
     yield* Stream.mergeAll(
       [
         antigravity.changes.pipe(
@@ -826,15 +816,7 @@ const layerProviderInstallationRefresh = Layer.effectDiscard(
           Stream.map((state) => state.driver),
         ),
         // A patch can change what Hermes advertises, such as fast-mode models.
-        hermesPatches.changes.pipe(
-          Stream.tap(() => replaceHermesSpares),
-          Stream.map(() => HERMES_DRIVER),
-        ),
-        // Ahead of an update, the replacement waits on the update lock until it is over.
-        hermesPatches.staleProcesses.pipe(
-          Stream.tap(() => replaceHermesSpares),
-          Stream.drain,
-        ),
+        hermesPatches.changes.pipe(Stream.map(() => ProviderDriverKind.make("hermes"))),
       ],
       { concurrency: "unbounded" },
     ).pipe(

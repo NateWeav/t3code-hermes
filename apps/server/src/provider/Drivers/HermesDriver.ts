@@ -253,7 +253,21 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       accentColor,
       enabled,
       snapshot,
-      orchestrationAdapter,
+      orchestrationAdapter: {
+        ...orchestrationAdapter,
+        // The interval leaves a working Hermes alone, so a session that cannot start looks again.
+        openSession: (sessionInput) =>
+          orchestrationAdapter
+            .openSession(sessionInput)
+            .pipe(
+              Effect.tapError(() =>
+                snapshot.refresh.pipe(
+                  Effect.ignoreCause({ log: true }),
+                  Effect.forkIn(providerScope),
+                ),
+              ),
+            ),
+      },
       textGeneration,
     } satisfies ProviderInstance;
   }),

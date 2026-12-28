@@ -225,24 +225,23 @@ describe("readModelsDevCache", () => {
     });
   });
 
-  it("parses a well-formed cache once, until Hermes rewrites it", () => {
+  it("parses a well-formed cache once, until Hermes replaces it", () => {
     withTempDir((dir) => {
       const file = NodePath.join(dir, "models_dev_cache.json");
-      const write = (model: string) =>
-        NodeFS.writeFileSync(
-          file,
-          JSON.stringify(modelsDevCache({ openai: [[model, true]] })),
-          "utf8",
-        );
-      write("gpt-5.4");
+      // Written aside and renamed, always at one size and modification time.
+      const replace = (model: string) => {
+        const next = `${file}.next`;
+        NodeFS.writeFileSync(next, JSON.stringify(modelsDevCache({ openai: [[model, true]] })));
+        NodeFS.utimesSync(next, 1_000, 1_000);
+        NodeFS.renameSync(next, file);
+      };
+      replace("gpt-5.4");
       const first = readModelsDevCache(file);
       expect(first).not.toBeNull();
       expect(readModelsDevCache(file)).toBe(first);
 
-      write("gpt-5.4-mini");
-      expect(Object.keys(readModelsDevCache(file)?.["openai"]?.models ?? {})).toEqual([
-        "gpt-5.4-mini",
-      ]);
+      replace("gpt-5.5");
+      expect(Object.keys(readModelsDevCache(file)?.["openai"]?.models ?? {})).toEqual(["gpt-5.5"]);
     });
   });
 });

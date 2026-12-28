@@ -413,8 +413,13 @@ const make = Effect.gen(function* () {
     const hubs = context.settings.integrations.hermesHubs;
     // Clients poll this for every visible thread, and most have nothing that could link one.
     const linkable =
-      hubs.some((hub) => hub.threadId === input.threadId && hub.autoLink) ||
-      [...manualLinks.values()].some((link) => link.threadId === input.threadId);
+      hubs.some(
+        (hub) =>
+          hub.threadId === input.threadId &&
+          hub.autoLink &&
+          hub.autoLinkCap > 0 &&
+          hub.channels.length > 0,
+      ) || [...manualLinks.values()].some((link) => link.threadId === input.threadId);
     if (!linkable) return { availability: "ready" as const, conversations: [] };
     const dbPath = path.join(home, "state.db");
     const rows = yield* readChannels(dbPath);

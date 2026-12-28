@@ -1386,9 +1386,9 @@ export function createServerEnvironmentAtoms<R, E>(
       Effect.sleep(HERMES_GATEWAY_RESTART_POLL).pipe(
         Effect.andThen(Effect.exit(request(WS_METHODS.hermesGatewayRestartStatus, input))),
         Effect.flatMap((status) =>
-          Exit.isSuccess(status) && status.value.restarting
-            ? Effect.void
-            : emit((hermesGatewayAnswers += 1)),
+          (Exit.isSuccess(status) ? !status.value.restarting : isUnknownRequestTag(status.cause))
+            ? emit((hermesGatewayAnswers += 1))
+            : Effect.void,
         ),
         Effect.forever,
       ),

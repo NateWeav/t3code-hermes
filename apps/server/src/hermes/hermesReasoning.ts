@@ -184,7 +184,7 @@ function trimModelsDevCache(payload: Record<string, unknown>): ModelsDevCache {
 
 const modelsDevCaches = new Map<
   string,
-  { readonly mtimeMs: number; readonly size: number; readonly cache: ModelsDevCache | null }
+  { readonly version: string; readonly cache: ModelsDevCache | null }
 >();
 
 /**
@@ -192,17 +192,18 @@ const modelsDevCaches = new Map<
  * Hermes's `_validate_registry`, a `{}` counts as absent, or every model would read as "does not reason".
  */
 export function readModelsDevCache(cacheFile: string): ModelsDevCache | null {
-  let stat: NodeFS.Stats;
+  let version: string;
   try {
-    stat = NodeFS.statSync(cacheFile);
+    const { ino, size, mtimeMs, ctimeMs } = NodeFS.statSync(cacheFile);
+    version = `${ino}:${size}:${mtimeMs}:${ctimeMs}`;
   } catch {
     modelsDevCaches.delete(cacheFile);
     return null;
   }
   const known = modelsDevCaches.get(cacheFile);
-  if (known?.mtimeMs === stat.mtimeMs && known.size === stat.size) return known.cache;
+  if (known?.version === version) return known.cache;
   const cache = parseModelsDevCache(cacheFile);
-  modelsDevCaches.set(cacheFile, { mtimeMs: stat.mtimeMs, size: stat.size, cache });
+  modelsDevCaches.set(cacheFile, { version, cache });
   return cache;
 }
 

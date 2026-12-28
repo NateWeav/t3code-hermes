@@ -279,9 +279,11 @@ it.effect.each([
         [WS_METHODS.hermesGatewayRestartStatus]: () =>
           Effect.suspend(() => {
             polls += 1;
-            return server === "older"
-              ? Effect.die(`Unknown request tag: ${WS_METHODS.hermesGatewayRestartStatus}`)
-              : Effect.succeed({ restarting: polls < 3 });
+            if (server === "older") {
+              return Effect.die(`Unknown request tag: ${WS_METHODS.hermesGatewayRestartStatus}`);
+            }
+            // Any other failure says nothing about the restart, so it reads no patches.
+            return polls === 1 ? Effect.die("lost") : Effect.succeed({ restarting: polls < 3 });
           }),
       },
     } as unknown as RpcSession.RpcSession;

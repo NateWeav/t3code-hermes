@@ -345,11 +345,8 @@ describe("makeHermesChatReader", () => {
             .prepare("UPDATE sessions SET last_activity_at = ? WHERE session_key = ?")
             .run(at, THREAD);
         touch(1_500);
-        // Files last written at these times, read an hour later: old enough to trust.
-        const settle = (seconds: number) => {
-          for (const file of [dbPath, `${dbPath}-wal`]) NodeFS.utimesSync(file, seconds, seconds);
-        };
-        settle(10_000);
+        // Last written an hour before the reads below: old enough to trust.
+        for (const file of [dbPath, `${dbPath}-wal`]) NodeFS.utimesSync(file, 10_000, 10_000);
         const reader = makeHermesChatReader();
         const nowMs = 13_600_000;
         const read = (sinceSeconds = 0) => ({
@@ -364,7 +361,7 @@ describe("makeHermesChatReader", () => {
         expect(read(2_000).channels).toEqual([]);
 
         touch(1_600);
-        settle(10_001);
+        NodeFS.utimesSync(`${dbPath}-wal`, 10_001, 10_001);
         const moved = read();
         expect(moved.channels?.map((row) => row.lastActivityAt)).toEqual([1_600]);
         expect(moved.conversation?.lastActivityAt).toBe(1_600);

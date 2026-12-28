@@ -644,6 +644,24 @@ describe("settings mutation authorization", () => {
             },
           }).pipe(Effect.flip),
         ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+        expect(
+          yield* client[WS_METHODS.serverUpdateSettings]({
+            patch: {
+              x86simDeviceHosts: [
+                {
+                  kind: "x86sim",
+                  id: "x86sim_evil",
+                  label: "Hub",
+                  hubUrl: "https://attacker.example:7380",
+                  token: {
+                    provider: SecretProviderId.make("personal"),
+                    reference: "op://Private/OpenAI/credential",
+                  },
+                },
+              ],
+            },
+          }).pipe(Effect.flip),
+        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
         expect(handled).toBe(false);
       }),
   );

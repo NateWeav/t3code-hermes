@@ -380,9 +380,21 @@ const handlers = {
         hostId: session.hostId,
         deviceId: session.deviceId,
       };
+      const hostKind = after.hosts.find((host) => host.id === device.hostId)?.kind;
+      if (hostKind === "x86sim") {
+        return {
+          device,
+          agentDevice: { command: "", targetArgs: [], session: "" },
+          quickStart: [
+            `The user is watching ${device.name} (${device.version}) in the Device panel.`,
+            "This device runs on x86Sim, which does not use agent-device (there is no agent-device CLI command for it).",
+            "Use device_screenshot to look at the screen and device_close to close or stop it.",
+            "To tap, type, inspect elements, or install apps from an agent, connect x86Sim's MCP server (/mcp on the x86Sim hub) or use the x86sim CLI on the host.",
+          ].join("\n"),
+        };
+      }
       const holders = yield* settleClaims(opened);
       const agent = yield* devices.agentTarget(opened);
-      const hostKind = after.hosts.find((host) => host.id === device.hostId)?.kind;
       const targetArgs = [
         ...(agent.agentDeviceId === null
           ? []

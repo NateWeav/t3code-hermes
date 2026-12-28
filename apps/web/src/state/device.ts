@@ -186,3 +186,11 @@ export const deviceSimlockIdentityCheck = createEnvironmentRpcQueryAtomFamily(
     idleTtlMs: 0,
   },
 );
+
+/** Reachability, version, and token role an x86Sim host editor shows when it opens. */
+export const deviceX86SimStatusCheck = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:device:x86sim-status-check",
+  tag: WS_METHODS.deviceX86SimStatus,
+  staleTimeMs: 0,
+  idleTtlMs: 0,
+});

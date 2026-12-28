@@ -16,10 +16,13 @@ import {
   type DeviceEasAccountInput,
   type DeviceSimlockIdentity,
   type DeviceSimlockIdentityInput,
+  type DeviceX86SimStatus,
+  type DeviceX86SimStatusInput,
   type DeviceHostConfig,
   type EasDeviceHostConfig,
   type SimlockDeviceHostConfig,
   type SshDeviceHostConfig,
+  type X86SimDeviceHostConfig,
   type DeviceHostSummary,
   DeviceHostId,
   DeviceId,
@@ -29,6 +32,7 @@ import {
   DevicePlatformUnavailableError,
   DeviceEasAccountError,
   DeviceSimlockIdentityError,
+  DeviceX86SimStatusError,
   LOCAL_DEVICE_HOST_ID,
   LOCAL_DEVICE_HOST_LABEL,
 } from "@t3tools/contracts/device";
@@ -80,6 +84,7 @@ import * as DeviceHost from "./DeviceHost.ts";
 import * as SshDeviceHost from "./SshDeviceHost.ts";
 import * as EasDeviceHost from "./EasDeviceHost.ts";
 import * as SimlockDeviceHost from "./SimlockDeviceHost.ts";
+import * as X86SimDeviceHost from "./X86SimDeviceHost.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { makeExpoApi } from "./ExpoApi.ts";
 import * as Exit from "effect/Exit";
@@ -202,6 +207,10 @@ export class DeviceService extends Context.Service<
     readonly simlockIdentity: (
       input: DeviceSimlockIdentityInput,
     ) => Effect.Effect<DeviceSimlockIdentity, DeviceSimlockIdentityError>;
+    /** Reachability, version, and token role for an x86Sim hub. */
+    readonly x86simStatus: (
+      input: DeviceX86SimStatusInput,
+    ) => Effect.Effect<DeviceX86SimStatus, DeviceX86SimStatusError>;
     /**
      * The agent-device flags that reach the device: its config and session,
      * and the id agent-device selects it by, which can differ from its id here.
@@ -385,6 +394,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       supportsToolInspection: true,
       supportsEasHosts: true,
       supportsSimlockHosts: true,
+      supportsX86SimHosts: true,
       hosts: initialHosts,
       hostStatus: initialSettings.enabled ? "idle" : "disabled",
       hostStatuses: {},
@@ -1548,6 +1558,13 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           }),
         );
       }),
+      x86simStatus: Effect.fn("DeviceService.x86simStatus")(function () {
+        return Effect.fail(
+          new DeviceX86SimStatusError({
+            reason: "x86Sim hosts are unavailable in this device service.",
+          }),
+        );
+      }),
       agentTarget: Effect.fn("DeviceService.agentTarget")(function* (input) {
         const host = yield* resolveHost(input.hostId);
         const ready = yield* agentReadinessIfSupported(input.hostId);
@@ -1881,6 +1898,8 @@ export const make = Effect.gen(function* () {
     yield* Effect.context<Effect.Services<ReturnType<typeof EasDeviceHost.make>>>();
   const simlockContext =
     yield* Effect.context<Effect.Services<ReturnType<typeof SimlockDeviceHost.make>>>();
+  const x86simContext =
+    yield* Effect.context<Effect.Services<ReturnType<typeof X86SimDeviceHost.make>>>();
   const simlockAgentCli = Effect.fn("DeviceService.simlockAgentCli")(
     function* (hostId: string) {
       const nodePath = yield* resolveNodeExecutable("Device automation");
@@ -1964,6 +1983,27 @@ export const make = Effect.gen(function* () {
                 );
             continue;
           }
+          if (host.kind === "x86sim") {
+            const instance = yield* X86SimDeviceHost.make(
+              host,
+              settings.getSettings.pipe(
+                Effect.map((current) =>
+                  current.x86simDeviceHosts.find((saved) => saved.id === host.id),
+                ),
+              ),
+            ).pipe(Effect.provide(x86simContext));
+            hosts.set(host.id, instance);
+            configured.set(host.id, { config: host, scope: hostScope });
+            // Probe now so a refused token or offline hub shows in Settings before opening a device.
+            if ((yield* settings.getSettings).enableDeviceSupport)
+              yield* instance
+                .platformAvailability("ios")
+                .pipe(
+                  Effect.andThen(service.withLifecycleLock(service.refreshHosts)),
+                  Effect.forkIn(hostScope),
+                );
+            continue;
+          }
           if (host.kind === "eas") {
             // Closing this scope stops the host's running sessions, so a changed
             // limit or token never leaves a billed session behind.
@@ -2010,9 +2050,14 @@ export const make = Effect.gen(function* () {
     readonly deviceHosts: ReadonlyArray<SshDeviceHostConfig>;
     readonly easDeviceHosts: ReadonlyArray<EasDeviceHostConfig>;
     readonly simlockDeviceHosts: ReadonlyArray<SimlockDeviceHostConfig>;
+    readonly x86simDeviceHosts: ReadonlyArray<X86SimDeviceHostConfig>;
   }): ReadonlyArray<DeviceHostConfig> => {
     const hosts: Array<DeviceHostConfig> = [...value.deviceHosts];
-    for (const host of [...value.easDeviceHosts, ...value.simlockDeviceHosts]) {
+    for (const host of [
+      ...value.easDeviceHosts,
+      ...value.simlockDeviceHosts,
+      ...value.x86simDeviceHosts,
+    ]) {
       if (!hosts.some((existing) => existing.id === host.id)) hosts.push(host);
     }
     return hosts;
@@ -2119,10 +2164,60 @@ export const make = Effect.gen(function* () {
     Effect.provide(simlockContext),
   );
 
+  const x86simStatus: DeviceService["Service"]["x86simStatus"] = Effect.fn(
+    "DeviceService.x86simStatus",
+  )(
+    function* (input) {
+      const hubUrl = input.hubUrl.replace(/\/$/, "");
+      if (!/^https?:\/\/[^\s/]+$/.test(hubUrl)) {
+        return yield* new DeviceX86SimStatusError({
+          reason: "Enter the x86Sim hub's origin, such as http://127.0.0.1:7380.",
+        });
+      }
+      const savedHost =
+        input.hostId === undefined
+          ? undefined
+          : (yield* settings.getSettings).x86simDeviceHosts.find(
+              (host) => host.id === input.hostId,
+            );
+      const resolved =
+        input.token !== undefined
+          ? input.token
+            ? {
+                token: yield* requireSettingsSecret(secrets, input.token),
+                source: "entered" as const,
+              }
+            : { token: "", source: "none" as const }
+          : yield* X86SimDeviceHost.resolveX86SimToken(secrets, hubUrl, savedHost);
+      const status = yield* X86SimDeviceHost.x86simStatus(hubUrl, resolved.token).pipe(
+        Effect.mapError(
+          (cause) =>
+            new DeviceX86SimStatusError({
+              reason: X86SimDeviceHost.describeHubFailure(
+                cause,
+                hubUrl,
+                "this environment",
+                resolved.token !== "",
+              ),
+            }),
+        ),
+      );
+      return { ...status, tokenSource: resolved.source };
+    },
+    Effect.catchTags({
+      ServerSettingsError: () =>
+        Effect.fail(new DeviceX86SimStatusError({ reason: "Could not read the saved token." })),
+      SettingsSecretUnresolvedError: (error) =>
+        Effect.fail(new DeviceX86SimStatusError({ reason: error.message })),
+    }),
+    Effect.provide(x86simContext),
+  );
+
   return {
     ...service,
     easAccount,
     simlockIdentity,
+    x86simStatus,
   };
 });
 

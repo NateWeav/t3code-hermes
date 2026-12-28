@@ -168,13 +168,15 @@ export function platformSetupStatus(
         ? platform === "ios"
           ? resolve(msg`${{ host }} starts iOS Simulators in the cloud with Expo Simulators.`)
           : resolve(msg`${{ host }} starts Android emulators in the cloud with Expo Simulators.`)
-        : platform === "ios"
-          ? host
-            ? resolve(msg`Xcode and iOS Simulator are available on ${{ host }}.`)
-            : resolve(msg("Xcode and iOS Simulator are available."))
-          : host
-            ? resolve(msg`The Android SDK and Emulator are available on ${{ host }}.`)
-            : resolve(msg("The Android SDK is available.")),
+        : remoteHost?.kind === "x86sim" && platform === "ios"
+          ? resolve(msg`${{ host }} runs iOS Simulators with x86Sim.`)
+          : platform === "ios"
+            ? host
+              ? resolve(msg`Xcode and iOS Simulator are available on ${{ host }}.`)
+              : resolve(msg("Xcode and iOS Simulator are available."))
+            : host
+              ? resolve(msg`The Android SDK and Emulator are available on ${{ host }}.`)
+              : resolve(msg("The Android SDK is available.")),
   };
 }
 

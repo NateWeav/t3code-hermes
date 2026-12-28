@@ -1573,7 +1573,7 @@ const SETTINGS_ROWS = [
     to: "/settings/devices",
     searchTerms: [
       msg(
-        "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
+        "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway x86sim linux local simulators",
       ),
     ],
   },

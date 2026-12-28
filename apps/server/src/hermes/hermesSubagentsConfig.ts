@@ -44,7 +44,8 @@ function pruneEmpty(document: Document) {
   const list = document.getIn(PATH, true);
   if (isSeq(list) && list.items.length === 0) document.deleteIn(PATH);
   const agent = document.getIn(["agent"], true);
-  // T3 Code adds `agent` in block style, so a `{}` here is one the user wrote.
+  // T3 Code adds `agent` in block style, so a `{}` here is one the user wrote. Only a file that is
+  // itself one `{ ... }` keeps a harmless `agent: {}` T3 Code added.
   if (isMap(agent) && agent.items.length === 0 && !agent.flow) document.deleteIn(["agent"]);
 }
 

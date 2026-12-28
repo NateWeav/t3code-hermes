@@ -114,6 +114,8 @@ function makeLayer(
     readonly existingItems?: ReadonlyArray<OrchestrationV2TurnItem>;
     /** Fails every mark-unread, as a hub thread with no completed run would. */
     readonly rejectMarkUnread?: boolean;
+    /** Fails an event sink write while it returns true, as a busy database would. */
+    readonly failWrite?: () => boolean;
     /** A fixed server base dir, so two instances share their state files. */
     readonly baseDir?: string;
   } = {},
@@ -151,12 +153,13 @@ function makeLayer(
     }),
     Layer.mock(EventSink.EventSinkV2)({
       write: ({ events }) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (options.failWrite?.()) return Effect.die(new Error("transient"));
           for (const event of events) {
             written.push(event);
             if (event.type === "turn-item.updated") items.set(event.payload.id, event.payload);
           }
-          return [];
+          return Effect.succeed([]);
         }),
     }),
     Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({
@@ -327,11 +330,18 @@ describe("HermesChatHubService", () => {
       // restart must not rewrite it.
       const restarted = makeLayer(hermes.home, { existingItems: seeded });
       const again = yield* HermesChatHubService.HermesChatHubService.pipe(
-        Effect.provide(restarted.layer),
+        Effect.provide(restarted.layer, { local: true }),
       );
       yield* again.sync;
       expect(restarted.itemEvents()).toEqual([]);
       expect(restarted.dispatched).toEqual([]);
+
+      // The orchestrator drops a command id it has already seen, so the next
+      // unread must not reuse one from before the restart.
+      hermes.touch(KEY, startedAt + 30);
+      yield* again.sync;
+      expect(restarted.dispatched).toMatchObject([{ type: "thread.mark-unread" }]);
+      expect(restarted.dispatched[0]?.commandId).not.toBe(first.dispatched[0]?.commandId);
     }).pipe(Effect.provide(first.layer), Effect.ensuring(Effect.sync(() => hermes.cleanup())));
   });
 
@@ -394,6 +404,83 @@ describe("HermesChatHubService", () => {
       const detached = yield* service.unlink({ sessionKey: KEY });
       expect(detached.links).toEqual([]);
     }).pipe(Effect.provide(layer), Effect.ensuring(Effect.sync(() => hermes.cleanup())));
+  });
+
+  it.live("cards a hand-made link without any hub, and takes it down after a failed write", () => {
+    const hermes = makeHermesHome();
+    const baseDir = NodeFS.realpathSync(
+      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-hermes-links-")),
+    );
+    const KEY = "agent:main:discord:group:111:a";
+    let failing = false;
+    const first = makeLayer(hermes.home, { hubs: [], baseDir, failWrite: () => failing });
+    return Effect.gen(function* () {
+      const service = yield* HermesChatHubService.HermesChatHubService;
+      const startedAt = (yield* nowSeconds) - 600;
+      hermes.conversation(KEY, { channelIds: ["111"], startedAt, lastActivityAt: startedAt });
+      yield* service.link({ sessionKey: KEY, threadId: OTHER_THREAD });
+      yield* service.sync;
+      expect(first.cardEvents()).toMatchObject([{ threadId: OTHER_THREAD, outcome: "updated" }]);
+
+      // The takedown's write fails and the server restarts before the retry.
+      yield* service.unlink({ sessionKey: KEY, threadId: OTHER_THREAD });
+      failing = true;
+      yield* service.sync;
+      const restarted = makeLayer(hermes.home, {
+        hubs: [],
+        baseDir,
+        existingItems: first.itemEvents(),
+      });
+      const again = yield* HermesChatHubService.HermesChatHubService.pipe(
+        Effect.provide(restarted.layer, { local: true }),
+      );
+      yield* again.sync;
+      expect(restarted.cardEvents()).toMatchObject([
+        { threadId: OTHER_THREAD, outcome: "cancelled" },
+      ]);
+    }).pipe(
+      Effect.provide(first.layer),
+      Effect.ensuring(
+        Effect.sync(() => {
+          hermes.cleanup();
+          NodeFS.rmSync(baseDir, { recursive: true, force: true });
+        }),
+      ),
+    );
+  });
+
+  it.live("refuses a link or unlink it could not save, instead of losing it on restart", () => {
+    const hermes = makeHermesHome();
+    const baseDir = NodeFS.realpathSync(
+      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-hermes-links-")),
+    );
+    // A directory in the state file's place fails every save.
+    const stateFile = NodePath.join(baseDir, "userdata", "hermes-chat-links.json");
+    NodeFS.mkdirSync(stateFile, { recursive: true });
+    const { layer } = makeLayer(hermes.home, { hubs: [], baseDir });
+    const target = { sessionKey: "agent:main:discord:group:111:a", threadId: OTHER_THREAD };
+    return Effect.gen(function* () {
+      const service = yield* HermesChatHubService.HermesChatHubService;
+      expect((yield* service.link(target).pipe(Effect.flip))._tag).toBe("HermesChatLinkSaveError");
+      expect((yield* service.links).links).toEqual([]);
+
+      NodeFS.rmdirSync(stateFile);
+      yield* service.link(target);
+      NodeFS.rmSync(stateFile);
+      NodeFS.mkdirSync(stateFile);
+      expect((yield* service.unlink(target).pipe(Effect.flip))._tag).toBe(
+        "HermesChatLinkSaveError",
+      );
+      expect((yield* service.links).links).toMatchObject([target]);
+    }).pipe(
+      Effect.provide(layer),
+      Effect.ensuring(
+        Effect.sync(() => {
+          hermes.cleanup();
+          NodeFS.rmSync(baseDir, { recursive: true, force: true });
+        }),
+      ),
+    );
   });
 
   it.live("detaching a hub card takes it down, keeps it out, and a re-link brings it back", () => {
@@ -545,7 +632,7 @@ describe("HermesChatHubService", () => {
         // A fresh process reads the same seen state back.
         const restarted = makeLayer(hermes.home, { baseDir });
         const again = yield* HermesChatHubService.HermesChatHubService.pipe(
-          Effect.provide(restarted.layer),
+          Effect.provide(restarted.layer, { local: true }),
         );
         const reread = yield* again.threadConversations({ threadId: HUB_THREAD });
         expect(reread.conversations.find((entry) => entry.sessionKey === HUB_KEY)?.lastSeenAt).toBe(

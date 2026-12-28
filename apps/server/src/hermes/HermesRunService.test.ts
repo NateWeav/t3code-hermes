@@ -65,10 +65,10 @@ const liveRun = (sessionId: string): ThreadHermesRun => ({
   live: true,
 });
 
-const liveThread = (sessionId: string) =>
+const liveThread = (sessionId: string, projectId = PROJECT_ID) =>
   ({
     id: ThreadId.make(`hermes-run:upstream-sync:${sessionId}`),
-    projectId: PROJECT_ID,
+    projectId,
     providerInstanceId: ProviderInstanceId.make("hermes"),
     deletedAt: null,
     hermesRun: liveRun(sessionId),
@@ -118,6 +118,8 @@ function makeLayer(
     readonly existingItems?: ReadonlyArray<OrchestrationV2TurnItem>;
     /** Fails the first event sink write, as a transient failure would. */
     readonly failFirstWrite?: boolean;
+    /** Fails a project read while it returns true, as a busy database would. */
+    readonly failProjectRead?: () => boolean;
     /** Fails a write holding an event id already stored, as the event store's unique key does. */
     readonly rejectDuplicateEvents?: boolean;
   } = {},
@@ -197,7 +199,17 @@ function makeLayer(
     Layer.mock(ProjectService.ProjectService)({
       listShells: () => Effect.succeed([project]),
       getShell: (projectId) =>
-        Effect.succeed(projectId === PROJECT_ID ? Option.some(project) : Option.none()),
+        Effect.suspend(() =>
+          options.failProjectRead?.()
+            ? Effect.fail(
+                new ProjectService.ProjectOperationError({
+                  operation: "read-project",
+                  projectId,
+                  cause: new Error("transient"),
+                }),
+              )
+            : Effect.succeed(projectId === PROJECT_ID ? Option.some(project) : Option.none()),
+        ),
     }),
     ServerSettings.layerTest({
       providerInstances: {
@@ -534,6 +546,24 @@ describe("HermesRunService", () => {
       setActivity(startedAt + 60, "receiving stream response");
       yield* service.sync;
       expect(idleStates()).toEqual([false, true, false]);
+
+      // Compaction carries the run on in a new session: shown once, not on every pass.
+      hermes.withDb((db) => {
+        db.prepare(
+          "UPDATE sessions SET ended_at = ?, end_reason = 'compression' WHERE id = 'run-ci'",
+        ).run(startedAt + 61);
+        insertHermesSession(db, {
+          id: "run-ci-2",
+          source: "webhook",
+          route: "upstream-sync",
+          startedAt: startedAt + 61,
+          parentSessionId: "run-ci",
+        });
+      });
+      yield* service.sync;
+      yield* service.sync;
+      expect(idleStates()).toEqual([false, true, false, false]);
+      expect(dispatched.at(-1)).toMatchObject({ hermesRun: { latestSessionId: "run-ci-2" } });
       expect(new Set(dispatched.map((command) => command.commandId)).size).toBe(dispatched.length);
     }).pipe(Effect.provide(layer));
   });
@@ -619,6 +649,47 @@ describe("HermesRunService", () => {
         type: "thread.hermes-run.set",
         hermesRun: { live: false },
       });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.live("never drops a live run over its project, whose thread would stay locked", () => {
+    const hermes = makeHermesHome();
+    let failing = true;
+    const readable = liveThread("run-stuck");
+    const orphaned = liveThread("run-orphan", ProjectId.make("project-gone"));
+    const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+      liveThreads: [readable, orphaned],
+      failProjectRead: () => failing,
+    });
+    return Effect.gen(function* () {
+      const startedAt = (yield* nowSeconds) - 60;
+      hermes.withDb((db) => {
+        for (const id of ["run-stuck", "run-orphan"]) {
+          insertHermesSession(db, {
+            id,
+            source: "webhook",
+            route: "upstream-sync",
+            startedAt,
+            endedAt: startedAt + 30,
+            endReason: "webhook_complete",
+            toolCallCount: 1,
+          });
+        }
+      });
+      const service = yield* HermesRunService.HermesRunService;
+      // Unreadable is not gone: both runs stay followed.
+      yield* service.sync;
+      expect(dispatched).toEqual([]);
+
+      failing = false;
+      yield* service.sync;
+      expect(dispatched).toMatchObject([
+        { type: "thread.hermes-run.set", threadId: readable.id, hermesRun: { live: false } },
+        { type: "thread.hermes-run.set", threadId: orphaned.id, hermesRun: { live: false } },
+      ]);
+      expect(itemEvents()).toMatchObject([
+        { threadId: orphaned.id, message: "Its project no longer exists." },
+      ]);
     }).pipe(Effect.provide(layer));
   });
 

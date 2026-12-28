@@ -127,6 +127,7 @@ interface TrackedRun {
   created: boolean;
   cursor: number;
   lastMessageAt: number | null;
+  /** Newest session the thread shows; the run may have moved on to a later one. */
   latestSessionId: string;
   /** Whether the thread shows the run as between turns. */
   idle: boolean;
@@ -606,11 +607,13 @@ const make = Effect.gen(function* () {
       return true;
     }
     const root = chain[0]!;
-    run.latestSessionId = chain.at(-1)!.id;
-    const project = Option.getOrUndefined(
-      yield* projectService.getShell(run.projectId).pipe(Effect.orElseSucceed(() => Option.none())),
-    );
-    if (project === undefined) return true;
+    const tip = chain.at(-1)!;
+    // A failed read fails the pass, so the run is retried rather than taken for orphaned.
+    const project = Option.getOrUndefined(yield* projectService.getShell(run.projectId));
+    if (project === undefined) {
+      if (run.created) yield* closeRun(run, "Its project no longer exists.");
+      return true;
+    }
 
     const sessionIds = chain.map((session) => session.id);
     const rows: HermesMessageRow[] = [];
@@ -621,6 +624,8 @@ const make = Effect.gen(function* () {
       rows.push(...page.rows);
       cursor = page.lastId;
       if (!page.full) break;
+      // Reads are synchronous: a long backlog must not hold the event loop throughout.
+      yield* Effect.yieldNow;
     }
     const lastMessageAt = rows.at(-1)?.timestamp ?? run.lastMessageAt;
     const over = isHermesRunOver(chain, nowSeconds, lastMessageAt);
@@ -633,6 +638,7 @@ const make = Effect.gen(function* () {
       // Only runs that did something become threads, and never a silent one.
       if (!usedTools) return over;
       if (over && isSilentReport(report?.content ?? null)) return true;
+      run.latestSessionId = tip.id;
       yield* createThread(run, root, project);
       // A thread this pass created holds nothing yet.
       run.written ??= new Map();
@@ -652,18 +658,21 @@ const make = Effect.gen(function* () {
 
     if (!over) {
       const idle = isHermesRunIdle(chain);
-      if (idle !== run.idle) {
+      if (idle !== run.idle || tip.id !== run.latestSessionId) {
         // Command ids are idempotent, so each change needs its own.
-        const stamp = `${chain.at(-1)?.lastActivityAt ?? 0}:${cursor}`;
-        yield* setHermesRun({ ...run, idle }, true, `live:${idle ? "idle" : "busy"}:${stamp}`);
+        const stamp = `${tip.id}:${tip.lastActivityAt ?? 0}:${cursor}`;
+        yield* setHermesRun(
+          { ...run, idle, latestSessionId: tip.id },
+          true,
+          `live:${idle ? "idle" : "busy"}:${stamp}`,
+        );
         run.idle = idle;
-      } else if (chain.length > 1) {
-        yield* setHermesRun(run, true, `live:${run.latestSessionId}`);
+        run.latestSessionId = tip.id;
       }
       return false;
     }
 
-    const tip = chain.at(-1)!;
+    run.latestSessionId = tip.id;
     if (isSilentReport(run.finalReport)) {
       yield* dispatch({
         type: "thread.delete",

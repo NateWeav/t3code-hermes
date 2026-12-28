@@ -931,6 +931,12 @@ export interface AcpAdapterFlavor {
   readonly hasPendingReply?: (sessionId: string) => Effect.Effect<boolean>;
   /** The model the agent ran the session's latest reply on, when ACP does not report it. */
   readonly executedModel?: (sessionId: string) => Effect.Effect<string | undefined>;
+  /** Recorded model work to use when the turn settles without ACP usage. */
+  readonly recoverTurnUsage?: (input: {
+    readonly sessionId: string;
+    readonly startedAt: DateTime.Utc;
+    readonly completedAt: DateTime.Utc;
+  }) => Effect.Effect<EffectAcpSchema.Usage | undefined>;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
   /**
    * Hold `session/cancel` until an update after `session/prompt` matches `isStart`,
@@ -11834,6 +11840,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           context: ActiveAcpTurn,
           status: OrchestrationV2ProviderTurn["status"],
           completedAt: DateTime.Utc | null,
+          recoveredUsage?: EffectAcpSchema.Usage,
         ): OrchestrationV2ProviderTurn => ({
           id: context.providerTurnId,
           providerThreadId: context.input.providerThread.id,
@@ -11854,14 +11861,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ...(status === "running" || status === "pending"
             ? {}
             : {
-                // Records per-turn PromptResponse.usage when the agent reports it;
-                // agents that omit usage stay unavailable here.
                 turnTokenUsage: acpPerTurnPromptUsage(
-                  context.promptUsage,
+                  context.promptUsage ?? recoveredUsage,
                   context.subagents.size > 0,
                   status,
                   flavor.geminiPromptUsage,
-                  !followsAgentWorkState && context.promptUsageCount < context.promptSequence,
+                  recoveredUsage !== undefined ||
+                    (!followsAgentWorkState && context.promptUsageCount < context.promptSequence),
                 ),
               }),
         });
@@ -12217,7 +12223,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             flavor.executedModel === undefined
               ? undefined
               : yield* flavor.executedModel(context.nativeThreadId);
-          const settledTurn = providerTurnPayload(context, settledStatus, now);
+          const recoveredUsage =
+            context.promptUsage !== undefined || flavor.recoverTurnUsage === undefined
+              ? undefined
+              : yield* flavor.recoverTurnUsage({
+                  sessionId: context.nativeThreadId,
+                  startedAt: context.startedAt,
+                  completedAt: now,
+                });
+          const settledTurn = providerTurnPayload(context, settledStatus, now, recoveredUsage);
           const turn: OrchestrationV2ProviderTurn =
             executedModel === undefined
               ? settledTurn

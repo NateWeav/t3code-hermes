@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import { antigravityPlannerStepReply } from "./AntigravityChildWork.ts";
+import { decodeAntigravityCompletedStepUsage } from "../Drivers/antigravityUsageReader.ts";
 import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityProfilePaths.ts";
 
 // CORTEX_STEP_TYPE_USER_INPUT in the native trajectory.
@@ -436,6 +437,72 @@ const BLANK_REPLY = {
 } as const;
 
 const conversationSegments = ["antigravity-acp", "conversations"];
+
+export const readAntigravityTurnUsage = Effect.fn("AntigravityTurnOutcome.readUsage")(
+  function* (input: {
+    readonly profileDirectory: string;
+    readonly sessionId: string;
+    readonly startedAt: DateTime.Utc;
+    readonly completedAt: DateTime.Utc;
+  }) {
+    if (!NATIVE_SESSION_ID.test(input.sessionId)) return undefined;
+    const file = yield* Effect.tryPromise({
+      try: async () => {
+        const root = await antigravityProfileRoot(input.profileDirectory);
+        return root === undefined
+          ? undefined
+          : antigravityManagedPath(
+              root,
+              [...conversationSegments, `${input.sessionId}.db`],
+              "file",
+            );
+      },
+      catch: sessionLogError,
+    }).pipe(Effect.orElseSucceed(() => undefined));
+    if (file === undefined) return undefined;
+
+    const start = DateTime.toEpochMillis(input.startedAt);
+    const end = DateTime.toEpochMillis(input.completedAt);
+    return yield* readSteps(file.path, (database) => {
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let cachedReadTokens = 0;
+      let cachedWriteTokens = 0;
+      let thoughtTokens = 0;
+      const rows = database
+        .prepare(`
+          SELECT CASE WHEN length(metadata) <= 4096 THEN metadata END AS metadata
+          FROM steps
+          WHERE idx > (SELECT MAX(idx) FROM steps) - 4096 AND step_type = ? AND status = ?
+          ORDER BY idx DESC LIMIT 1024
+        `)
+        .iterate(PLANNER_RESPONSE_STEP_TYPE, DONE_STEP_STATUS);
+      for (const row of rows) {
+        if (!(row.metadata instanceof Uint8Array)) continue;
+        const { completedAtMs, totals } = decodeAntigravityCompletedStepUsage(row.metadata);
+        if (completedAtMs === null || completedAtMs <= start || completedAtMs > end || !totals) {
+          continue;
+        }
+        inputTokens += totals.uncachedInputTokens + totals.cacheCreationTokens;
+        cachedReadTokens += totals.cachedInputTokens;
+        cachedWriteTokens += totals.cacheCreationTokens;
+        outputTokens += totals.outputTokens;
+        thoughtTokens += totals.reasoningTokens;
+      }
+      const totalTokens = inputTokens + cachedReadTokens + outputTokens;
+      return totalTokens > 0 && Number.isSafeInteger(totalTokens)
+        ? {
+            inputTokens,
+            outputTokens,
+            totalTokens,
+            cachedReadTokens,
+            cachedWriteTokens,
+            thoughtTokens,
+          }
+        : undefined;
+    }).pipe(Effect.orElseSucceed(() => undefined));
+  },
+);
 
 type PromptOutcomeCheck = (
   result: EffectAcpSchema.PromptResponse,

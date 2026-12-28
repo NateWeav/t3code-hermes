@@ -71,6 +71,9 @@ export function hermesUserHome(
   return environment["HOME"]?.trim() || environment["USERPROFILE"]?.trim() || fallback;
 }
 
+/** Starts an instance's continuation key; its canonical home follows. */
+export const HERMES_HOME_KEY_PREFIX = "hermes:home:";
+
 /** One path for a home however it is spelled, so instances that share it are recognised. */
 export const canonicalHermesHome = Effect.fn("canonicalHermesHome")(function* (
   environment: NodeJS.ProcessEnv,

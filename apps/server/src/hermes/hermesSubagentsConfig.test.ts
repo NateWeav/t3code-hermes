@@ -6,7 +6,6 @@ import * as Path from "effect/Path";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { makeHermesT3SubagentsSync, writeHermesT3SubagentsOnly } from "./hermesSubagentsConfig.ts";
@@ -129,13 +128,13 @@ describe("makeHermesT3SubagentsSync", () => {
       const own = yield* withConfig("agent:\n  disabled_toolsets:\n    - delegation\n");
       const path = yield* Path.Path;
       const userHome = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
-      const sync = makeHermesT3SubagentsSync();
+      let runningHome: string | undefined;
+      const sync = makeHermesT3SubagentsSync(() => Effect.succeed(runningHome));
       const hermes = (configFile: string, enabled: boolean, t3SubagentsOnly: boolean) => ({
         driver: ProviderDriverKind.make("hermes"),
         enabled,
         config: { homePath: path.dirname(configFile), t3SubagentsOnly },
       });
-      let secret: string | undefined = path.dirname(shared.configFile);
       const inVault = (enabled: boolean) => ({
         ...hermes(shared.configFile, enabled, true),
         config: { t3SubagentsOnly: true },
@@ -158,14 +157,7 @@ describe("makeHermesT3SubagentsSync", () => {
               instance,
             ]),
           ),
-        }).pipe(
-          Effect.provideService(HostProcess.Environment, { HOME: userHome }),
-          Effect.provideService(SecretResolver.SecretResolver, {
-            label: (provider) => Effect.succeed(provider),
-            read: () => Effect.succeed([secret]),
-            invalidate: () => Effect.void,
-          }),
-        );
+        }).pipe(Effect.provideService(HostProcess.Environment, { HOME: userHome }));
       const on = hermes(shared.configFile, true, true);
 
       // An instance that is off shares the home and does not undo it.
@@ -182,12 +174,15 @@ describe("makeHermesT3SubagentsSync", () => {
       // The user's own entry stays.
       assert.include(yield* own.read, "- delegation");
 
-      yield* apply({ work: inVault(true) });
+      const extra = yield* withConfig(original);
+      runningHome = path.dirname(shared.configFile);
+      yield* apply({ work: inVault(true), extra: hermes(extra.configFile, true, true) });
       assert.include(yield* shared.read, "- delegation # managed by T3 Code");
-      // A locked vault says nothing about the home, so what is in place stays.
-      secret = undefined;
-      yield* apply({ work: inVault(true) });
+      // While the vault is locked its file stays as it is, and a removed account is still restored.
+      runningHome = undefined;
+      yield* apply({ work: inVault(true), spare: hermes(shared.configFile, false, false) });
       assert.include(yield* shared.read, "- delegation # managed by T3 Code");
+      assert.strictEqual(yield* extra.read, original);
       yield* apply({ work: inVault(false) });
       assert.strictEqual(yield* shared.read, original);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

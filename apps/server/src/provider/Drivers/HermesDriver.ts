@@ -13,7 +13,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../../config.ts";
-import { canonicalHermesHome } from "../../hermes/hermesCronState.ts";
+import { canonicalHermesHome, HERMES_HOME_KEY_PREFIX } from "../../hermes/hermesCronState.ts";
 import { prefetchHermesReleaseTag } from "../../hermes/hermesFastUpdate.ts";
 import { readHermesComposerSkills } from "../../hermes/hermesComposerSkills.ts";
 import { resolveHermesLaunch } from "../../hermes/hermesLaunch.ts";
@@ -159,7 +159,7 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
     // threads. The key is never stored, so threads from before it named the home still resume.
     const continuationIdentity: ProviderContinuationIdentity = {
       driverKind: DRIVER_KIND,
-      continuationKey: `hermes:home:${yield* canonicalHermesHome(processEnv)}`,
+      continuationKey: `${HERMES_HOME_KEY_PREFIX}${yield* canonicalHermesHome(processEnv)}`,
     };
     const stampIdentity = withInstanceIdentity({
       instanceId,

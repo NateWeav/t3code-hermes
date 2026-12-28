@@ -4414,10 +4414,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
           yield* emitProviderEvent({ type: "provider_thread.updated", driver, providerThread });
         });
-        // A wake arrived before the exit report of the command it is for: that report names no later wake.
-        let wakeAwaitsExitReport = false;
+        // The commands a wake may be for that arrived before their exit reports: those name no later wake.
+        let wokenBeforeExitReport: ReadonlySet<string> = new Set();
         const releaseAwaitableBackgroundTasks = () => {
-          wakeAwaitsExitReport = false;
+          wokenBeforeExitReport = new Set();
           awaitableBackgroundTasks.clear();
           awaitedBackgroundTaskIds.clear();
         };
@@ -4462,10 +4462,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               } else if (source === "report" || known?.reported !== true) {
                 if (known?.wakes === true) {
                   const reportsStartedWake =
-                    wakeAwaitsExitReport &&
+                    wokenBeforeExitReport.has(task.taskId) &&
                     ((yield* Ref.get(continuationRequested)) !== false ||
                       (yield* Ref.get(activeTurn)) !== null);
-                  wakeAwaitsExitReport = false;
                   if (!reportsStartedWake && task.exit !== undefined) {
                     // The wake follows, after the open turn if there is one.
                     yield* recordWakeReport(
@@ -8627,7 +8626,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 : [...awaitableBackgroundTasks].filter(([, task]) => task.wakes);
               // A reported task stays until its own end is reported.
               const released = woken.filter(([, task]) => !task.reported);
-              wakeAwaitsExitReport = woken.some(([, task]) => task.reported);
+              wokenBeforeExitReport = new Set(
+                woken.flatMap(([taskId, task]) => (task.reported ? [taskId] : [])),
+              );
               for (const [taskId] of released) {
                 awaitableBackgroundTasks.delete(taskId);
                 awaitedBackgroundTaskIds.delete(taskId);

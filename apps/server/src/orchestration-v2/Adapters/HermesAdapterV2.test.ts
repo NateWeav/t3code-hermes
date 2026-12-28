@@ -214,8 +214,14 @@ const runMockTurn = (input: {
   readonly idleUpdates?: ReadonlyArray<EffectAcpSchema.SessionUpdate | MockProcessReport>;
   /** Runs the buffered continuation the idle updates offered, through its quiet window. */
   readonly runContinuation?: boolean;
+  /** What Hermes sends once the continuation runs, before it settles. */
+  readonly duringContinuationUpdates?: ReadonlyArray<
+    EffectAcpSchema.SessionUpdate | MockProcessReport
+  >;
   /** Delivered after the continuation run ends. */
-  readonly afterContinuationUpdates?: ReadonlyArray<MockProcessReport>;
+  readonly afterContinuationUpdates?: ReadonlyArray<
+    EffectAcpSchema.SessionUpdate | MockProcessReport
+  >;
   /** What Hermes reports once it is sent `_hermes/process_stop`. */
   readonly stopReports?: ReadonlyArray<MockProcessReport>;
   /** Hermes's answer to `_hermes/subagents_stop`; without `confirms` it does not know the method. */
@@ -479,16 +485,25 @@ const runMockTurn = (input: {
           text: "Background activity updated",
         },
       });
+      for (const update of input.duringContinuationUpdates ?? []) {
+        yield* "process" in update
+          ? report(sessionIdSeen!, update)
+          : deliver!({ sessionId: sessionIdSeen!, update });
+      }
       yield* TestClock.adjust("3 seconds");
       events.push(...(yield* untilTerminal));
     }
     if (input.afterContinuationUpdates !== undefined) {
       const reported = yield* session.events.pipe(
-        Stream.take(input.afterContinuationUpdates.length),
+        Stream.take(input.afterContinuationUpdates.filter((update) => "process" in update).length),
         Stream.runCollect,
         Effect.forkScoped,
       );
-      for (const update of input.afterContinuationUpdates) yield* report(sessionIdSeen!, update);
+      for (const update of input.afterContinuationUpdates) {
+        yield* "process" in update
+          ? report(sessionIdSeen!, update)
+          : deliver!({ sessionId: sessionIdSeen!, update });
+      }
       events.push(...(yield* Fiber.join(reported)));
     }
     const requests = (yield* fileSystem.readFileString(requestLogPath))
@@ -1701,6 +1716,44 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       });
       assert.deepEqual(providerThreadRosters(events).at(-1), [
         { taskId: DEV_PROC, kind: "command", description: "pnpm lint" },
+      ]);
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect("names the command that woke Hermes when an earlier wake's exit report is late", () =>
+    Effect.gen(function* () {
+      const offers = yield* Queue.unbounded<ProviderContinuationRequest>();
+      const tests = { toolCallId: "tc-tests", processId: TESTS_PROC, command: "pnpm test" };
+      const lint = { toolCallId: "tc-lint", processId: DEV_PROC, command: "pnpm lint" };
+      const reply = {
+        sessionUpdate: "agent_message_chunk" as const,
+        content: { type: "text" as const, text: "Done." },
+      };
+      const exited = { status: "exited", exitCode: 0, reason: "exited" } as const;
+      yield* runMockTurn({
+        name: "background-exit-late",
+        mockEnvironment: {},
+        promptUpdates: [
+          ...hermesBackgroundStart({ ...tests, notify: true }),
+          { process: { ...tests, status: "running" } },
+        ],
+        idleUpdates: [reply],
+        duringContinuationUpdates: [
+          ...hermesBackgroundStart({ ...lint, notify: true }),
+          { process: { ...lint, status: "running" } },
+          { process: { ...lint, ...exited } },
+          { process: { ...tests, ...exited } },
+        ],
+        continuationRequests: {
+          offer: (request) => Queue.offer(offers, request).pipe(Effect.asVoid),
+        },
+        runContinuation: true,
+        afterContinuationUpdates: [reply],
+      });
+      const summaries = (yield* Queue.takeAll(offers)).map((offer) => offer.notification?.summary);
+      assert.deepEqual(summaries, [
+        'Command "pnpm test" finished',
+        'Command "pnpm lint" finished (exit 0)',
       ]);
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );

@@ -23,6 +23,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { ServerConfig } from "../config.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -272,7 +273,7 @@ function makeLayer(
       written.flatMap((event) => (event.type === "turn-item.updated" ? [event.payload] : [])),
     layer: HermesRunService.layer.pipe(
       Layer.provide(dependencies),
-      Layer.provide(NodeServices.layer),
+      Layer.provide(Layer.merge(NodeServices.layer, SecureRandom.layerWebCrypto)),
     ),
   };
 }

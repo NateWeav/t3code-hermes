@@ -194,16 +194,20 @@ const REPLACEMENT_POLL = "250 millis";
 /** Polls the old gateway answers before the wait is put down to work it is finishing: 5 s. */
 const DRAINING_AFTER_POLLS = 20;
 
+/**
+ * The gateway to replace, and whose it is. A new object per restart, so one still waiting for the
+ * lock can tell that another took its place.
+ */
+interface GatewayRestartClaim extends RunningHermesGateway {
+  readonly hermesHome: string;
+}
+
 interface GatewayRestart {
   readonly running: boolean;
   /** Why the last restart failed, and the gateway pid it left answering (null: none). */
   readonly failure: { readonly detail: string; readonly gatewayPid: number | null } | null;
   readonly fiber: Fiber.Fiber<void> | null;
-  /**
-   * The gateway to replace. A new object per restart, so one still waiting for the lock can tell
-   * that another took its place.
-   */
-  readonly claim: RunningHermesGateway | null;
+  readonly claim: GatewayRestartClaim | null;
 }
 
 export interface HermesPatchServiceOptions {
@@ -1004,13 +1008,16 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       Effect.gen(function* () {
         const claim = yield* Ref.modify(
           restartRef,
-          (current): [RunningHermesGateway | null, GatewayRestart] => {
+          (current): [GatewayRestartClaim | null, GatewayRestart] => {
             // Whoever holds the lock takes over a running restart, which is then waiting for it.
             if (current.running && holdingLock === undefined) return [null, current];
-            const waiting = current.running ? current.claim : null;
+            const waiting =
+              current.running && current.claim?.hermesHome === checkout.hermesHome
+                ? current.claim
+                : null;
             const target = gateway !== null && isRestartable(gateway) ? gateway : waiting;
             if (target === null) return [null, current];
-            const claim = { ...target };
+            const claim = { ...target, hermesHome: checkout.hermesHome };
             return [claim, { running: true, failure: null, fiber: null, claim }];
           },
         );
@@ -1020,7 +1027,12 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         // "restarting" meanwhile. The gateway is read again once the lock is held: an update that
         // restarted it meanwhile left a different one, which is the one to replace.
         const restart = Effect.gen(function* () {
-          if ((yield* Ref.get(restartRef)).claim !== claim) return;
+          const { claim: latest } = yield* Ref.get(restartRef);
+          if (latest !== claim) {
+            if (latest?.hermesHome === claim.hermesHome) return;
+            // Another Hermes's update came first, and restarted only its own gateway.
+            yield* Ref.update(restartRef, (state) => ({ ...state, running: true, claim }));
+          }
           const current = yield* readGateway(checkout.hermesHome);
           yield* runRestart(
             checkout,

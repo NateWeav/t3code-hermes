@@ -122,8 +122,11 @@ export class HermesPatchService extends Context.Service<
     }) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>;
     /** Emits after a patch was applied or removed, so provider snapshots can re-probe. */
     readonly changes: Stream.Stream<void>;
-    /** Emits when `restartGateway`, or the restart after an update, brought up a new gateway. */
-    readonly gatewayRestarts: Stream.Stream<void>;
+    /**
+     * Emits when idle Hermes processes should go but nothing needs a new probe: `updateHermes` is
+     * about to rewrite their code, or a new gateway is up.
+     */
+    readonly staleProcesses: Stream.Stream<void>;
     /**
      * Starts `hermes gateway restart` and returns at once. The gateway drains
      * its in-flight work first, which can take minutes; the snapshot reads
@@ -214,7 +217,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const changesPubSub = yield* PubSub.unbounded<void>();
-  const gatewayRestartsPubSub = yield* PubSub.unbounded<void>();
+  const staleProcessesPubSub = yield* PubSub.unbounded<void>();
   // Two clicks racing on one checkout would both pass the state check, and a
   // provider update from Settings changes the same checkout, so both share the
   // Hermes update lock.
@@ -817,6 +820,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   const updateHermes = Effect.gen(function* () {
     const checkout = yield* locateCheckout();
     if (checkout.availability !== "ready") return yield* notGitCheckout;
+    yield* PubSub.publish(staleProcessesPubSub, undefined);
     return yield* runUpdate(checkout);
   }).pipe(holdingUpdateLock);
 
@@ -857,7 +861,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
           ? yield* awaitReplacement(checkout.hermesHome, previousPid)
           : yield* readGateway(checkout.hermesHome);
       if (result.code === 0 && after !== null && after.pid !== previousPid) {
-        yield* PubSub.publish(gatewayRestartsPubSub, undefined);
+        yield* PubSub.publish(staleProcessesPubSub, undefined);
         return null;
       }
       yield* Effect.logWarning("hermes gateway restart did not replace the gateway").pipe(
@@ -1116,7 +1120,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     updateHermes,
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),
-    gatewayRestarts: Stream.fromPubSub(gatewayRestartsPubSub),
+    staleProcesses: Stream.fromPubSub(staleProcessesPubSub),
     restartGateway,
     gatewayRestartStatus: Effect.map(Ref.get(restartRef), ({ running }) => ({
       restarting: running,

@@ -830,8 +830,8 @@ const layerProviderInstallationRefresh = Layer.effectDiscard(
           Stream.tap(() => replaceHermesSpares),
           Stream.map(() => HERMES_DRIVER),
         ),
-        // The update behind a restart has re-probed already, so only the spares go.
-        hermesPatches.gatewayRestarts.pipe(
+        // Ahead of an update, the replacement waits on the update lock until it is over.
+        hermesPatches.staleProcesses.pipe(
           Stream.tap(() => replaceHermesSpares),
           Stream.drain,
         ),

@@ -8,7 +8,6 @@ import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
-  type RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
 import type { HermesSettings } from "@t3tools/contracts/settings";
 import { AgentScope, AgentScopeThreadId } from "@t3tools/shared/AgentScope";
@@ -20,20 +19,22 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import {
   HERMES_FAST_MODE_CONFIG_ID,
   resolveHermesFastModeSelection,
 } from "../../hermes/hermesFastMode.ts";
 import { applyHermesReasoningSelection } from "../../hermes/hermesReasoningOptions.ts";
-import { hermesReopenFollowsLaunch } from "../../hermes/hermesPatches.ts";
 import {
   hasHermesSkillMention,
   invokeHermesSkills,
   readHermesComposerSkills,
 } from "../../hermes/hermesComposerSkills.ts";
+import { hermesChangedSince, hermesReopenFollowsLaunch } from "../../hermes/hermesPatches.ts";
 import type { HermesReasoningLevel } from "../../hermes/hermesReasoning.ts";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
@@ -152,8 +153,8 @@ export interface HermesAdapterV2Options {
   readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
   /** Replaces reading the Hermes checkout for the `acp-launch-yolo-resume` patch. */
   readonly reopenFollowsLaunch?: Effect.Effect<boolean>;
-  /** Keep a `hermes acp` booting for the next session to adopt. */
-  readonly spareRuntime?: boolean;
+  /** Keep a `hermes acp` booted for the next session to adopt while someone is there to open one. */
+  readonly spareDemand?: Stream.Stream<HermesSpareRuntime.HermesSpareDemand>;
 }
 
 const hermesLaunchesYolo = (policy: HermesPermissionPolicy) =>
@@ -209,11 +210,26 @@ function hermesRuntimeLauncher(options: HermesAdapterV2Options): AcpAdapterFlavo
   );
 }
 
+const hermesChangeCheck =
+  (options: HermesAdapterV2Options & HermesFlavorServices) => (launchedAt: number) =>
+    hermesChangedSince({
+      binaryPath: options.settings.binaryPath,
+      environment: options.environment,
+      launchedAt,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, options.fileSystem),
+      Effect.provideService(Path.Path, options.path),
+    );
+
 /** What a spare launches with; the adopting session binds its own before the first request. */
-function hermesSpareRuntimeInput(runtimeMode: RuntimeMode): AcpAdapterRuntimeInput {
+function hermesSpareRuntimeInput(bypass: boolean): AcpAdapterRuntimeInput {
   return {
     cwd: process.cwd(),
-    runtimePolicy: { runtimeMode, interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE, cwd: null },
+    runtimePolicy: {
+      runtimeMode: bypass ? "full-access" : "approval-required",
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      cwd: null,
+    },
     mcpServers: [],
     clientCapabilities: undefined,
     clientInfo: { name: "t3-code", version: "0.0.0" },
@@ -241,6 +257,7 @@ export function makeHermesAcpAdapterFlavor(
   const ignoreClarifyCall = makeHermesClarifyCallFilter();
   const ignoreTodoCall = makeHermesTodoCallFilter();
   const launchRuntime = hermesRuntimeLauncher(options);
+  const changedSince = hermesChangeCheck(options);
   const adoptOrLaunchRuntime = Effect.fn("HermesAdapterV2.makeRuntime")(function* (
     input: AcpAdapterRuntimeInput,
   ) {
@@ -254,12 +271,14 @@ export function makeHermesAcpAdapterFlavor(
     const spare =
       options.spares === undefined ||
       protocolLogging.logIncoming === true ||
-      protocolLogging.logOutgoing === true ||
-      // A spare launched for its runtime mode alone; a policy that changes YOLO launches its own.
-      hermesLaunchesYolo(runtimePolicy) !==
-        hermesLaunchesYolo({ runtimeMode: runtimePolicy.runtimeMode })
+      protocolLogging.logOutgoing === true
         ? undefined
-        : yield* options.spares.adopt(runtimePolicy.runtimeMode, binding);
+        : yield* options.spares.adopt({
+            bypass: hermesLaunchesYolo(runtimePolicy),
+            // Plan is a detour: the next session most likely follows the thread's own mode.
+            nextBypass: hermesLaunchesYolo({ runtimeMode: runtimePolicy.runtimeMode }),
+            binding,
+          });
     return spare ?? (yield* launchRuntime(input));
   });
 
@@ -335,6 +354,12 @@ export function makeHermesAcpAdapterFlavor(
     policySetsSessionMode: true,
     ownedModelOptionIds: [HERMES_MODE_CONFIG_ID, ACP_SESSION_MODE_OPTION_ID],
     refusedMessage: hermesRefusedMessage,
+    // A reopened session boots Python and replays its history; Claude and Codex wait as long.
+    viewedIdlePolicy: () => ({ timeoutMs: 8 * 60 * 1000, invalidated: Effect.never }),
+    programReplaced: (runtime) => {
+      const launchedAt = launchTimes.get(runtime);
+      return launchedAt === undefined ? Effect.succeed(false) : changedSince(launchedAt);
+    },
     hasUnappliedSettings: (runtime) => unappliedSettings.has(runtime),
     // The clarify question shows as its user-input request and the todo list as its plan, not also
     // as tool calls. Their filters track calls by id, so they run first.
@@ -481,10 +506,10 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
   const launchRuntime = hermesRuntimeLauncher(options);
   const agentScope = yield* AgentScope;
   const spares =
-    options.spareRuntime === true
+    options.spareDemand !== undefined
       ? yield* HermesSpareRuntime.make({
-          launch: (runtimeMode) =>
-            launchRuntime(hermesSpareRuntimeInput(runtimeMode)).pipe(
+          launch: (bypass) =>
+            launchRuntime(hermesSpareRuntimeInput(bypass)).pipe(
               Effect.provideService(
                 ChildProcessSpawner.ChildProcessSpawner,
                 options.childProcessSpawner,
@@ -493,12 +518,12 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
               // Replenishing forks from an adopting session; its thread must not own the spare.
               Effect.provideService(AgentScopeThreadId, undefined),
             ),
-          initialRuntimeMode: DEFAULT_RUNTIME_MODE,
-          // As long as an idle session keeps its own process.
-          idleTimeout: "30 minutes",
+          initialBypass: hermesLaunchesYolo({ runtimeMode: DEFAULT_RUNTIME_MODE }),
+          demand: options.spareDemand,
+          changedSince: hermesChangeCheck({ ...options, ...services }),
         })
       : undefined;
-  return yield* makeAcpAdapter({
+  const adapter = yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeHermesAcpAdapterFlavor({
       ...options,
@@ -513,9 +538,27 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
       : { continuationRequests: options.continuationRequests }),
     ...(options.testHooks === undefined ? {} : { testHooks: options.testHooks }),
   });
+  return { ...adapter, spares };
+});
+
+/** Provider probes wait for the server to be ready for clients, and so does the first spare. */
+const hermesSpareDemand = Effect.gen(function* () {
+  const host = yield* ProviderHost.ProviderHost;
+  const policy = yield* BackgroundPolicy.BackgroundPolicy;
+  const readDemand = Effect.map(policy.snapshot, (current): HermesSpareRuntime.HermesSpareDemand =>
+    current.shouldRunOpportunisticWork
+      ? "foreground"
+      : current.leases.length > 0
+        ? "connected"
+        : "none",
+  );
+  return Stream.fromEffectDrain(host.awaitServerReady ?? Effect.void).pipe(
+    Stream.concat(Stream.mapEffect(policy.clientActivity, () => readDemand)),
+  );
 });
 
 export type HermesAdapterV2DriverEnv =
+  | BackgroundPolicy.BackgroundPolicy
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -525,10 +568,7 @@ export type HermesAdapterV2DriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export const HermesAdapterV2Driver: ProviderAdapterDriver<
-  HermesSettings,
-  HermesAdapterV2DriverEnv
-> = {
+export const HermesAdapterV2Driver = {
   create: Effect.fn("HermesAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<HermesSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
@@ -542,7 +582,7 @@ export const HermesAdapterV2Driver: ProviderAdapterDriver<
         ),
         childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
         selfInvocation: yield* resolveSelfInvocation(),
-        spareRuntime: input.enabled,
+        ...(input.enabled ? { spareDemand: yield* hermesSpareDemand } : {}),
         continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
         nativeLogging: (threadId) =>
           makeNativeLogger({
@@ -565,4 +605,4 @@ export const HermesAdapterV2Driver: ProviderAdapterDriver<
         ),
       ),
   ),
-};
+} satisfies ProviderAdapterDriver<HermesSettings, HermesAdapterV2DriverEnv>;

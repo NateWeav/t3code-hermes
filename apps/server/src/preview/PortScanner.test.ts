@@ -32,6 +32,7 @@ const makeBackgroundPolicy = (shouldRunOpportunisticWork: Effect.Effect<boolean>
     BackgroundPolicy.BackgroundPolicy.of({
       reportClientActivity: () => Effect.void,
       removeRpcClient: () => Effect.void,
+      clientActivity: Stream.never,
       snapshot: Effect.die("unused in PortScanner tests"),
       shouldRunScopeWork: () => shouldRunOpportunisticWork,
       shouldRunOpportunisticWork,

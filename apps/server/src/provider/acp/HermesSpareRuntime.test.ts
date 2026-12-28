@@ -1,19 +1,21 @@
 import { assert, it } from "@effect/vitest";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as EffectAcpErrors from "effect-acp/errors";
 import { describe } from "vite-plus/test";
 
+import { HERMES_UPDATE_LOCK_KEY } from "../../hermes/hermesPatches.ts";
+import { providerUpdateLock } from "../providerMaintenanceCommandCoordinator.ts";
 import * as HermesSpareRuntime from "./HermesSpareRuntime.ts";
 
 interface Launched {
-  readonly runtimeMode: RuntimeMode;
+  readonly bypass: boolean;
   readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
   readonly bindings: Array<AcpSessionRuntime.AcpSessionRuntimeBinding>;
   readonly stopped: Deferred.Deferred<void>;
@@ -25,13 +27,14 @@ const binding = (cwd: string): AcpSessionRuntime.AcpSessionRuntimeBinding => ({
 });
 
 /** A pool whose launches arrive on `launches`; `exited` makes every spare refuse its binding. */
-const makePool = (options: { readonly exited?: boolean } = {}) =>
+const makePool = (options: { readonly exited?: boolean; readonly changed?: () => boolean } = {}) =>
   Effect.gen(function* () {
     const launches = yield* Queue.unbounded<Launched>();
+    const demand = yield* Queue.unbounded<HermesSpareRuntime.HermesSpareDemand>();
     const poolScope = yield* Scope.make();
     yield* Effect.addFinalizer(() => Scope.close(poolScope, Exit.void));
     const pool = yield* HermesSpareRuntime.make({
-      launch: (runtimeMode) =>
+      launch: (bypass) =>
         Effect.gen(function* () {
           const stopped = yield* Deferred.make<void>();
           yield* Effect.addFinalizer(() => Deferred.succeed(stopped, undefined));
@@ -44,30 +47,30 @@ const makePool = (options: { readonly exited?: boolean } = {}) =>
                     bindings.push(next);
                   }),
           } as unknown as AcpSessionRuntime.AcpSessionRuntime["Service"];
-          yield* Queue.offer(launches, { runtimeMode, runtime, bindings, stopped });
+          yield* Queue.offer(launches, { bypass, runtime, bindings, stopped });
           return runtime;
         }),
-      initialRuntimeMode: "full-access",
-      idleTimeout: "30 minutes",
+      initialBypass: true,
+      demand: Stream.fromQueue(demand),
+      changedSince: () => Effect.sync(() => options.changed?.() === true),
     }).pipe(Scope.provide(poolScope));
-    return { pool, launches, poolScope };
+    const adopt = (bypass: boolean, nextBypass = bypass) =>
+      pool.adopt({ bypass, nextBypass, binding: binding("/work/thread") });
+    return { pool, adopt, launches, demand, poolScope };
   });
 
 describe("HermesSpareRuntime", () => {
-  it.effect("hands its spare to the next session of that mode and boots another", () =>
+  it.effect("hands its spare to the next session of that launch and boots another", () =>
     Effect.gen(function* () {
-      const { pool, launches, poolScope } = yield* makePool();
+      const { adopt, launches, demand, poolScope } = yield* makePool();
+      yield* Queue.offer(demand, "foreground");
       const first = yield* Queue.take(launches);
       const session = yield* Scope.make();
 
-      const adopted = yield* pool
-        .adopt("full-access", binding("/work/thread"))
-        .pipe(Scope.provide(session));
-
-      assert.strictEqual(adopted, first.runtime);
+      assert.strictEqual(yield* adopt(true).pipe(Scope.provide(session)), first.runtime);
       assert.deepStrictEqual(first.bindings, [binding("/work/thread")]);
       const next = yield* Queue.take(launches);
-      assert.strictEqual(next.runtimeMode, "full-access");
+      assert.isTrue(next.bypass);
       yield* Scope.close(session, Exit.void);
       assert.isTrue(yield* Deferred.isDone(first.stopped));
       assert.isFalse(yield* Deferred.isDone(next.stopped));
@@ -76,48 +79,82 @@ describe("HermesSpareRuntime", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps a spare of one mode from a session of another and boots that mode next", () =>
+  it.effect("never hands a session a spare launched with the other bypass", () =>
     Effect.gen(function* () {
-      const { pool, launches } = yield* makePool();
+      const { adopt, launches, demand } = yield* makePool();
+      yield* Queue.offer(demand, "foreground");
       const first = yield* Queue.take(launches);
 
-      const adopted = yield* pool
-        .adopt("approval-required", binding("/work/thread"))
-        .pipe(Effect.scoped);
+      // A Full access thread in Plan launches without the bypass; the spare waits for the next one.
+      assert.isUndefined(yield* adopt(false, true).pipe(Effect.scoped));
+      assert.isFalse(yield* Deferred.isDone(first.stopped));
 
-      assert.isUndefined(adopted);
+      assert.isUndefined(yield* adopt(false).pipe(Effect.scoped));
       assert.deepStrictEqual(first.bindings, []);
       const next = yield* Queue.take(launches);
-      assert.strictEqual(next.runtimeMode, "approval-required");
+      assert.isFalse(next.bypass);
       assert.isTrue(yield* Deferred.isDone(first.stopped));
     }).pipe(Effect.scoped),
   );
 
-  it.effect("replaces a spare that exited while idle", () =>
+  it.effect.each([
+    { name: "exited while idle", options: { exited: true } },
+    { name: "runs code Hermes has since replaced", options: { changed: () => true } },
+  ])("replaces a spare that $name", ({ options }) =>
     Effect.gen(function* () {
-      const { pool, launches } = yield* makePool({ exited: true });
+      const { adopt, launches, demand } = yield* makePool(options);
+      yield* Queue.offer(demand, "foreground");
       const first = yield* Queue.take(launches);
 
-      const adopted = yield* pool.adopt("full-access", binding("/work/thread")).pipe(Effect.scoped);
-
-      assert.isUndefined(adopted);
+      assert.isUndefined(yield* adopt(true).pipe(Effect.scoped));
       assert.isTrue(yield* Deferred.isDone(first.stopped));
-      assert.strictEqual((yield* Queue.take(launches)).runtimeMode, "full-access");
+      yield* Queue.take(launches);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("stops a spare no session adopts within the idle timeout", () =>
+  it.effect("keeps a spare only while a client could use it", () =>
     Effect.gen(function* () {
-      const { pool, launches } = yield* makePool();
-      const first = yield* Queue.take(launches);
+      const { adopt, launches, demand } = yield* makePool();
+      yield* Queue.offer(demand, "none");
+      // A session no client is watching, such as a scheduled task, leaves nothing running behind it.
+      assert.isUndefined(yield* adopt(true).pipe(Effect.scoped));
 
-      yield* TestClock.adjust("30 minutes");
+      yield* Queue.offer(demand, "foreground");
+      const first = yield* Queue.take(launches);
+      yield* TestClock.adjust("2 hours");
+      assert.isFalse(yield* Deferred.isDone(first.stopped));
+
+      yield* Queue.offer(demand, "connected");
+      yield* TestClock.adjust("29 minutes");
+      assert.isFalse(yield* Deferred.isDone(first.stopped));
+      yield* TestClock.adjust("1 minute");
       yield* Deferred.await(first.stopped);
 
-      assert.isUndefined(
-        yield* pool.adopt("full-access", binding("/work/thread")).pipe(Effect.scoped),
+      yield* Queue.offer(demand, "foreground");
+      const second = yield* Queue.take(launches);
+      yield* Queue.offer(demand, "none");
+      yield* TestClock.adjust("1 minute");
+      yield* Deferred.await(second.stopped);
+      assert.strictEqual(yield* Queue.size(launches), 0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("drops its spare for an update and boots the next one once the update ends", () =>
+    Effect.gen(function* () {
+      const { pool, launches, demand } = yield* makePool();
+      yield* Queue.offer(demand, "foreground");
+      const first = yield* Queue.take(launches);
+
+      yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermit(
+        Effect.gen(function* () {
+          yield* pool.drop;
+          assert.isTrue(yield* Deferred.isDone(first.stopped));
+          yield* pool.replace;
+          yield* TestClock.adjust("1 minute");
+          assert.strictEqual(yield* Queue.size(launches), 0);
+        }),
       );
-      assert.strictEqual((yield* Queue.take(launches)).runtimeMode, "full-access");
+      yield* Queue.take(launches);
     }).pipe(Effect.scoped),
   );
 });

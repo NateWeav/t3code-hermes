@@ -304,6 +304,13 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
             .pipe(Effect.tapError(() => checkAfterFailedStart.pipe(Effect.forkIn(providerScope)))),
       },
       textGeneration,
+      ...(orchestrationAdapter.spares === undefined
+        ? {}
+        : {
+            invalidateCaches: orchestrationAdapter.spares.replace,
+            // The update rewrites the code an idle spare still imports from.
+            beforeUpdate: orchestrationAdapter.spares.drop,
+          }),
     } satisfies ProviderInstance;
   }),
 };

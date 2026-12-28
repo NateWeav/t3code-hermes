@@ -122,6 +122,8 @@ export class HermesPatchService extends Context.Service<
     }) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>;
     /** Emits after a patch was applied or removed, so provider snapshots can re-probe. */
     readonly changes: Stream.Stream<void>;
+    /** Emits when `restartGateway`, or the restart after an update, brought up a new gateway. */
+    readonly gatewayRestarts: Stream.Stream<void>;
     /**
      * Starts `hermes gateway restart` and returns at once. The gateway drains
      * its in-flight work first, which can take minutes; the snapshot reads
@@ -212,6 +214,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const changesPubSub = yield* PubSub.unbounded<void>();
+  const gatewayRestartsPubSub = yield* PubSub.unbounded<void>();
   // Two clicks racing on one checkout would both pass the state check, and a
   // provider update from Settings changes the same checkout, so both share the
   // Hermes update lock.
@@ -853,7 +856,10 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         result.code === 0
           ? yield* awaitReplacement(checkout.hermesHome, previousPid)
           : yield* readGateway(checkout.hermesHome);
-      if (result.code === 0 && after !== null && after.pid !== previousPid) return null;
+      if (result.code === 0 && after !== null && after.pid !== previousPid) {
+        yield* PubSub.publish(gatewayRestartsPubSub, undefined);
+        return null;
+      }
       yield* Effect.logWarning("hermes gateway restart did not replace the gateway").pipe(
         Effect.annotateLogs({ exitCode: result.code, replaced: after?.pid !== previousPid }),
       );
@@ -1110,6 +1116,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     updateHermes,
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),
+    gatewayRestarts: Stream.fromPubSub(gatewayRestartsPubSub),
     restartGateway,
     gatewayRestartStatus: Effect.map(Ref.get(restartRef), ({ running }) => ({
       restarting: running,

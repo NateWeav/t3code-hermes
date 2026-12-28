@@ -25,6 +25,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -74,6 +75,7 @@ const layerBackgroundPolicyAlwaysRun = Layer.succeed(
   BackgroundPolicy.BackgroundPolicy.of({
     reportClientActivity: () => Effect.void,
     removeRpcClient: () => Effect.void,
+    clientActivity: Stream.never,
     snapshot: Effect.succeed({
       hostPower: {
         source: "unknown",

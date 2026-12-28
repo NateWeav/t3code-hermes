@@ -2945,7 +2945,7 @@ describe("Hermes permission modes", () => {
         const reopen = yield* openThread(adapter, `grants-${index}`, supervisedPlan, { reopened });
         yield* reopen(supervisedPlan);
       }
-      const failure = yield* Effect.flip(runTurn(supervised, "/yolo"));
+      const failure = yield* Effect.flip(runTurn(supervised, "\u0085/yolo on"));
       assert.include(causeText(failure), "Use this thread's permission mode instead");
       // Hermes no longer asks about a granted command, so Plan starts where nothing is granted.
       assert.deepEqual(

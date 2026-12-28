@@ -113,9 +113,12 @@ export function hermesPermissionDisposition(
       );
 }
 
-/** `/yolo` and `/approvals` change what Hermes asks about without T3's mode following. */
+/**
+ * `/yolo` and `/approvals` change what Hermes asks about without T3's mode following. Hermes strips
+ * leading control characters JavaScript does not count as whitespace.
+ */
 export const hermesRefusedMessage = (text: string): string | undefined =>
-  /^\s*\/(?:yolo|approvals)\b/i.test(text)
+  /^[\p{Z}\p{C}]*\/(?:yolo|approvals)(?=[\p{Z}\p{C}]|$)/iu.test(text)
     ? "Use this thread's permission mode instead. T3 Code does not send Hermes /yolo or /approvals, because the thread would keep showing its old mode."
     : undefined;
 

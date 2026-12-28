@@ -1467,6 +1467,18 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           say(id, "user", `From ${id}`);
         }
 
+        // An exchange repeated word for word after Hermes carried the first one over by its uids.
+        for (const [role, content, message_uid] of [
+          ["user", "Continue", "a"],
+          ["assistant", "Done", "b"],
+          ["user", "[CONTEXT COMPACTION]", "summary"],
+          ["user", "Continue", "a"],
+          ["assistant", "Done", "b"],
+          ["user", "Continue", "c"],
+          ["assistant", "Done", "d"],
+        ] as const) {
+          say("current", role, content, { message_uid });
+        }
         hermes.meta({
           key: "gateway.local_policy.v1:replaced",
           value: '{"session_id":"replaced","lineage":["replaced","current"]}',
@@ -1502,6 +1514,13 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           "root",
           "current",
           "branch",
+        ]);
+        expect(threads[1]?.messages.map(({ text }) => text)).toEqual([
+          "From current",
+          "Continue",
+          "Done",
+          "Continue",
+          "Done",
         ]);
         expect(threads[0]).toMatchObject({
           source: "hermes",

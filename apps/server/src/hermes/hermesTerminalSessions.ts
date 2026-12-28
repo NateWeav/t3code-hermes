@@ -281,13 +281,14 @@ const sameMessage = (left: MessageOutline, right: MessageOutline) =>
 
 /**
  * Drops compression summaries and the messages Hermes copied around them. A copy keeps its
- * message's uid; in rows from before uids, the copies are the conversation's opening messages in
- * front of a summary and its latest ones, unbroken, behind it.
+ * message's uid, except in rows older than uids, which each got their own on upgrade. There the
+ * copies are the opening messages in front of a summary and the latest ones, unbroken, behind it.
  */
 function withoutReplayedCopies(rows: ReadonlyArray<Row>): ReadonlyArray<MessageOutline> {
   const kept: Array<MessageOutline> = [];
   const uids = new Set<string>();
   let block: Array<MessageOutline> = [];
+  let carriesUids = false;
   const finishBlock = (beforeSummary: boolean) => {
     const opening =
       beforeSummary &&
@@ -295,7 +296,7 @@ function withoutReplayedCopies(rows: ReadonlyArray<Row>): ReadonlyArray<MessageO
         const original = kept[index];
         return original !== undefined && sameMessage(original, message);
       });
-    let copies = opening ? block.length : Math.min(block.length, kept.length);
+    let copies = carriesUids ? 0 : opening ? block.length : Math.min(block.length, kept.length);
     while (
       !opening &&
       copies > 0 &&
@@ -307,6 +308,7 @@ function withoutReplayedCopies(rows: ReadonlyArray<Row>): ReadonlyArray<MessageO
     }
     kept.push(...block.slice(copies));
     block = [];
+    carriesUids = false;
   };
   let segment = rows[0]?.["segment"];
   for (const row of rows) {
@@ -321,7 +323,11 @@ function withoutReplayedCopies(rows: ReadonlyArray<Row>): ReadonlyArray<MessageO
     const continued = row["segment"] !== segment;
     if (summary || continued) finishBlock(summary && !continued);
     segment = row["segment"];
-    if (summary || (message.uid !== null && uids.has(message.uid))) continue;
+    if (summary) continue;
+    if (message.uid !== null && uids.has(message.uid)) {
+      carriesUids = true;
+      continue;
+    }
     if (message.uid !== null) uids.add(message.uid);
     block.push(message);
   }

@@ -28,6 +28,7 @@ const RETRY_FIELDS: ReadonlySet<number> = new Set([2]);
 const TIME_WRAPPER_FIELDS: ReadonlySet<number> = new Set([4]);
 const TIMESTAMP_FIELDS: ReadonlySet<number> = new Set([1, 2]);
 const TRAJECTORY_FIELDS: ReadonlySet<number> = new Set([2]);
+const COMPLETED_STEP_USAGE_FIELDS: ReadonlySet<number> = new Set([8, 9]);
 
 function fields(bytes: Uint8Array, wanted?: ReadonlySet<number>): Fields {
   let offset = 0;
@@ -268,6 +269,27 @@ function blob(value: unknown): Uint8Array {
   return value;
 }
 
+function usageTotals(usage: Fields): UsageRecord["totals"] {
+  const outputTokens = Math.max(numberAt(usage, 3), numberAt(usage, 9) + numberAt(usage, 10));
+  return {
+    uncachedInputTokens: numberAt(usage, 2),
+    cachedInputTokens: numberAt(usage, 5),
+    cacheCreationTokens: numberAt(usage, 4),
+    outputTokens,
+    reasoningTokens: Math.min(outputTokens, numberAt(usage, 9)),
+  };
+}
+
+export function decodeAntigravityCompletedStepUsage(bytes: Uint8Array) {
+  const data = fields(bytes, COMPLETED_STEP_USAGE_FIELDS);
+  const completedAtMs = timestamp(nested(data, 8, TIMESTAMP_FIELDS));
+  const usage = bytesAt(data, 9);
+  return {
+    completedAtMs,
+    totals: usage === undefined ? undefined : usageTotals(fields(usage, USAGE_FIELDS)),
+  };
+}
+
 export interface UsageCandidate {
   record: UsageRecord;
   modelId: number;
@@ -480,19 +502,12 @@ function usageCandidates(
             : generation && matches(generation)
               ? generation.model
               : "";
-        const outputTokens = Math.max(numberAt(usage, 3), numberAt(usage, 9) + numberAt(usage, 10));
-        const totals = {
-          uncachedInputTokens: numberAt(usage, 2),
-          cachedInputTokens: numberAt(usage, 5),
-          cacheCreationTokens: numberAt(usage, 4),
-          outputTokens,
-          reasoningTokens: Math.min(outputTokens, numberAt(usage, 9)),
-        };
+        const totals = usageTotals(usage);
         if (
           totals.uncachedInputTokens +
             totals.cachedInputTokens +
             totals.cacheCreationTokens +
-            outputTokens ===
+            totals.outputTokens ===
           0
         )
           continue;

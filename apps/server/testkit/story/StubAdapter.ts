@@ -42,8 +42,8 @@ export interface StoryProviderConfig {
   readonly prefersMessageReferences?: boolean;
   readonly backgroundTasksEndWithProcess?: true;
   readonly rollbackKeepsBackgroundWork?: true;
-  /** A rollback the provider did not confirm: the adapter drops the native session. */
-  readonly rollbackReplacesSession?: true;
+  /** How many rollbacks the provider does not confirm first: the adapter drops the native session. */
+  readonly unconfirmedRollbacks?: number;
   /** Commands the provider has when a turn starts, read as OpenCode reads its live list. */
   readonly commands?: ReadonlyArray<string>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
@@ -100,6 +100,7 @@ export const make = (input: {
   const instanceId = ProviderInstanceId.make(input.key);
   const driver = ProviderDriverKind.make(input.config.driver ?? input.key);
   const capabilities = capabilitiesOf(input.config);
+  let unconfirmedRollbacks = input.config.unconfirmedRollbacks ?? 0;
   const providerThreadIdOf = (threadId: ThreadId) =>
     ProviderThreadId.make(`provider-thread:${instanceId}:${threadId}`);
 
@@ -222,7 +223,7 @@ export const make = (input: {
           const minted = newProviderThread(threadId, now, null);
           // As real adapters do when they reopen a thread whose session a rollback dropped.
           const thread =
-            input.config.rollbackReplacesSession === true && existingProviderThread !== undefined
+            input.config.unconfirmedRollbacks !== undefined && existingProviderThread !== undefined
               ? { ...minted, id: existingProviderThread.id }
               : minted;
           return forceNewNativeThread === true && thread.nativeThreadRef !== null
@@ -371,7 +372,7 @@ export const make = (input: {
                       ...(input.config.rollbackKeepsBackgroundWork === true
                         ? { rollbackKeptBackgroundWork: true as const }
                         : {}),
-                      ...(input.config.rollbackReplacesSession === true
+                      ...(unconfirmedRollbacks-- > 0
                         ? { nativeThreadRef: null, status: "not_loaded" as const }
                         : {}),
                     },

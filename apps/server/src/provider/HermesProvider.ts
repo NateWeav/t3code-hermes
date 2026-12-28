@@ -269,10 +269,8 @@ function isHermesSignedOut(
   modelState: EffectAcpSchema.SessionModelState | null | undefined,
 ): boolean {
   const models = modelState?.availableModels ?? [];
-  if (models.length === 0) return true;
+  if (authMethods === undefined || authMethods.length === 0) return models.length === 0;
   return (
-    authMethods !== undefined &&
-    authMethods.length > 0 &&
     authMethods.every((method) => method.id === HERMES_SETUP_AUTH_METHOD_ID) &&
     models.every((model) => model.modelId === modelState?.currentModelId)
   );
@@ -441,7 +439,12 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
     probe: {
       installed: true,
       version: discovery.version,
-      status: "ready",
+      ...(discovery.models.length > 0
+        ? { status: "ready" }
+        : {
+            status: "warning",
+            message: "Hermes is signed in but lists no models. Run `hermes model` to choose one.",
+          }),
       auth: {
         status: "authenticated",
         ...(discovery.upstreams.length > 0
@@ -453,7 +456,7 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
 });
 
 // Each check boots a full `hermes acp` and opens a session, so a working Hermes is left alone. One
-// without models reads as unauthenticated: credentials added in a terminal must still show up.
+// without credentials or models is not: what is added in a terminal must still show up.
 export const shouldRefreshHermesProviderOnInterval = (
   snapshot: Pick<ServerProvider, "status" | "auth">,
 ): boolean => snapshot.status !== "ready" || snapshot.auth.status !== "authenticated";

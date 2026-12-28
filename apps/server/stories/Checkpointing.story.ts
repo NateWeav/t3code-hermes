@@ -129,7 +129,7 @@ describe("Spec: Checkpoint Rollback & Conversation Rewind", () => {
   it.effect("hands over the kept messages when a rewind replaced the native session", () => {
     const replaces = Story.make({
       name: "rollback-replaced-session",
-      providers: { codex: { driver: "codex", rollbackReplacesSession: true } },
+      providers: { codex: { driver: "codex", unconfirmedRollbacks: 1 } },
     });
     const t1 = Thread.ref("rollback-replaced-session");
     return replaces(
@@ -150,6 +150,14 @@ describe("Spec: Checkpoint Rollback & Conversation Rewind", () => {
         assert.equal(contextHandoffs[0]?.strategy, "full_thread_summary");
         assert.deepEqual(contextHandoffs[0]?.coveredRunOrdinals, { from: 1, to: 1 });
       }),
+      Story.emit(Provider.turnCompleted(t1)),
+
+      // The provider confirms this one, which takes back the prompt that carried the kept messages.
+      Story.when(Thread.rollback(t1, 1, { restoreFiles: false })),
+      Story.call(Provider.rollbackThread, { threadId: t1 }),
+      Story.succeed(Provider.rollbackThread),
+      Story.when(Thread.send(t1, "again")),
+      Story.turnStarts(t1, /^(?![\s\S]*(?:discarded|edited))[\s\S]*kept[\s\S]*again/),
       Story.emit(Provider.turnCompleted(t1)),
     );
   });

@@ -76,7 +76,8 @@ export const providerClients = makeProviderClientRegistry([
       binary: "hermes",
       install: {
         posix: "curl -fsSL https://hermesagent.com/install.sh | bash",
-        windows: "iex (irm https://hermesagent.com/install.ps1)",
+        // The README's command, wrapped so it also runs from cmd and Git Bash.
+        windows: 'powershell -c "iex (irm https://hermesagent.com/install.ps1)"',
       },
       signInArgs: "model",
       documentationUrl: "https://hermesagent.com/docs/getting-started/installation",

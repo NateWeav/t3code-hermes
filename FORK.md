@@ -206,10 +206,10 @@ up Hermes's own Hindsight config with no setup. To point it elsewhere or switch 
   request escape hatch and only logs a warning if Hermes rejects it. Approval enforcement is done
   by the adapter's own permission gate, so behaviour is correct either way.
 - **`auth.status` is inferred, not introspected.** Hermes authenticates from its own
-  `~/.hermes/.env`, which T3 Code never reads. A handshake that reports no models is
-  `unauthenticated`. So is one that lists only the model `config.yaml` names while its `authMethods`
-  offer nothing but `hermes-setup`: Hermes lists that model even without credentials. Anything else
-  is `authenticated`.
+  `~/.hermes/.env`, which T3 Code never reads. A handshake whose
+  `authMethods` offer nothing but `hermes-setup` is `unauthenticated` when it lists no models, or
+  only the one `config.yaml` names: Hermes lists that model even without credentials. Anything else
+  is `authenticated`, with a warning when it lists no models.
 - **Task, skill, and memory authoring stays in chat.** Tasks can be paused, resumed, and muted but
   not created or edited; asking Hermes in natural language is the better interface. Skills are
   read-only. Hindsight memories can be recalled, retained, and reflected on, but not edited or

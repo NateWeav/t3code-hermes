@@ -307,6 +307,12 @@ it.live.each([
     signedIn: true,
   },
   {
+    label: "credentials whose model list is unavailable",
+    models: [],
+    authMethodIds: ["openai-codex", "hermes-setup"],
+    signedIn: true,
+  },
+  {
     label: "another provider's models",
     models: ["auto:anthropic/claude-opus-4.6", "openrouter:openai/gpt-5"],
     authMethodIds: ["hermes-setup"],
@@ -328,12 +334,12 @@ it.live.each([
     );
 
     expect(snapshot.installed).toBe(true);
-    expect(snapshot.status).toBe(signedIn ? "ready" : "error");
+    expect(snapshot.status).toBe(!signedIn ? "error" : models.length > 0 ? "ready" : "warning");
     expect(snapshot.auth.status).toBe(signedIn ? "authenticated" : "unauthenticated");
     expect(snapshot.models).toHaveLength(signedIn ? models.length : 0);
     if (!signedIn) expect(snapshot.message).toContain("hermes model");
     // Credentials added in a terminal have to show up without a manual refresh.
-    expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(!signedIn);
+    expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(!signedIn || models.length === 0);
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

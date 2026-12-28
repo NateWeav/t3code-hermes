@@ -2973,10 +2973,21 @@ export const layer: Layer.Layer<
         if (rejectedHistory && (yield* hasPendingWork(providerThread))) {
           return yield* failForPendingWork;
         }
+        // The kept turns reached this session only as a summary inside a prompt since taken back.
+        const summaryRewound = projection.contextHandoffs.some(
+          (handoff) =>
+            handoff.toProviderThreadId === providerThread.id &&
+            handoff.strategy === "full_thread_summary" &&
+            handoff.delivery === undefined &&
+            projection.runs.some(
+              (source) => source.id === handoff.targetRunId && source.status === "rolled_back",
+            ),
+        );
         // A provider that cannot truncate rolls back into a fresh native session holding none of the kept turns.
         const nativeSessionLacksKeptTurns =
           rewoundHandoff === undefined &&
-          !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
+          (summaryRewound ||
+            !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation) &&
           nativeSessionMissesKeptTurns(projection, providerThread, run);
         // Dispatch prepares no import handoff for a session import: its history is in the native session.
         const importedNativeSession =

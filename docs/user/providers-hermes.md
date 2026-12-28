@@ -8,7 +8,7 @@ Click **Set up** next to Hermes on the Welcome page, or turn on **Hermes** in **
 
 1. **Install**: Hermes's installer takes a few minutes and ends by asking you to choose a model provider and sign in.
    - macOS / Linux: `curl -fsSL https://hermesagent.com/install.sh | bash`
-   - Windows (PowerShell): `iex (irm https://hermesagent.com/install.ps1)`
+   - Windows: `powershell -c "iex (irm https://hermesagent.com/install.ps1)"`
 2. **Sign in**: If you skipped that step, run `hermes model`. Choose a provider, such as Nous Portal, OpenRouter, Anthropic, or your own endpoint, then sign in or paste its API key.
 
 T3 Code checks Hermes again when the command finishes. If you ran it in your own terminal, select **Check again**. On mobile, open Hermes in **Settings → Providers** to copy the command, run it on the environment's machine, then tap **Check again**.

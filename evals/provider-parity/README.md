@@ -29,9 +29,9 @@ The scenarios above replay turns, so they cannot see that a provider has no sign
 - **`?`**: the probe could not tell, usually because the provider needs its CLI to get that far. It counts neither way.
 - **Snapshot contradicts the provider's code**: the snapshot tells clients something the adapter or text generation does not back up, in either direction.
 
-Two facts have no object to read, so they come from the source files a driver imports by relative path: whether it sets the `usage_limit` failure class, and whether it sets an idle timeout on the session. Support added only in a shared package will not show up there.
+Three facts have no object to read, so they come from the source files a driver imports by relative path: whether it sets the `usage_limit` failure class, whether it sets an idle timeout on the session, and whether the session decides if it can resume. Support added only in a shared package will not show up there.
 
-A new built-in driver gets a column by itself. With `--baseline`, a provider, feature or `yes` that disappeared is listed under **Feature regressions**. To add a row, add a fact to `parityFeatures.ts` and a reader to `features.ts`. Do not type in which provider has it.
+A new built-in driver gets a column by itself. With `--baseline`, a provider, feature or `yes` that disappeared is listed under **Feature regressions**. To add a row, add a fact to `parityFeatures.ts` and a reader to `features.ts`. Do not type in which provider has it. The fact must be something a client or the server acts on: a snapshot flag nothing reads any more scores providers on a control nobody has.
 
 ## Set up the benchmark Hermes home
 

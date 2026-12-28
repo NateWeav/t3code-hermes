@@ -32,7 +32,6 @@ const facts = (driver: string, overrides: Partial<ProviderFacts> = {}): Provider
   bundled: false,
   snapshot: {},
   allowsRollback: true,
-  emitsProposedPlan: true,
   hasAuthController: false,
   listsSkills: false,
   investigatesCheckout: false,
@@ -197,8 +196,8 @@ describe("features", () => {
         ["skills", ["codex"]],
       ],
     );
-    // Plan mode and text generation, out of those plus rewind and skills.
-    assert.equal(matrix.providers.find(({ driver }) => driver === "hermes")?.score, 50);
+    // Text generation, out of that plus rewind and skills.
+    assert.equal(matrix.providers.find(({ driver }) => driver === "hermes")?.score, 33.3);
     assert.deepEqual(matrix.contradictions, [
       { driver: "hermes", claim: "conversation rollback", actual: true, told: false },
     ]);

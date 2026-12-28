@@ -67,14 +67,10 @@ export interface ProviderFacts {
   /** The snapshot flags clients gate UI on; absent means the provider does not say. */
   readonly snapshot: Pick<
     ServerProvider,
-    | "setup"
-    | "showInteractionModeToggle"
-    | "supportsConversationRollback"
-    | "supportsTextGeneration"
+    "setup" | "supportsConversationRollback" | "supportsTextGeneration"
   >;
   /** The server's own rollback check, given the adapter's capabilities. */
   readonly allowsRollback: boolean;
-  readonly emitsProposedPlan: boolean;
   readonly hasAuthController: boolean;
   /** Scans a workspace for skills, or lists the ones in its own home. */
   readonly listsSkills: boolean;
@@ -238,6 +234,8 @@ async function readOwnSources(): Promise<ReadonlyMap<string, string>> {
 const SETS_USAGE_LIMIT_CLASS = /(?<![=!]==\s*)"usage_limit"/u;
 /** ACP and Pi adapters set the timeout on the session runtime instead of the adapter. */
 const SETS_IDLE_TIMEOUT = /\bidleTimeoutMs:/u;
+/** The session says whether it can resume, whatever the adapter declares; ACP agents advertise it. */
+const NEGOTIATES_RESUME = /\bcanResumeAfterRestart:|"@t3tools\/provider-acp\/server\/adapter"/u;
 
 /** Asks for a thread title and watches whether anything looks at the selection's options. */
 const probeTextGeneration = Effect.fn("parityFeatures.probeTextGeneration")(function* (
@@ -367,17 +365,18 @@ const readFacts = Effect.fn("parityFeatures.readFacts")(function* (
         bundled: snapshot.installed,
         snapshot: {
           setup: snapshot.setup,
-          showInteractionModeToggle: snapshot.showInteractionModeToggle,
           supportsConversationRollback: snapshot.supportsConversationRollback,
           supportsTextGeneration: running.supportsTextGeneration,
         },
         allowsRollback,
-        emitsProposedPlan: capabilities.planning.emitsProposedPlan,
         hasAuthController: instance.auth !== undefined,
         listsSkills: instance.snapshotForCwd !== undefined || running.skills.length > 0,
         investigatesCheckout: instance.investigatesCheckout === true,
         keepsViewedSessions:
-          adapter.viewedIdlePolicy !== undefined || SETS_IDLE_TIMEOUT.test(source),
+          adapter.viewedIdlePolicy !== undefined ||
+          SETS_IDLE_TIMEOUT.test(source) ||
+          // ProviderSessionManager gives a session that cannot resume the longer timeout itself.
+          (capabilities.turns.supportsNativeResume !== true && !NEGOTIATES_RESUME.test(source)),
         importsSessions: importable.has(kind) || instance.acpSessionManagement !== undefined,
         discoversMcpServers: mcpDrivers.has(kind),
         classifiesUsageLimits: SETS_USAGE_LIMIT_CLASS.test(source),

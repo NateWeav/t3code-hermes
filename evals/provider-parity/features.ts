@@ -35,11 +35,6 @@ export const PARITY_FEATURES: ReadonlyArray<ParityFeature> = [
     has: (facts) => facts.allowsRollback && facts.snapshot.supportsConversationRollback !== false,
   },
   {
-    id: "planMode",
-    label: "Plan mode toggle",
-    has: (facts) => facts.snapshot.showInteractionModeToggle !== false,
-  },
-  {
     id: "signIn",
     label: "Sign in from T3 Code",
     has: (facts) => facts.hasAuthController && facts.snapshot.setup?.canAuthenticate === true,
@@ -120,13 +115,8 @@ const CLAIMS: ReadonlyArray<{
   {
     claim: "conversation rollback",
     actual: (facts) => facts.allowsRollback,
-    // Clients read an absent flag as supported, for this one and the two below.
+    // Clients read an absent flag as supported, for both flags.
     told: (facts) => facts.snapshot.supportsConversationRollback !== false,
-  },
-  {
-    claim: "plan mode",
-    actual: (facts) => facts.emitsProposedPlan,
-    told: (facts) => facts.snapshot.showInteractionModeToggle !== false,
   },
   {
     claim: "text generation",

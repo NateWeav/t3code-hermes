@@ -47,7 +47,7 @@ export const HERMES_FAST_MODE_PATCH_ID = HermesPatchId.make("acp-fast-mode");
 export const HERMES_SESSION_RESET_PATCH_ID = HermesPatchId.make("session-reset-policy");
 
 /** With it, a session `hermes acp` reopens takes that launch's `--yolo`, on or off. */
-export const HERMES_LAUNCH_YOLO_PATCH_ID = HermesPatchId.make("acp-launch-yolo-resume");
+const HERMES_LAUNCH_YOLO_PATCH_ID = HermesPatchId.make("acp-launch-yolo-resume");
 
 export const HERMES_PATCHES: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCH_FILES.map(
   (patch) => ({

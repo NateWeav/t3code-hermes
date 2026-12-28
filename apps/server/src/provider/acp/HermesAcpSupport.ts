@@ -278,7 +278,7 @@ const HERMES_DISPLAY_REWRITE = /[^\x20-\x7e\t\n]|\\[rxuU]|\*\*\*|\.\.\.|redacted
  * Hermes's display copy, which can differ from what runs, and a description other than
  * `acp-command-approval`'s "shell command" names a risk Hermes found itself.
  */
-export function hermesPermissionCommand(
+function hermesPermissionCommand(
   request: EffectAcpSchema.RequestPermissionRequest,
 ): string | undefined {
   const rawInput = unknownRecord(request.toolCall.rawInput);

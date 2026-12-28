@@ -14952,7 +14952,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) {
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
-                  const relaunching = yield* relaunchForPolicy(threadInput.runtimePolicy);
+                  // A relaunch that failed is still owed when the start is retried.
+                  const relaunching =
+                    (yield* relaunchForPolicy(threadInput.runtimePolicy)) ||
+                    (flavor.approvalBypass !== undefined &&
+                      (yield* Ref.get(runtimeRestartRequired)));
                   const prewarmedId = yield* claimPrewarmedSession(threadInput.threadId);
                   if (
                     prewarmedId === null &&
@@ -15098,6 +15102,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   // The load itself can report a compaction, so the record may already be lost.
                   resumedProviderThread = withDeliveredInstructions({
                     ...threadInput.providerThread,
+                    // Saved before the turn starts, so a start that fails still records it.
+                    ...(nativeApprovals.has(sessionId)
+                      ? {
+                          nativeMetadata: {
+                            ...threadInput.providerThread.nativeMetadata,
+                            ...nativeApprovals.get(sessionId),
+                          },
+                        }
+                      : {}),
                     providerSessionId: input.providerSessionId,
                     status: "idle" as const,
                     updatedAt: now,

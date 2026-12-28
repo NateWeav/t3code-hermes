@@ -487,8 +487,8 @@ export function describeHindsightKeyWait(
 /** One change the clients make on every machine they can write to. */
 export type HindsightSharedWrite =
   | { readonly kind: "switch"; readonly agentMemory: boolean }
-  /** An empty key removes it. */
-  | { readonly kind: "apiKey"; readonly apiKey: string }
+  /** `url` is the server the key was entered for, from `planHindsightKey`. */
+  | { readonly kind: "apiKey"; readonly apiKey: string; readonly url: string }
   /** An empty URL puts each machine back on its own server. */
   | { readonly kind: "server"; readonly url: string }
   /** Removes the key from every machine that has one, whatever its server. */
@@ -500,16 +500,61 @@ export interface HindsightSharedPatch {
   readonly apiKey?: string;
 }
 
+/** The server a machine uses: its own override, else what it reports, which can be a read behind. */
+const hindsightServerOf = (machine: Pick<HindsightHandoffMachine, "savedUrl" | "serverUrl">) =>
+  machine.savedUrl || machine.serverUrl;
+
 export function isOnHindsightServer(
   machine: Pick<HindsightHandoffMachine, "savedUrl" | "serverUrl">,
-  url: string | null,
+  url: string,
 ): boolean {
-  if (url === null || url.trim().length === 0) return false;
-  const target = canonicalHindsightUrl(url);
-  return [machine.savedUrl, machine.serverUrl].some(
-    (candidate) =>
-      candidate !== null && candidate.length > 0 && canonicalHindsightUrl(candidate) === target,
+  const server = hindsightServerOf(machine);
+  return (
+    server !== null &&
+    url.trim() !== "" &&
+    canonicalHindsightUrl(server) === canonicalHindsightUrl(url)
   );
+}
+
+/**
+ * The one server a key entered now is for, or null with what to do first. Never a guess: with
+ * machines on different servers, or an address typed but not saved, no key may be saved.
+ */
+export function planHindsightKey(
+  writable: ReadonlyArray<HindsightHandoffMachine>,
+  machines: ReadonlyArray<HindsightHandoffMachine>,
+  /** The address in the server field, or null while it is unedited. */
+  typedUrl: string | null,
+): { readonly server: string | null; readonly note: string } {
+  const typed = typedUrl?.trim();
+  if (typed) {
+    return writable.every((machine) => isOnHindsightServer(machine, typed))
+      ? { server: typed, note: `For ${typed}` }
+      : { server: null, note: "Save the server first" };
+  }
+  if (typed === "" && writable.some((machine) => machine.savedUrl !== "")) {
+    return { server: null, note: "Enter the server this key is for first" };
+  }
+  const serversOf = (from: ReadonlyArray<HindsightHandoffMachine>) =>
+    new Map(
+      from.flatMap((machine) => {
+        const server = hindsightServerOf(machine);
+        return server ? [[canonicalHindsightUrl(server), server] as const] : [];
+      }),
+    );
+  let servers = serversOf(writable);
+  // A machine with no server yet is handed the one another machine uses, together with its key.
+  if (servers.size === 0 && writable.some((m) => m.enabled && m.hasServer === false)) {
+    servers = serversOf(machines);
+  }
+  const [server] = servers.values();
+  if (server === undefined) return { server: null, note: "Enter a server first" };
+  return servers.size === 1
+    ? { server, note: `For ${server}` }
+    : {
+        server: null,
+        note: "Your machines use different servers. Save one server for all of them, or set the key in each environment's Memory settings",
+      };
 }
 
 /**
@@ -531,13 +576,17 @@ export function hindsightSharedPatch(
         shouldHandOffHindsightServer(machine, handoff, { enabling: true, withKey: false })
         ? { agentMemory: true, baseUrl: handoff.url, apiKey: "" }
         : { agentMemory: write.agentMemory };
-    case "apiKey":
-      if (isOnHindsightServer(machine, handoff.url)) return { apiKey: write.apiKey };
-      return write.apiKey.length > 0 &&
-        handoff.url !== null &&
-        shouldHandOffHindsightServer(machine, handoff, { enabling: false, withKey: true })
-        ? { baseUrl: handoff.url, apiKey: write.apiKey }
-        : null;
+    case "apiKey": {
+      const takesKey =
+        isOnHindsightServer(machine, write.url) ||
+        shouldHandOffHindsightServer(
+          machine,
+          { url: write.url, needsKey: true },
+          { enabling: false, withKey: true },
+        );
+      // With its address, so the pair can never come apart if the machine's own server changes.
+      return takesKey ? { baseUrl: machine.savedUrl || write.url, apiKey: write.apiKey } : null;
+    }
     case "clearKeys":
       // Removing a key sends it nowhere, so it may reach every machine.
       return machine.hasSavedKey ? { apiKey: "" } : null;
@@ -587,9 +636,12 @@ export function summarizeHindsightSharedSettings(
     url,
     urlsDiffer: distinct.size > 1,
     hasOverride: overrides.length > 0,
-    hasKey: machines.some((machine) => machine.hasSavedKey && isOnHindsightServer(machine, target)),
+    hasKey: machines.some(
+      (machine) => machine.hasSavedKey && target !== null && isOnHindsightServer(machine, target),
+    ),
     keysElsewhere: machines.some(
-      (machine) => machine.hasSavedKey && !isOnHindsightServer(machine, target),
+      (machine) =>
+        machine.hasSavedKey && (target === null || !isOnHindsightServer(machine, target)),
     ),
   };
 }

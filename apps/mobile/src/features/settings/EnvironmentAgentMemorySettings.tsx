@@ -1,4 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { planHindsightKey } from "@t3tools/client-runtime/state/hindsight";
 import {
   createHindsightMachinesStore,
   describeHindsightMachine,
@@ -43,6 +44,7 @@ export function EnvironmentAgentMemorySettings() {
   const [urlDraft, setUrlDraft] = useState<string | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const urlUnsaved = hindsightServerUnsaved(page, urlDraft);
+  const key = planHindsightKey(page.writable, machines, urlDraft);
 
   const write = async (change: Parameters<typeof store.write>[0]) => {
     const failure = await store.write(change);
@@ -53,7 +55,6 @@ export function EnvironmentAgentMemorySettings() {
     setUrlDraft(null);
     setApiKeyDraft("");
   };
-  const saveApiKey = (apiKey: string) => write({ kind: "apiKey", apiKey });
   const saveServer = (url: string) => {
     // A key typed for a server that is being reset must not outlive it, even on a partial reset.
     if (url === "") setApiKeyDraft("");
@@ -128,19 +129,23 @@ export function EnvironmentAgentMemorySettings() {
           {apiKeyDraft.trim().length > 0 ? (
             <MemoryButton
               label="Save"
-              disabled={!editable || urlUnsaved}
-              onPress={() => void saveApiKey(apiKeyDraft.trim())}
+              disabled={!editable || key.server === null}
+              onPress={() => {
+                if (key.server === null) return;
+                void write({ kind: "apiKey", apiKey: apiKeyDraft.trim(), url: key.server });
+              }}
             />
           ) : hasSavedKey || shared.keysElsewhere ? (
             <MemoryButton
               label={shared.keysElsewhere ? "Remove everywhere" : "Remove"}
               disabled={!editable}
-              onPress={() =>
-                void (shared.keysElsewhere ? write({ kind: "clearKeys" }) : saveApiKey(""))
-              }
+              onPress={() => void write({ kind: "clearKeys" })}
             />
           ) : null}
         </View>
+        {apiKeyDraft.trim().length > 0 ? (
+          <Text className="text-sm text-foreground-muted">{key.note}</Text>
+        ) : null}
       </View>
       {page.retryable.map((machine) => (
         <SettingsActionRow

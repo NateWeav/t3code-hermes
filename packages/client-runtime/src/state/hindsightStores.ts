@@ -376,6 +376,12 @@ export function createHindsightMachinesStore(
      */
     write: async (write: HindsightSharedWrite): Promise<string | null> => {
       const { writable, handoff } = registry.get(pageAtom);
+      if (
+        write.kind === "apiKey" &&
+        writable.every((machine) => hindsightSharedPatch(machine, handoff, write) === null)
+      ) {
+        return "No machine here uses that server, so the key was not saved.";
+      }
       registry.set(savingAtom, true);
       const failed = await Promise.all(
         writable.map(async (machine) => {
@@ -404,8 +410,7 @@ export function createHindsightMachinesStore(
 
 /**
  * Whether a typed server URL still has to be saved: some machine is on another server, including
- * after a write that reached only some of them. Until it is, a key must not be saved, since keys go
- * to the servers saved now.
+ * after a write that reached only some of them.
  */
 export function hindsightServerUnsaved(
   page: {

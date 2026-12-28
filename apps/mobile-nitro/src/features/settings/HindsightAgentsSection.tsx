@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { HindsightSharedWrite } from "@t3tools/client-runtime/state/hindsight";
+import {
+  type HindsightSharedWrite,
+  planHindsightKey,
+} from "@t3tools/client-runtime/state/hindsight";
 import {
   createHindsightMachinesStore,
   describeHindsightMachine,
@@ -57,7 +60,7 @@ export function HindsightAgentsSection(props: {
     props.onChangeDraft((current) => ({ ...current, ...saved }));
     setRevision((current) => current + 1);
   };
-  const urlUnsaved = hindsightServerUnsaved(page, url);
+  const key = planHindsightKey(page.writable, page.machines, url);
   return (
     <GroupedSection
       title="Memory"
@@ -91,7 +94,7 @@ export function HindsightAgentsSection(props: {
         disabled={locked}
         onChange={(text) => props.onChangeDraft((current) => ({ ...current, url: text }))}
       />
-      {url === null || !urlUnsaved ? null : (
+      {url === null || !hindsightServerUnsaved(page, url) ? null : (
         <ActionRow
           key="save-url"
           icon="checkmark"
@@ -118,15 +121,17 @@ export function HindsightAgentsSection(props: {
         disabled={locked}
         onChange={(text) => props.onChangeDraft((current) => ({ ...current, apiKey: text }))}
       />
+      {apiKey.trim() === "" ? null : <TextBlock key="key-server" lines={[key.note]} />}
       {apiKey.trim() !== "" ? (
         <ActionRow
           key="save-key"
           icon="checkmark"
           title="Save API key"
-          // A key goes to the saved server, so a new one is saved first.
-          disabled={locked || urlUnsaved}
-          {...(urlUnsaved ? { line: "Save the server first" } : {})}
-          onPress={() => void write({ kind: "apiKey", apiKey: apiKey.trim() }, { apiKey: "" })}
+          disabled={locked || key.server === null}
+          onPress={() => {
+            if (key.server === null) return;
+            void write({ kind: "apiKey", apiKey: apiKey.trim(), url: key.server }, { apiKey: "" });
+          }}
         />
       ) : shared.hasKey || shared.keysElsewhere ? (
         <ActionRow
@@ -135,11 +140,7 @@ export function HindsightAgentsSection(props: {
           title={shared.keysElsewhere ? "Remove API key everywhere" : "Remove API key"}
           destructive
           disabled={locked}
-          onPress={() =>
-            void write(
-              shared.keysElsewhere ? { kind: "clearKeys" } : { kind: "apiKey", apiKey: "" },
-            )
-          }
+          onPress={() => void write({ kind: "clearKeys" })}
         />
       ) : null}
       {page.retryable.map((machine) => (

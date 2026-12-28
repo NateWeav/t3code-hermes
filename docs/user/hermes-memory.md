@@ -63,7 +63,8 @@ same server, enter it in the **Hindsight server** field, which writes to all of 
 **API key** there if the server needs one. Every machine must be able to reach that address, so a
 tailnet address works and a loopback one only does on the machine Hindsight runs on. The key goes only to
 machines on that server, and a machine moved to another server drops the key it had, so a key is
-never sent anywhere it was not entered for.
+never sent anywhere it was not entered for. While your machines use different servers, save one server for
+all of them before entering a key, or set the key in each environment's Memory settings.
 
 Claude Code and Codex are wired by Hindsight's own installer, which adds hooks and a `hindsight`
 MCP server to `~/.claude` and `~/.codex`; that machine needs Node.js 18 or newer on its `PATH`.

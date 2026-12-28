@@ -191,7 +191,7 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
     for (const { environment } of instances) configuredHomes.add(yield* resolveHome(environment));
 
     // An allowed home's profiles are read with it, except one that is the home of an instance
-    // whose usage the user has not allowed.
+    // that is off or not allowed.
     const allowedIds = new Set<string>(instances.map(({ instanceId }) => instanceId));
     const defaultId = defaultInstanceIdForDriver(HERMES_DRIVER_KIND);
     const unreadHomes = new Set<string>();

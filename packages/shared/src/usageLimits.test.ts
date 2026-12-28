@@ -1423,6 +1423,13 @@ describe("/usage-limits", () => {
       expect(report(unmatched)).toBeUndefined();
       expect(hasThreadUsageLimits(hermes.instanceId, unmatched, providers, sources)).toBe(false);
     }
+    // Copilot bills its own plan for a model of the same name.
+    const copilot = { ...hermes, driver: ProviderDriverKind.make("githubCopilot") };
+    expect(
+      collectProviderUsageLimits(copilot.instanceId, [copilot], sources, now, model),
+    ).toBeNull();
+    expect(hasThreadUsageLimits(copilot.instanceId, model, [copilot], sources)).toBe(false);
+    expect(withUsageLimitsCommands([copilot], sources)[0]?.slashCommands).toEqual([]);
     // Limits Hermes reports itself win over the hub guess.
     const native = { ...hermes, usageLimits: limits };
     expect(

@@ -1132,16 +1132,19 @@ export function showsHubLimitsByModel(provider: ServerProvider): boolean {
   );
 }
 
-/** Another provider whose hub accounts stand in for the limits this agent lacks, by model. */
+const HERMES_DRIVER = ProviderDriverKind.make("hermes");
+
+/**
+ * The provider whose hub accounts stand in for the limits Hermes lacks, by model. Other agents
+ * without limits, such as Copilot, bill their own plan whatever the model is called.
+ */
 function hubDriverForModel(
   provider: ServerProvider,
   model: string | null,
   sources: UsageLimitSourceSnapshots,
 ): ServerProvider["driver"] | null {
+  if (provider.driver !== HERMES_DRIVER || !showsHubLimitsByModel(provider)) return null;
   const driver = usageLimitDriverForModel(model);
-  if (driver === null || driver === provider.driver || !showsHubLimitsByModel(provider)) {
-    return null;
-  }
   return sources.some((source) => source.accounts.some((account) => account.driver === driver))
     ? driver
     : null;

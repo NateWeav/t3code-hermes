@@ -91,6 +91,7 @@ import {
   type EnvironmentRpcInput,
 } from "../rpc/client.ts";
 import { emptyHermesCronView, foldHermesCronView } from "./hermesCron.ts";
+import { describeHermesUpdateProgress } from "./hermesPatches.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -1343,6 +1344,11 @@ export function createServerEnvironmentAtoms<R, E>(
       return provider && provider.runtimePaths !== undefined;
     });
   });
+  const hermesUpdateProgressAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => describeHermesUpdateProgress(get(providersValueAtom(environmentId)))).pipe(
+      Atom.withLabel(`environment-data:server:hermes-update-progress:${environmentId}`),
+    ),
+  );
   // Changes only when what `tools.list` reads does: MCP/skill settings or providers' skill scans.
   const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
@@ -1668,6 +1674,7 @@ export function createServerEnvironmentAtoms<R, E>(
     threadGroupsEnabledAtom,
     usageModelFilterAtom,
     providersValueAtom,
+    hermesUpdateProgressAtom,
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
     toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:tools-list",

@@ -42,6 +42,7 @@ const GIT_IN_PROGRESS_MARKERS = [
 
 type HermesFastUpdateResult =
   | { readonly _tag: "updated"; readonly output: string }
+  /** `reason` is a sentence for the user: stock `hermes update` takes minutes longer. */
   | { readonly _tag: "fallback"; readonly reason: string }
   | { readonly _tag: "failed"; readonly output: string };
 
@@ -358,9 +359,9 @@ export const forkProgressPublisher = Effect.fn("hermesFastUpdate.forkProgressPub
 
 // Phase 2 runs in PM's newly selected Python interpreter after `pm.sync_venv` has committed.
 // It skips TUI/Web UI Node builds (Hermes's launchers rebuild those on demand) while keeping
-// bytecode, launchers, model catalog, bundled skills, config migration, and install-stamp current.
+// bytecode (every process started cold compiles its imports itself), launchers, model catalog, bundled skills, config migration, and install-stamp current.
 const PHASE2_PYTHON = String.raw`
-import json, os, sys
+import importlib.util, json, os, subprocess, sys
 from pathlib import Path
 
 root = Path(sys.argv[1]).resolve()
@@ -371,22 +372,66 @@ except Exception:
     sibling_snapshots = {}
 sys.path.insert(0, str(root))
 
+def drop_stale_bytecode():
+    # Bytecode written after its source was last written is current; anything else goes.
+    for directory, names, files in os.walk(root):
+        names[:] = [n for n in names if n not in {"venv", ".venv", "node_modules", ".git", ".worktrees"}]
+        if os.path.basename(directory) != "__pycache__":
+            continue
+        names.clear()
+        for name in files:
+            compiled = os.path.join(directory, name)
+            try:
+                source = importlib.util.source_from_cache(compiled)
+                if os.stat(source).st_mtime_ns < os.stat(compiled).st_mtime_ns:
+                    continue
+            except (OSError, ValueError):
+                pass
+            try:
+                os.unlink(compiled)
+            except OSError:
+                pass
+        try:
+            os.rmdir(directory)
+        except OSError:
+            pass
+
+def compile_bytecode():
+    # The set Hermes's own _compile_checkout_bytecode covers, without its -f: what is current stays.
+    skip = {"tests", "evals", "venv", "node_modules"}
+    targets = [
+        str(entry) for entry in sorted(root.iterdir())
+        if not entry.name.startswith(".") and not entry.is_symlink() and (
+            (entry.is_file() and entry.suffix == ".py")
+            or (entry.is_dir() and entry.name not in skip and (entry / "__init__.py").is_file())
+        )
+    ]
+    try:
+        subprocess.run(
+            [sys.executable, "-I", "-m", "compileall", "-qq", "-j", "0", *targets],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=120, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
 from hermes_agent.compat import install as _install_compat
 _install_compat()
 from pm.environments import activate_dependencies
 activate_dependencies(root)
 
+print("Compiling Hermes...", flush=True)
+drop_stale_bytecode()
+compile_bytecode()
+
 from hermes_cli import main as hermes_main
 hermes_main.PROJECT_ROOT = root
-
-print("Clearing stale bytecode...", flush=True)
 from hermes_cli.main_web_build import _prune_dropped_directories, _recorded_bytecode_fingerprint
 recorded = _recorded_bytecode_fingerprint(root)
-hermes_main._clear_bytecode_cache(root)
 _prune_dropped_directories(root, recorded)
 hermes_main._record_bytecode_fingerprint()
 
-print("Refreshing Hermes launchers...", flush=True)
+print("Finishing the Hermes update...", flush=True)
 from hermes_cli.venv_sync import clear_completion, publish_launchers
 publish_launchers(root)
 
@@ -449,6 +494,15 @@ try:
 except Exception as exc:
     print(f"Default plugin install skipped: {exc}", flush=True)
 
+# Hermes checks a home once per revision, state.db integrity included, before the first process on
+# the new code starts. Done and recorded here, it runs while the old gateway still serves.
+try:
+    from hermes_cli.boot_bootstrap import run_boot_bootstrap
+    print("Checking Hermes data...", flush=True)
+    run_boot_bootstrap(root)
+except Exception as exc:
+    print(f"Hermes data check left to the next start: {exc}", flush=True)
+
 try:
     from hermes_cli.git_commit_graph import spawn_commit_graph_refresh
     spawn_commit_graph_refresh(root)
@@ -510,6 +564,8 @@ const PHASE1B_DEPS_PYTHON = String.raw`
 import os, subprocess, sys
 from pathlib import Path
 
+DEPENDENCIES_FAILED = 43
+
 root = Path(sys.argv[1]).resolve()
 phase2_script = sys.argv[2]
 snapshot_id = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -522,7 +578,7 @@ _install_compat()
 
 import pm
 from pm.client import ensure_tools_for_sync
-from pm.environments import activation_environment, project_python
+from pm.environments import activation_environment, committed_venv, project_python
 from pm.extras import first_generation_selection
 from hermes_cli.update_lock import checkout_lock_fds
 from hermes_cli.venv_sync import arm_completion, clear_completion, collect_superseded_generations
@@ -531,7 +587,8 @@ arm_completion(root)
 if pm.venv_is_current(project_root=root):
     print("Python dependencies are up to date.", flush=True)
 else:
-    print("Syncing Python dependencies...", flush=True)
+    print("Installing Hermes dependencies...", flush=True)
+    previous_venv = committed_venv(root)
     try:
         ensure_tools_for_sync()
         pm.sync_venv(
@@ -540,7 +597,10 @@ else:
             project_root=root,
             evict_incompatible_plugins=True,
         )
-    except Exception:
+    except Exception as exc:
+        if previous_venv is not None and committed_venv(root) == previous_venv:
+            print(exc, file=sys.stderr, flush=True)
+            sys.exit(DEPENDENCIES_FAILED)
         try:
             from hermes_cli.venv_sync import record_failed_sync
             record_failed_sync(root)
@@ -578,11 +638,12 @@ if phase2.returncode != 0:
 // Phase 1 runs under Hermes's `UpdateLock(install_root=root)`. Any precondition failure exits 42
 // BEFORE moving HEAD so T3 Code cleanly falls back to stock `hermes update`.
 const PHASE1_DRIVER_PYTHON = String.raw`
-import json, os, py_compile, subprocess, sys, tempfile
+import json, os, py_compile, signal, subprocess, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 FALLBACK = 42
+DEPENDENCIES_FAILED = 43
 root = Path(sys.argv[1]).resolve()
 target_sha = sys.argv[2]
 hermes_home = Path(sys.argv[3]).resolve()
@@ -592,15 +653,22 @@ phase2_recovery_script = sys.argv[6]
 
 sys.path.insert(0, str(root))
 
+def stop(signum, frame):
+    # T3 Code is shutting down: leave through the cleanup below, once.
+    signal.signal(signum, signal.SIG_IGN)
+    sys.exit(128 + signum)
+
+signal.signal(signal.SIGTERM, stop)
+
 try:
     from hermes_cli.update_lock import UpdateLock, checkout_lock_fds
 except (ImportError, AttributeError) as exc:
-    print(f"Unsupported Hermes update_lock layout ({exc}); using stock hermes update.", flush=True)
+    print(f"This Hermes version does not support fast updates ({exc}).", flush=True)
     sys.exit(FALLBACK)
 
 lock = UpdateLock(install_root=root)
 if not lock.acquire():
-    print("Hermes update lock is held by another process.", file=sys.stderr, flush=True)
+    print("Another Hermes update holds the update lock.", flush=True)
     sys.exit(FALLBACK)
 
 try:
@@ -610,25 +678,27 @@ try:
         from pm.environments import activate_dependencies
         activate_dependencies(root)
 
+        from hermes_cli._early_recovery import interrupted_pull_marker
         from hermes_cli.source_releases import resolve_source_target
         from hermes_cli.steward import read_install_stamp
         from hermes_cli.update_channel import channel_record, read_channel_config, resolve_update_channel, rides_default_channel
+        from hermes_cli.update_cmd_commit import arm_tree_move, settle_failed_tree_move
         from hermes_cli.update_cmd_maint import _run_pre_update_backup
         from hermes_cli.update_downgrade_guard import downgrade_refusal
-        from hermes_cli.venv_sync import arm_completion, clear_completion
+        from hermes_cli.venv_sync import arm_completion, clear_completion, completion_pending_path
     except (ImportError, AttributeError) as exc:
-        print(f"Unsupported Hermes layout ({exc}); using stock hermes update.", flush=True)
+        print(f"This Hermes version does not support fast updates ({exc}).", flush=True)
         sys.exit(FALLBACK)
 
     stamp = read_install_stamp(root)
     if not stamp or stamp.get("updateMechanism") != "self":
-        print(f"Unsupported updateMechanism={stamp.get('updateMechanism') if stamp else None}", flush=True)
+        print("Hermes has no record that it updates itself.", flush=True)
         sys.exit(FALLBACK)
 
     cfg = read_channel_config(hermes_home)
     channel = resolve_update_channel(config=cfg, project_root=root)
     if channel != "stable":
-        print(f"Non-stable channel={channel}; using stock hermes update.", flush=True)
+        print(f"Hermes follows its {channel} channel, not stable releases.", flush=True)
         sys.exit(FALLBACK)
 
     git_env = {k: v for k, v in os.environ.items() if k not in {
@@ -637,39 +707,48 @@ try:
     }}
     git_env["GIT_TERMINAL_PROMPT"] = "0"
 
-    def git(*args):
+    def git(*args, pass_fds=()):
         return subprocess.run(
-            ["git", *args], cwd=root, env=git_env, stdin=subprocess.DEVNULL,
+            ["git", *args], cwd=root, env=git_env, stdin=subprocess.DEVNULL, pass_fds=pass_fds,
             capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
         )
 
     pre_sha = git("rev-parse", "HEAD").stdout.strip()
-    if not pre_sha or pre_sha == target_sha:
+    if not pre_sha:
+        print("The Hermes checkout has no commit.", flush=True)
+        sys.exit(FALLBACK)
+    # A finished install already at the release has nothing to do; an unfinished one is stock's to repair.
+    settled = not completion_pending_path(root).exists()
+    if pre_sha == target_sha:
+        if settled:
+            print("Hermes is already up to date.", flush=True)
+            sys.exit(0)
+        print("The last Hermes update did not finish.", flush=True)
         sys.exit(FALLBACK)
 
     record = channel_record(cfg, root)
     forward_only = rides_default_channel(record, channel, root)
     if forward_only:
         if git("merge-base", "--is-ancestor", target_sha, "HEAD").returncode == 0:
-            print("Checkout already contains target release; using stock hermes update.", flush=True)
-            sys.exit(FALLBACK)
+            print("The Hermes checkout is already past this release.", flush=True)
+            sys.exit(0 if settled else FALLBACK)
 
     try:
         resolved = resolve_source_target(channel, ["git"], root, forward_only=forward_only)
     except Exception as exc:
-        print(f"Could not verify stable release metadata ({exc}); using stock hermes update.", flush=True)
+        print(f"The stable release could not be verified ({str(exc).split(':')[0]}).", flush=True)
         sys.exit(FALLBACK)
     if getattr(resolved, "ahead", False) or getattr(resolved, "commit", None) != target_sha:
-        print("Verified stable release does not match target tag; using stock hermes update.", flush=True)
+        print("The stable release is not the version T3 Code found.", flush=True)
         sys.exit(FALLBACK)
 
     refusal = downgrade_refusal(["git"], root, target_sha, hermes_home)
     if refusal:
-        print(refusal, file=sys.stderr, flush=True)
+        print("Hermes refuses to move to an older release.", flush=True)
         sys.exit(FALLBACK)
 
     if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
-        print("Working tree has local tracked edits; using stock hermes update.", flush=True)
+        print("The Hermes checkout has local edits.", flush=True)
         sys.exit(FALLBACK)
 
     pre_branch_result = git("symbolic-ref", "-q", "--short", "HEAD")
@@ -678,9 +757,10 @@ try:
         in_branch = git("branch", "--contains", "HEAD").stdout.strip()
         at_tag = git("tag", "--points-at", "HEAD").stdout.strip()
         if not in_branch and not at_tag:
-            print("Detached HEAD has unreferenced local commit; using stock hermes update.", flush=True)
+            print("The Hermes checkout has a local commit on no branch.", flush=True)
             sys.exit(FALLBACK)
 
+    print("Backing up Hermes data...", flush=True)
     snapshot_id = _run_pre_update_backup(SimpleNamespace(no_backup=False, backup=False))
     sibling_snapshots = {}
     try:
@@ -691,12 +771,43 @@ try:
     except Exception:
         pass
 
+    def move_tree(pre, target, *checkout):
+        # Hermes's own marker: if this process dies mid-checkout, its next launch puts the tree back.
+        arm_tree_move(["git"], root, pre=pre, target=target, stash=None)
+        moved = git("checkout", "--quiet", *checkout, pass_fds=checkout_lock_fds(root))
+        if moved.returncode == 0:
+            interrupted_pull_marker(root).unlink(missing_ok=True)
+        return moved
+
+    def roll_back(failure):
+        returned = move_tree(target_sha, pre_sha, *([pre_branch] if pre_branch else ["--detach", pre_sha]))
+        if returned.returncode == 0:
+            clear_completion(root)
+            print(f"{failure}, so Hermes is back on the version it had.", file=sys.stderr, flush=True)
+        else:
+            reason = (returned.stderr or returned.stdout or f"git exited with {returned.returncode}").strip()
+            print(f"{failure}, and so did the rollback. Run hermes update to finish: {reason}", file=sys.stderr, flush=True)
+
     arm_completion(root)
-    print(f"Checking out Hermes {target_sha[:12]}...", flush=True)
-    moved = git("checkout", "--quiet", "--detach", target_sha)
+    print("Switching Hermes to the new version...", flush=True)
+    def settle():
+        whole = settle_failed_tree_move(root)
+        if whole and git("rev-parse", "HEAD").stdout.strip() == pre_sha:
+            clear_completion(root)
+        return whole
+
+    try:
+        moved = move_tree(pre_sha, target_sha, "--detach", target_sha)
+    except SystemExit:
+        settle()
+        raise
     if moved.returncode != 0:
-        clear_completion(root)
         print(moved.stderr or moved.stdout or "git checkout failed", file=sys.stderr, flush=True)
+        if not settle():
+            print("The update failed halfway. Start hermes once to put its files back, then update again.",
+                  file=sys.stderr, flush=True)
+            sys.exit(1)
+        print("git could not switch the checkout to the new version.", flush=True)
         sys.exit(FALLBACK)
 
     critical_files = (
@@ -716,20 +827,8 @@ try:
             try:
                 py_compile.compile(str(path), cfile=str(Path(tmpdir) / (rel.replace("/", "__") + "c")), doraise=True)
             except (py_compile.PyCompileError, OSError) as exc:
-                rollback = (
-                    git("checkout", "--quiet", pre_branch)
-                    if pre_branch
-                    else git("checkout", "--quiet", "--detach", pre_sha)
-                )
-                if rollback.returncode == 0:
-                    clear_completion(root)
-                else:
-                    print(
-                        f"Rollback failed: {rollback.stderr or rollback.stdout or rollback.returncode}",
-                        file=sys.stderr,
-                        flush=True,
-                    )
                 print(f"Syntax error in {rel}: {exc}", file=sys.stderr, flush=True)
+                roll_back("The new Hermes failed a syntax check")
                 sys.exit(1)
 
     child_env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"}}
@@ -747,10 +846,38 @@ try:
         pass_fds=fds,
         check=False,
     )
+    if completed.returncode == DEPENDENCIES_FAILED:
+        roll_back("Installing the new Hermes dependencies failed")
+        sys.exit(1)
     sys.exit(completed.returncode)
 finally:
     lock.release()
 `.trim();
+
+/**
+ * Compiles `files` for the Python Hermes runs on, so the processes started next need not. Best
+ * effort: what is left out compiles on first import.
+ */
+export const compileHermesBytecode = Effect.fn("hermesFastUpdate.compileBytecode")(
+  function* (input: {
+    readonly checkoutRoot: string;
+    readonly files: ReadonlyArray<string>;
+    readonly env: NodeJS.ProcessEnv;
+  }) {
+    const sources = input.files.filter((file) => file.endsWith(".py"));
+    if (sources.length === 0 || (yield* HostProcess.Platform) === "win32") return;
+    const python = yield* resolveHermesPython(input.checkoutRoot);
+    if (python === null) return;
+    yield* spawnAndCollect(
+      python,
+      ChildProcess.make(python, ["-I", "-m", "compileall", "-f", "-qq", "-j", "0", ...sources], {
+        cwd: input.checkoutRoot,
+        env: input.env,
+        stdin: "ignore",
+      }),
+    ).pipe(Effect.timeout("1 minute"), Effect.ignore);
+  },
+);
 
 /**
  * Attempts a fast-path update of an official Hermes git checkout to `targetVersion`.
@@ -770,11 +897,14 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
   if ((yield* HostProcess.Platform) === "win32") {
-    return { _tag: "fallback", reason: "windows" } as const;
+    return { _tag: "fallback", reason: "Fast updates are not available on Windows." } as const;
   }
   const tag = normalizeReleaseTag(input.targetVersion);
   if (tag === null) {
-    return { _tag: "fallback", reason: "no-semver-target" } as const;
+    return {
+      _tag: "fallback",
+      reason: "The latest Hermes release could not be looked up.",
+    } as const;
   }
 
   const fileSystem = yield* FileSystem.FileSystem;
@@ -792,12 +922,15 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
       .exists(path.join(input.checkoutRoot, required))
       .pipe(Effect.orElseSucceed(() => false));
     if (!exists) {
-      return { _tag: "fallback", reason: `missing:${required}` } as const;
+      return { _tag: "fallback", reason: "This Hermes is too old for fast updates." } as const;
     }
   }
 
   if (yield* hasPackagedDesktopApp(input.checkoutRoot)) {
-    return { _tag: "fallback", reason: "desktop-app-installed" } as const;
+    return {
+      _tag: "fallback",
+      reason: "The Hermes desktop app built from this checkout has to be rebuilt too.",
+    } as const;
   }
 
   for (const marker of GIT_IN_PROGRESS_MARKERS) {
@@ -805,7 +938,10 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
       .exists(path.join(input.checkoutRoot, ".git", marker))
       .pipe(Effect.orElseSucceed(() => false));
     if (exists) {
-      return { _tag: "fallback", reason: `git-in-progress:${marker}` } as const;
+      return {
+        _tag: "fallback",
+        reason: "A git operation is unfinished in the Hermes checkout.",
+      } as const;
     }
   }
 
@@ -818,7 +954,7 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
     Effect.orElseSucceed(() => true),
   );
   if (shallow) {
-    return { _tag: "fallback", reason: "shallow-repository" } as const;
+    return { _tag: "fallback", reason: "The Hermes checkout is a shallow clone." } as const;
   }
 
   const dirty = yield* runGit(
@@ -830,16 +966,19 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
     Effect.orElseSucceed(() => true),
   );
   if (dirty) {
-    return { _tag: "fallback", reason: "dirty-working-tree" } as const;
+    return { _tag: "fallback", reason: "The Hermes checkout has local edits." } as const;
   }
 
   if (!(yield* isOfficialHermesCheckout(input.checkoutRoot, input.env))) {
-    return { _tag: "fallback", reason: "non-official-origin" } as const;
+    return {
+      _tag: "fallback",
+      reason: "The Hermes checkout does not follow the official repository.",
+    } as const;
   }
 
   const pythonPath = yield* resolveHermesPython(input.checkoutRoot);
   if (pythonPath === null) {
-    return { _tag: "fallback", reason: "python-not-found" } as const;
+    return { _tag: "fallback", reason: "The Python that runs Hermes was not found." } as const;
   }
 
   const targetSha = yield* ensureHermesReleaseTag({
@@ -849,11 +988,11 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
     ...(input.onProgress ? { onProgress: input.onProgress } : {}),
   });
   if (targetSha === null) {
-    return { _tag: "fallback", reason: "tag-fetch-failed" } as const;
+    return { _tag: "fallback", reason: "The new release could not be fetched." } as const;
   }
 
   if (input.onProgress) {
-    yield* input.onProgress(`Updating Hermes to ${tag}…`);
+    yield* input.onProgress(`Checking Hermes ${tag}…`);
   }
 
   const runDriver = Effect.gen(function* () {
@@ -894,7 +1033,7 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
       )
       .pipe(Effect.orElseSucceed(() => null));
     if (child === null) {
-      return { _tag: "fallback", reason: "driver-spawn-failed" } as const;
+      return { _tag: "fallback", reason: "The fast updater could not be started." } as const;
     }
     yield* Effect.addFinalizer(() => child.kill().pipe(Effect.ignore));
 
@@ -935,7 +1074,15 @@ export const runHermesFastUpdate = Effect.fn("hermesFastUpdate.run")(function* (
       return { _tag: "updated", output } as const;
     }
     if (code === FALLBACK_EXIT_CODE) {
-      return { _tag: "fallback", reason: "precondition-mismatch" } as const;
+      // The driver says why on its last line of stdout.
+      const reason = stdout
+        .split("\n")
+        .map(toProgressLine)
+        .findLast((line) => line !== null);
+      return {
+        _tag: "fallback",
+        reason: reason ?? "The fast updater does not support this install.",
+      } as const;
     }
     return { _tag: "failed", output } as const;
   }).pipe(Effect.scoped);

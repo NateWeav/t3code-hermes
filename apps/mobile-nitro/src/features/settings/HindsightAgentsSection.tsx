@@ -3,6 +3,7 @@ import type { HindsightSharedWrite } from "@t3tools/client-runtime/state/hindsig
 import {
   createHindsightMachinesStore,
   describeHindsightMachine,
+  hindsightServerUnsaved,
 } from "@t3tools/client-runtime/state/hindsight-stores";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { type Dispatch, type SetStateAction, useState } from "react";
@@ -50,7 +51,7 @@ export function HindsightAgentsSection(props: {
     props.onChangeDraft((current) => ({ ...current, ...saved }));
     setRevision((current) => current + 1);
   };
-  const urlEdited = url !== null && url.trim() !== shared.url;
+  const urlUnsaved = hindsightServerUnsaved(page, url);
   return (
     <GroupedSection
       title="Memory"
@@ -84,7 +85,7 @@ export function HindsightAgentsSection(props: {
         disabled={locked}
         onChange={(text) => props.onChangeDraft((current) => ({ ...current, url: text }))}
       />
-      {!urlEdited ? null : (
+      {url === null || !urlUnsaved ? null : (
         <ActionRow
           key="save-url"
           icon="checkmark"
@@ -99,7 +100,7 @@ export function HindsightAgentsSection(props: {
           icon="arrow.uturn.backward"
           title="Use each machine's own server"
           disabled={locked}
-          onPress={() => void write({ kind: "server", url: "" }, { url: null })}
+          onPress={() => void write({ kind: "server", url: "" }, { url: null, apiKey: "" })}
         />
       ) : null}
       <FieldRow
@@ -117,8 +118,8 @@ export function HindsightAgentsSection(props: {
           icon="checkmark"
           title="Save API key"
           // A key goes to the saved server, so a new one is saved first.
-          disabled={locked || urlEdited}
-          {...(urlEdited ? { line: "Save the server first" } : {})}
+          disabled={locked || urlUnsaved}
+          {...(urlUnsaved ? { line: "Save the server first" } : {})}
           onPress={() => void write({ kind: "apiKey", apiKey: apiKey.trim() }, { apiKey: "" })}
         />
       ) : shared.hasKey || shared.keysElsewhere ? (

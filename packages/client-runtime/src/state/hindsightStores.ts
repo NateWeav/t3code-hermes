@@ -401,6 +401,25 @@ export function createHindsightMachinesStore(
   };
 }
 
+/**
+ * Whether a typed server URL still has to be saved: it is new, or a write reached only some of the
+ * machines. Until it is, a key must not be saved, since keys go to the servers saved now.
+ */
+export function hindsightServerUnsaved(
+  page: {
+    readonly shared: { readonly url: string };
+    readonly writable: ReadonlyArray<Pick<HindsightMachine, "savedUrl">>;
+  },
+  draft: string | null,
+): boolean {
+  const url = draft?.trim();
+  if (url === undefined) return false;
+  return (
+    url !== page.shared.url ||
+    (url !== "" && page.writable.some((machine) => machine.savedUrl !== url))
+  );
+}
+
 /** A machine's line under the switch. */
 export function describeHindsightMachine(machine: HindsightMachine): string {
   if (!machine.writable) return "No access from this device";

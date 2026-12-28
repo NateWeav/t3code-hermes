@@ -68,11 +68,12 @@ export function HindsightSettingsSection(props: {
       setFailed(true);
       return;
     }
-    // Only what was written; an edit to another field is still waiting for its own Save.
+    // Only what was written; other edits still wait for their Save. A key typed for a server that
+    // was reset goes with it, or the next Save would send it to the inherited one.
     setDraft((current) => ({
       url: patch.baseUrl === undefined ? current.url : null,
       bank: patch.defaultBank === undefined ? current.bank : null,
-      apiKey: patch.apiKey === undefined || patch.apiKey === "" ? current.apiKey : "",
+      apiKey: patch.apiKey || patch.baseUrl === "" ? "" : current.apiKey,
     }));
     setRevision((current) => current + 1);
     appAtomRegistry.refresh(banksAtom);

@@ -2,6 +2,7 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   createHindsightMachinesStore,
   describeHindsightMachine,
+  hindsightServerUnsaved,
 } from "@t3tools/client-runtime/state/hindsight-stores";
 import { useContext, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
@@ -41,6 +42,7 @@ export function EnvironmentAgentMemorySettings() {
   });
   const [urlDraft, setUrlDraft] = useState<string | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const urlUnsaved = hindsightServerUnsaved(page, urlDraft);
 
   const write = async (change: Parameters<typeof store.write>[0]) => {
     const failure = await store.write(change);
@@ -89,7 +91,7 @@ export function EnvironmentAgentMemorySettings() {
           value={urlDraft ?? savedUrl}
           onChangeText={setUrlDraft}
           onEndEditing={() => {
-            if (urlDraft !== null && urlDraft.trim() !== savedUrl) {
+            if (urlDraft !== null && urlUnsaved) {
               void saveServer(urlDraft.trim());
             }
           }}
@@ -122,7 +124,7 @@ export function EnvironmentAgentMemorySettings() {
           {apiKeyDraft.trim().length > 0 ? (
             <MemoryButton
               label="Save"
-              disabled={!editable}
+              disabled={!editable || urlUnsaved}
               onPress={() => void saveApiKey(apiKeyDraft.trim())}
             />
           ) : hasSavedKey || shared.keysElsewhere ? (

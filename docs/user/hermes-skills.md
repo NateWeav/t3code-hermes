@@ -2,17 +2,20 @@
 
 ## Use a skill in a message
 
-In a Hermes thread, type `$` or `/` and pick a skill. Hermes loads it before it starts on your
-message. You can name several skills, anywhere in the text, and in a message that steers a running
-turn.
-
-T3 Code does not send a Hermes skill's contents to the composer, so typing `:` to paste a skill's
-text does not offer them. To read one, open the Skills tab.
+In a Hermes thread, type `$` or `/` and pick a skill. T3 Code asks Hermes to load it before it starts
+on your message; the work log shows when Hermes read it. You can name several skills, anywhere in the
+text, and in a message that steers a running turn. If a skill has the same name as a Hermes command,
+`/` offers the command, so pick the skill with `$`.
 
 The menu lists the skills of the Hermes instance you selected, so instances with different
 `HERMES_HOME` folders offer different skills. It includes folders set in `skills.external_dirs` and
-`skills.create_dir`, and leaves out skills you turned off with `hermes skills`. Changes to the library appear
-within a few minutes, without a restart.
+`skills.create_dir`, and leaves out skills you turned off with `hermes skills`. The list is reused for
+up to five minutes. After that, typing in the composer picks up changes to the library, without a
+restart.
+
+T3 Code does not send a Hermes skill's contents to the composer, so typing `:` to paste a skill's
+text does not offer them. The Skills tab shows the text of skills in the library it lists. Open skills
+from a project or another folder in that folder.
 
 Skills in a project's `.hermes/skills` or `.agents/skills` appear once Hermes trusts that project:
 run `hermes skills trust` in its folder. Trust applies to one folder, so a Git worktree needs its

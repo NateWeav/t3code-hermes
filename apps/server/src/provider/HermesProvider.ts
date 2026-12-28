@@ -430,6 +430,12 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
   });
 });
 
+// Each check boots a full `hermes acp` and opens a session, so a working Hermes is left alone. One
+// without models reads as unauthenticated: credentials added in a terminal must still show up.
+export const shouldRefreshHermesProviderOnInterval = (
+  snapshot: Pick<ServerProvider, "status" | "auth">,
+): boolean => snapshot.status !== "ready" || snapshot.auth.status !== "authenticated";
+
 export const enrichHermesSnapshot = (input: {
   readonly snapshot: ServerProvider;
   readonly maintenanceCapabilities: ProviderMaintenanceCapabilities;

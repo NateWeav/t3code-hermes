@@ -28,6 +28,7 @@ import {
   buildInitialHermesProviderSnapshot,
   checkHermesProviderStatus,
   enrichHermesSnapshot,
+  shouldRefreshHermesProviderOnInterval,
 } from "../HermesProvider.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
@@ -198,8 +199,7 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
-      // Each check boots a full `hermes acp` and opens a session, so only an unhealthy one repeats.
-      refreshOnInterval: (current) => current.status !== "ready",
+      refreshOnInterval: shouldRefreshHermesProviderOnInterval,
       initialSnapshot: (settings) =>
         buildInitialHermesProviderSnapshot(settings.provider, processEnv).pipe(
           Effect.map(stampIdentity),

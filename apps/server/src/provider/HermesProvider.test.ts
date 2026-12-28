@@ -17,7 +17,11 @@ import { AgentScope } from "@t3tools/shared/AgentScope";
 import { HermesSettings } from "@t3tools/contracts/settings";
 
 import { HERMES_BUILT_IN_SLASH_COMMANDS, makeHermesAcpRuntime } from "./acp/HermesAcpSupport.ts";
-import { buildInitialHermesProviderSnapshot, checkHermesProviderStatus } from "./HermesProvider.ts";
+import {
+  buildInitialHermesProviderSnapshot,
+  checkHermesProviderStatus,
+  shouldRefreshHermesProviderOnInterval,
+} from "./HermesProvider.ts";
 
 const decodeHermesSettings = Schema.decodeSync(HermesSettings);
 const encodeJsonString = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
@@ -173,6 +177,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         expect(snapshot.status).toBe("error");
         expect(snapshot.models.map((model) => model.slug)).toEqual(["hermes-4"]);
         expect(snapshot.message).toContain("ACP startup failed");
+        expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(true);
         expect(snapshot.message).not.toContain(secretStderr);
       }),
     );
@@ -206,6 +211,7 @@ it.live("reports authenticated with derived upstreams once ACP returns models", 
     expect(snapshot.auth.status).toBe("authenticated");
     // Derived from model slug prefixes, never from ~/.hermes/.env.
     expect(snapshot.auth.label).toBe("Anthropic, OpenAI");
+    expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(false);
     expect(snapshot.models.map((model) => model.slug)).toEqual([
       "anthropic/claude-opus-4",
       "openai/gpt-5",
@@ -299,6 +305,8 @@ it.live("reports unauthenticated when the handshake works but no models are conf
     expect(snapshot.reportsContextWindow).toBe(true);
     expect(snapshot.auth.status).toBe("unauthenticated");
     expect(snapshot.message).toContain("no models");
+    // Credentials added in a terminal have to show up without a manual refresh.
+    expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(true);
     expect(snapshot.models.map((model) => model.slug)).toEqual(["hermes-4"]);
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );

@@ -3764,6 +3764,8 @@
   "4f334daae8d6f5fd": "Dieser Browser kann den WebRTC-Stream des Geräts nicht empfangen.",
   "f1b60a28c714227b": "Dieser Browser kann den Android-Stream nicht decodieren (WebCodecs nicht verfügbar).",
   "65dacd78e64ee408": "Dieser Browser kann den Stream dieses Geräts nicht decodieren (WebCodecs nicht verfügbar).",
+  "848e3a957d60d93d": "Gib dem Host eine Bezeichnung.",
+  "60d3497d1bbb498e": "Gib den Ursprung des Hubs ein, z. B. http://127.0.0.1:7380 oder https://linux-host.example.ts.net.",
   "d3136d981487784d": "Dein DNS oder deine Firewall blockiert möglicherweise T3 Connect. Versuche ein anderes Netzwerk, etwa ein anderes WLAN oder mobile Daten.",
   "3945bcdfea44d57c": "T3 Connect ist gerade möglicherweise langsam, oder dein Netzwerk blockiert es möglicherweise. Versuche es in ein paar Minuten erneut oder probiere ein anderes Netzwerk.",
   "6fe2a1d2cdd2b639": "Er ist möglicherweise überlastet, im Ruhezustand oder nicht im Netzwerk.",

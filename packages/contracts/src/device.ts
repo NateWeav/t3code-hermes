@@ -105,7 +105,7 @@ export const X86SimDeviceHostConfig = Schema.Struct({
   kind: Schema.Literal("x86sim"),
   id: ConfiguredDeviceHostId,
   label: TrimmedNonEmptyString,
-  /** The hub's origin, such as http://127.0.0.1:7380 or https://triton.example.ts.net. */
+  /** The hub's origin, such as http://127.0.0.1:7380 or https://linux-host.example.ts.net. */
   hubUrl: TrimmedNonEmptyString.check(Schema.isPattern(/^https?:\/\/[^\s/]+\/?$/)),
   /**
    * Hub control token (or view token to watch only), kept in the secret store or secret provider.

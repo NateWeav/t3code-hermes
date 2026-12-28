@@ -27,8 +27,11 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
+import {
+  parseX86SimShareUrl,
+  x86simDeviceHostProblem,
+} from "@t3tools/client-runtime/device/x86sim-device-hosts";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
-import { parseX86SimShareUrl, x86simDeviceHostProblem } from "./x86simDeviceHostsSettings.logic";
 
 const failureMessage = (cause: Cause.Cause<unknown>, m: M) => {
   const error = Cause.squash(cause);

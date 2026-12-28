@@ -12613,6 +12613,7 @@
   "3ef2f40a87c9dfca": "Zarchiwizowane wątki",
   "bdf0ae3b21ae39bf": "przywróć otwórz ponownie usunięte historia projekty",
   "848e3a957d60d93d": "Nadaj hostowi etykietę.",
+  "60d3497d1bbb498e": "Wpisz adres źródłowy huba, np. http://127.0.0.1:7380 lub https://linux-host.example.ts.net.",
   "86b5603ea9b67297": "Podaj origin bramy, na przykład https://gateway.example.ts.net:4700.",
   "95cd621651262be3": "Utrzymuj limity w podanych zakresach.",
   "af80860428ffb6be": [
@@ -12649,7 +12650,6 @@
   "a294d1740aa48375": "Naciśnij skrót…",
   "9648647691fbd9e4": "Zmień skrót",
   "5d79960ab601b701": "Wybierz skrót",
-  "aa7c49cbbe0303b2": "Wpisz adres źródłowy huba, np. http://127.0.0.1:7380 lub https://triton.example.ts.net.",
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
   "18600b36873c0a35": "Strona główna T3 Code",

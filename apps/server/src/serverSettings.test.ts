@@ -1190,9 +1190,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           x86simDeviceHosts: [
             {
               kind: "x86sim",
-              id: "triton",
-              label: "Triton x86Sim",
-              hubUrl: "https://triton.test:7380",
+              id: "linux-host",
+              label: "Linux x86Sim",
+              hubUrl: "https://linux-host.test:7380",
               token: x86simReference,
             },
           ],

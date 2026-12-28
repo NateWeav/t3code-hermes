@@ -61,12 +61,12 @@ import {
   updateSimlockDeviceHosts,
   type SimlockTokenEntry,
 } from "./simlockDeviceHostsSettings.logic";
-import { X86SimDeviceHostEditor } from "./X86SimDeviceHostEditor";
 import {
   newX86SimDeviceHost,
   updateX86SimDeviceHosts,
   x86simDeviceHostRemoved,
-} from "./x86simDeviceHostsSettings.logic";
+} from "@t3tools/client-runtime/device/x86sim-device-hosts";
+import { X86SimDeviceHostEditor } from "./X86SimDeviceHostEditor";
 import { useHostConnectionChecks } from "./useHostConnectionChecks";
 
 const deviceHostStatesAtom = environmentAtomList("web-device-host-states", (environmentId) =>

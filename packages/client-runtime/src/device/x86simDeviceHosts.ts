@@ -4,9 +4,7 @@ import {
 } from "@t3tools/contracts/device";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { mSource, msg } from "gt-react";
-
-import type { MessageResolver } from "../../i18n/messages";
+import { type M, mSource, msg } from "gt-i18n";
 
 const parseX86SimDeviceHostDraft = Schema.decodeUnknownOption(X86SimDeviceHostConfig);
 
@@ -69,12 +67,14 @@ export function x86simDeviceHostRemoved(
 
 export function x86simDeviceHostProblem(
   host: X86SimDeviceHostConfigType,
-  resolve: MessageResolver = mSource,
+  resolve: M = mSource,
 ): string | null {
   const withToken = { ...host, token: "" };
   if (Option.isSome(parseX86SimDeviceHostDraft(withToken))) return null;
   if (!host.label.trim()) return resolve(msg("Give the host a label."));
   return resolve(
-    msg("Enter the hub's origin, such as http://127.0.0.1:7380 or https://triton.example.ts.net."),
+    msg(
+      "Enter the hub's origin, such as http://127.0.0.1:7380 or https://linux-host.example.ts.net.",
+    ),
   );
 }

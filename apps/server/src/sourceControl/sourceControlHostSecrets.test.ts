@@ -141,9 +141,9 @@ it.effect("reads a collected reference again once it is invalidated", () =>
     const x86simDeviceHosts = [
       {
         kind: "x86sim" as const,
-        id: DeviceHostId.make("triton"),
-        label: "Triton",
-        hubUrl: "https://triton.test:7380",
+        id: DeviceHostId.make("linux-host"),
+        label: "Linux host",
+        hubUrl: "https://linux-host.test:7380",
         token: source("x86sim#token"),
       },
     ];

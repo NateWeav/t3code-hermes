@@ -115,6 +115,51 @@ function shown(
 }
 
 describe("resolveThreadDetailsLimits", () => {
+  it("pools Codex limits from a matching hub configured on another environment", () => {
+    const endpoint = "https://team-hub.example";
+    const codexInstance: ServerProvider = {
+      ...claudeInstance(unsupported),
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: codex,
+      auth: {
+        status: "authenticated",
+        type: "customEndpoint",
+        label: "CLIProxyAPI",
+        endpoint,
+      },
+    };
+    const matching = hub(
+      "Team",
+      [{ id: "team.json", driver: codex, limits: limitsAt(30) }],
+      endpoint,
+    );
+    const loopback = hub("Other", [{ id: "other.json", driver: codex, limits: limitsAt(90) }]);
+    const resolve = (provider: ServerProvider, sources: readonly UsageLimitSourceSnapshot[] = []) =>
+      resolveThreadUsageGroups({
+        providerInstanceId: provider.instanceId,
+        model: "gpt-6.1-sol",
+        providers: [provider],
+        subagents: [],
+        sources,
+        otherEnvironmentSources: [matching, loopback],
+        now,
+      })[0]?.limits;
+
+    const resolved = resolve(codexInstance);
+    expect(
+      resolved?.kind === "pool" && resolved.windows.map((window) => window.remainingPercent),
+    ).toEqual([70]);
+    const local = resolve(codexInstance, [
+      hub("Local", [{ id: "local.json", driver: codex, limits: limitsAt(20) }], endpoint),
+    ]);
+    expect(
+      local?.kind === "pool" && local.windows.map((window) => window.remainingPercent),
+    ).toEqual([80]);
+    expect(
+      resolve({ ...codexInstance, auth: { ...codexInstance.auth, endpoint: loopback.origin } }),
+    ).toEqual({ kind: "instance", limits: unsupported });
+  });
+
   it("pools only the accounts the hub routes the model to, even of another driver", () => {
     const sources = [
       hub("Hub", [

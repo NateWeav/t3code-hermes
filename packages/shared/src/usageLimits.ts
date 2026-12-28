@@ -367,9 +367,8 @@ const hubRowKey = (
   `${hubIdentity(environmentId, source)}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
 
 // Source ids are environment-local, so only a remote endpoint names the same hub across environments.
-function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
+function sharedHubAddress(endpoint: string | undefined): string | undefined {
   // The server supplies canonical endpoints; native URL polyfills can misparse IPv6 hosts.
-  const endpoint = source.endpoint;
   const host = endpoint?.match(/^https?:\/\/(\[[\da-f:.]+\]|[^:/?#@]+)(?::\d+)?(?:\/|$)/)?.[1];
   const local =
     !host ||
@@ -377,7 +376,11 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
     isWildcardHost(host) ||
     // Each machine resolves these to itself too; shared host classification leaves them out.
     /\.localhost\.*$|^\[::ffff:(?:127\.|7f[\da-f]{2}:)/i.test(host);
-  return endpoint && !local ? endpoint : `${environmentId}:${source.id}`;
+  return local ? undefined : endpoint;
+}
+
+function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
+  return sharedHubAddress(source.endpoint) ?? `${environmentId}:${source.id}`;
 }
 
 export interface LimitAccount {
@@ -1206,9 +1209,14 @@ export function withUsageLimitsCommands(
 export function instanceHubs(
   provider: ServerProvider,
   sources: UsageLimitSourceSnapshots,
+  otherEnvironmentSources: UsageLimitSourceSnapshots = [],
 ): UsageLimitSourceSnapshots {
   const endpoint = provider.auth.endpoint;
-  return endpoint === undefined ? [] : sources.filter((source) => source.origin === endpoint);
+  if (endpoint === undefined) return [];
+  const matchesEndpoint = (source: UsageLimitSourceSnapshot) => source.origin === endpoint;
+  const local = sources.filter(matchesEndpoint);
+  if (local.length > 0 || !sharedHubAddress(endpoint)) return local;
+  return otherEnvironmentSources.filter(matchesEndpoint);
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */

@@ -1162,6 +1162,9 @@ export const make = Effect.gen(function* () {
     usageHistoryRetentionDays: settings.usageHistoryRetentionDays,
     usagePriceOverrides: settings.usagePriceOverrides,
     usageModelAliases: settings.usageModelAliases,
+    // Decides which Hermes profiles are read even when no instance configures it. Summaries saved
+    // without this field may count Hermes history the user denied, so they must not match.
+    inheritedHermesHome: hashCacheDiscriminator(hostEnvironment.HERMES_HOME ?? ""),
     providerInstances: Object.entries(settings.providerInstances)
       .map(([id, instance]) => {
         const instanceConfig =
@@ -1171,15 +1174,11 @@ export const make = Effect.gen(function* () {
         const normalizeEnvName = (name: string) =>
           hostPlatform === "win32" ? name.toUpperCase() : name;
         const safeEnvMap = new Map<string, string | null>();
-        const inheritedHome =
-          instance.driver === "githubCopilot"
-            ? "COPILOT_HOME"
-            : instance.driver === "hermes"
-              ? "HERMES_HOME"
-              : undefined;
-        const inheritedHomePath = inheritedHome && hostEnvironment[inheritedHome];
-        if (inheritedHome && inheritedHomePath) {
-          safeEnvMap.set(inheritedHome, `sha256:${hashCacheDiscriminator(inheritedHomePath)}`);
+        if (instance.driver === "githubCopilot" && hostEnvironment.COPILOT_HOME) {
+          safeEnvMap.set(
+            "COPILOT_HOME",
+            `sha256:${hashCacheDiscriminator(hostEnvironment.COPILOT_HOME)}`,
+          );
         }
         for (const variable of instance.environment ?? []) {
           const normalizedName = normalizeEnvName(variable.name);

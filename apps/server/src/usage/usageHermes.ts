@@ -192,6 +192,8 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
 
     const configuredHomes = new Set<string>();
     for (const { environment } of instances) configuredHomes.add(yield* resolveHome(environment));
+    const configuredDatabases = new Set<string>();
+    for (const home of configuredHomes) configuredDatabases.add(yield* databaseOf(home));
 
     // An allowed home's profiles are read with it, except one that is the home of an instance
     // that is off or not allowed.
@@ -210,7 +212,7 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
       unreadDatabases.add(yield* databaseOf(home));
     }
 
-    const homes = new Set(configuredHomes);
+    const databases = new Set(configuredDatabases);
     for (const home of configuredHomes) {
       const profilesDir = path.join(home, "profiles");
       const profiles = yield* fileSystem
@@ -218,22 +220,18 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
         .pipe(Effect.orElseSucceed((): string[] => []));
       for (const name of profiles.toSorted()) {
         if (name.startsWith(".")) continue;
-        const profileHome = yield* realPath(path.join(profilesDir, name));
-        if (!unreadDatabases.has(yield* databaseOf(profileHome))) homes.add(profileHome);
+        const database = yield* databaseOf(path.join(profilesDir, name));
+        if (!unreadDatabases.has(database)) databases.add(database);
       }
     }
 
     const scanned: ProviderUsageScan[] = [];
-    const seen = new Set<string>();
-    for (const home of homes) {
-      const hermesDb = yield* databaseOf(home);
-      if (seen.has(hermesDb)) continue;
-      seen.add(hermesDb);
+    for (const hermesDb of databases) {
       const hermesExists = yield* fileSystem
         .exists(hermesDb)
         .pipe(Effect.catchCause(() => Effect.succeed(false)));
       // A profile that never ran has no database and is not a source.
-      if (!hermesExists && !configuredHomes.has(home)) continue;
+      if (!hermesExists && !configuredDatabases.has(hermesDb)) continue;
       const hermesRecords = hermesExists
         ? yield* Effect.sync(() => readHermesUsageRecords(hermesDb, windowStartMs))
         : [];

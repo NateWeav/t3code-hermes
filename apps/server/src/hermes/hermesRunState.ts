@@ -258,7 +258,8 @@ export interface HermesSessionRow {
 // Hermes's own non-routable billing buckets (`_BARE_BILLING_PROVIDERS`).
 const BARE_BILLING_PROVIDERS = new Set(["auto", "custom"]);
 
-function sessionModelFrom(row: Record<string, unknown>): string | null {
+/** The model a session row ran on, as a Hermes ACP model id. */
+export function sessionModelFrom(row: Record<string, unknown>): string | null {
   const model = text(row["model"]).trim();
   if (!model) return null;
   const provider = text(row["billing_provider"]).trim().toLowerCase();

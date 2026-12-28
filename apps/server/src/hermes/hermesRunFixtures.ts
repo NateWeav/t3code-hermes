@@ -1,7 +1,7 @@
 // Fixtures write a real Hermes state.db through node:sqlite, as Hermes itself would.
 /**
- * Hermes `state.db` DDL from Hermes Agent 0.21.0 (`hermes_state_common.py`, schema 30), verbatim.
- * Update it from the new source when an upgrade changes a column the run reader uses.
+ * Hermes `state.db` DDL from Hermes Agent 1.1.2 (`persistence/sqlite/_schema_ddl.py`, schema 35).
+ * Update it from the new source when an upgrade changes a column the readers use.
  */
 import * as NodeSqlite from "node:sqlite";
 
@@ -13,7 +13,10 @@ CREATE TABLE IF NOT EXISTS system_prompts (
 
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
+    runtime_revision INTEGER NOT NULL DEFAULT 0,
+    runtime_generation INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL,
+    created_source TEXT,
     user_id TEXT,
     session_key TEXT,
     chat_id TEXT,
@@ -54,6 +57,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_activity_at REAL,
     last_activity_description TEXT,
     last_activity_provenance TEXT,
+    turn_started_at REAL,
     api_call_count INTEGER DEFAULT 0,
     handoff_state TEXT,
     handoff_platform TEXT,
@@ -63,13 +67,19 @@ CREATE TABLE IF NOT EXISTS sessions (
     compression_fallback_streak INTEGER NOT NULL DEFAULT 0,
     compression_ineffective_count INTEGER NOT NULL DEFAULT 0,
     compression_recovery_deadline REAL,
+    compression_overload_streak INTEGER NOT NULL DEFAULT 0,
     profile_name TEXT,
+    transport_profile TEXT,
     rewind_count INTEGER NOT NULL DEFAULT 0,
     archived INTEGER NOT NULL DEFAULT 0,
+    auto_archived INTEGER NOT NULL DEFAULT 0,
     pinned INTEGER NOT NULL DEFAULT 0,
     hidden INTEGER NOT NULL DEFAULT 0,
     last_read_at REAL,
     tool_names TEXT,
+    transcript_revision INTEGER NOT NULL DEFAULT 0,
+    prompt_cache_clock TEXT,
+    project_id TEXT,
     FOREIGN KEY (parent_session_id) REFERENCES sessions(id),
     FOREIGN KEY (system_prompt_hash) REFERENCES system_prompts(hash)
 );
@@ -98,7 +108,13 @@ CREATE TABLE IF NOT EXISTS messages (
     compacted INTEGER NOT NULL DEFAULT 0,
     api_content TEXT,
     display_kind TEXT,
-    display_metadata TEXT
+    display_metadata TEXT,
+    display_identity BLOB,
+    display_order INTEGER,
+    message_uid TEXT,
+    absorbed_message_uids TEXT,
+    tool_call_uids TEXT,
+    tool_call_uid TEXT
 );
 `;
 

@@ -8,6 +8,7 @@ import {
   AgentSessionScanError,
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
+  type AgentSessionScanInput,
   type AgentSessionScanResult,
 } from "@t3tools/contracts/agentSessions";
 import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
@@ -34,6 +35,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Pull from "effect/Pull";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -43,6 +45,13 @@ import { isAbsolutePath, normalizeProjectPathForComparison } from "@t3tools/shar
 import { repositoryPathFromRemoteUrl } from "@t3tools/source-control-core/server/SourceControlProvider";
 
 import * as ServerConfig from "../config.ts";
+import { resolveHermesHome } from "../hermes/hermesCronState.ts";
+import {
+  listHermesTerminalSessions,
+  openHermesStateDb,
+  readHermesTerminalHistory,
+  type HermesTerminalSession,
+} from "../hermes/hermesTerminalSessions.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import { CLAUDE_COMPACTION_TITLE } from "../orchestration-v2/Adapters/claudePreparedCompaction.ts";
@@ -103,6 +112,8 @@ const MAX_IMPORT_HISTORY_BYTES = 32 * 1024 * 1024;
 const MAX_IMPORT_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_IMPORT_TRANSCRIPTS = 100;
 const MAX_IMPORT_RECORDS = 100_000;
+/** What a client that names no sources can decode. */
+const LEGACY_SCAN_SOURCES: ReadonlyArray<string> = ["claudeAgent", "codex", "pi"];
 
 /**
  * open() of a file under macOS privacy protection waits on a consent prompt
@@ -310,7 +321,9 @@ export type AgentSessionSkipReason =
 export class AgentSessionScanner extends Context.Service<
   AgentSessionScanner,
   {
-    readonly scan: Effect.Effect<AgentSessionScanResult, AgentSessionScanError>;
+    readonly scan: (
+      input: AgentSessionScanInput,
+    ) => Effect.Effect<AgentSessionScanResult, AgentSessionScanError>;
     readonly recentThreads: (
       workspaceRoot: string,
       completedSources?: ReadonlyArray<AgentSessionImportSource>,
@@ -331,6 +344,8 @@ interface RawCandidate {
     readonly filePath: string;
     readonly mtimeMs: number | null;
     readonly projectRoots?: ReadonlyArray<string> | undefined;
+    /** A Hermes conversation, which is rows in its home's `state.db` and not a file. */
+    readonly hermes?: { readonly stateDb: string; readonly session: HermesTerminalSession };
   }>;
 }
 
@@ -642,7 +657,9 @@ function deriveTitle(source: AgentSessionSource, text: string): string | undefin
       ? text.replace(CODEX_TITLE_PREAMBLE, "")
       : source === "claudeAgent"
         ? text.replace(CLAUDE_TITLE_PREAMBLE, "")
-        : piRequestText(text)
+        : source === "pi"
+          ? piRequestText(text)
+          : text
   ).replace(WAKE_ENVELOPE, "$1");
   const line = request.trim().split("\n", 1)[0] ?? "";
   return graphemePrefix(line, 100).trim() || undefined;
@@ -2260,6 +2277,20 @@ export const make = Effect.gen(function* () {
     }));
   });
 
+  // `hermes profile use` moves the default home's CLI and ACP agent to a profile under it.
+  const hermesActiveHome = Effect.fn("AgentSessionScanner.hermesActiveHome")(function* (
+    home: string,
+  ) {
+    if (path.basename(path.dirname(home)) === "profiles") return home;
+    const profile = yield* fileSystem.readFileString(path.join(home, "active_profile")).pipe(
+      Effect.map((name) => name.trim()),
+      Effect.orElseSucceed(() => ""),
+    );
+    return profile === "" || profile === "default" || path.basename(profile) !== profile
+      ? home
+      : path.join(home, "profiles", profile);
+  });
+
   const resolveHomes = Effect.fn("AgentSessionScanner.resolveHomes")(function* () {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-settings", cause })),
@@ -2269,7 +2300,7 @@ export const make = Effect.gen(function* () {
       AgentSessionSource,
       Array<{ homePath: string; providerInstanceId: ProviderInstanceId }>
     >();
-    for (const source of ["claudeAgent", "codex", "pi"] as const) {
+    for (const source of ["claudeAgent", "codex", "pi", "hermes"] as const) {
       const instances: Array<{
         readonly instanceId: ProviderInstanceId;
         readonly config: ProviderInstanceConfig;
@@ -2307,18 +2338,21 @@ export const make = Effect.gen(function* () {
         };
 
         let homePath: string;
-        if (source === "pi") {
+        if (source === "pi" || source === "hermes") {
           const environment = yield* mergeProviderInstanceEnvironment(
             instance.environment,
             hostEnvironment,
           ).pipe(Effect.provideService(HostProcess.HomeDirectory, homeDir));
-          homePath = yield* resolvePiSessionsDir(
-            environment,
-            piHome(environment, homeDir, platform),
-          ).pipe(
-            Effect.provideService(Path.Path, path),
-            Effect.provideService(FileSystem.FileSystem, fileSystem),
-          );
+          homePath =
+            source === "hermes"
+              ? yield* hermesActiveHome(path.resolve(resolveHermesHome(environment, homeDir)))
+              : yield* resolvePiSessionsDir(
+                  environment,
+                  piHome(environment, homeDir, platform),
+                ).pipe(
+                  Effect.provideService(Path.Path, path),
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                );
         } else if (source === "claudeAgent") {
           const config = decodeClaudeSettings(instance.config ?? {});
           if (Option.isNone(config)) continue;
@@ -2352,6 +2386,48 @@ export const make = Effect.gen(function* () {
     }
     return bySource;
   });
+
+  const collectHermesCandidates = Effect.fn("AgentSessionScanner.collectHermesCandidates")(
+    function* (homes: ReadonlyArray<{ homePath: string; providerInstanceId: ProviderInstanceId }>) {
+      const candidates: Array<RawCandidate> = [];
+      let truncated = false;
+      for (const { homePath, providerInstanceId } of homes) {
+        const stateDb = path.join(homePath, "state.db");
+        if (Option.isNone(yield* statOption(stateDb))) continue;
+        const listed = yield* openHermesStateDb(stateDb).pipe(
+          Effect.flatMap(listHermesTerminalSessions),
+          Effect.scoped,
+          // A locked, corrupt, or unknown store must not hide the other agents' sessions.
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not list Hermes sessions", { providerInstanceId, cause }).pipe(
+              Effect.as({ sessions: [], truncated: false }),
+            ),
+          ),
+        );
+        truncated ||= listed.truncated || listed.sessions.length > MAX_TRANSCRIPTS_PER_SOURCE;
+        const byCwd = Map.groupBy(
+          listed.sessions.slice(0, MAX_TRANSCRIPTS_PER_SOURCE),
+          (session) => session.cwd,
+        );
+        for (const [cwd, sessions] of byCwd) {
+          candidates.push({
+            cwd,
+            source: "hermes",
+            providerInstanceId,
+            homePath,
+            threadCount: sessions.length,
+            lastActiveAtMs: sessions[0]!.lastActiveAtMs,
+            transcripts: sessions.map((session) => ({
+              filePath: `${stateDb}#${session.id}`,
+              mtimeMs: session.lastActiveAtMs,
+              hermes: { stateDb, session },
+            })),
+          });
+        }
+      }
+      return { candidates, truncated, metadataTruncated: false };
+    },
+  );
 
   const collectCandidates = Effect.fn("AgentSessionScanner.collectCandidates")(function* () {
     const homesBySource = yield* resolveHomes();
@@ -2443,7 +2519,8 @@ export const make = Effect.gen(function* () {
     });
     const results = yield* Effect.forEach(
       homesBySource,
-      ([source, homes]) => collectSource(source, homes),
+      ([source, homes]) =>
+        source === "hermes" ? collectHermesCandidates(homes) : collectSource(source, homes),
       { concurrency: SOURCE_CONCURRENCY },
     );
     const raw = results.flatMap((result) => result.candidates);
@@ -2455,10 +2532,12 @@ export const make = Effect.gen(function* () {
 
   let cachedCandidates: Effect.Success<ReturnType<typeof collectCandidates>> | null = null;
 
-  const scan: AgentSessionScanner["Service"]["scan"] = Effect.gen(function* () {
+  const scan = Effect.fn("AgentSessionScanner.scan")(function* (input: AgentSessionScanInput) {
     const { projects: importedProjects, roots: explicitRoots } = yield* listProjects();
     cachedCandidates = yield* collectCandidates();
-    const { candidates: raw, truncated } = cachedCandidates;
+    const { candidates: collected, truncated } = cachedCandidates;
+    const knownSources = input.knownSources ?? LEGACY_SCAN_SOURCES;
+    const raw = collected.filter(({ source }) => knownSources.includes(source));
 
     const merged = new Map<
       string,
@@ -2579,15 +2658,19 @@ export const make = Effect.gen(function* () {
       candidates = cachedCandidates.candidates;
     } else {
       const homes = yield* resolveHomes();
-      candidates = cached.candidates.filter((candidate) =>
-        homes
-          .get(candidate.source)
-          ?.some(
-            (home) =>
-              home.providerInstanceId === candidate.providerInstanceId &&
-              home.homePath === candidate.homePath,
-          ),
+      candidates = cached.candidates.filter(
+        (candidate) =>
+          candidate.source !== "hermes" &&
+          homes
+            .get(candidate.source)
+            ?.some(
+              (home) =>
+                home.providerInstanceId === candidate.providerInstanceId &&
+                home.homePath === candidate.homePath,
+            ),
       );
+      // A Hermes session has no file to stat again below, so list them fresh.
+      candidates.push(...(yield* collectHermesCandidates(homes.get("hermes") ?? [])).candidates);
     }
 
     // The scan counts a linked worktree's sessions toward its main checkout, so import them with it.
@@ -2764,9 +2847,89 @@ export const make = Effect.gen(function* () {
       }
       return prefixes.flat();
     });
+    const scope = yield* Effect.scope;
+    const hermesDatabases = new Map<string, Effect.Success<ReturnType<typeof openHermesStateDb>>>();
+    const readHermesSession = Effect.fn("AgentSessionScanner.readHermesSession")(function* (
+      candidate: RawCandidate,
+      filePath: string,
+      { stateDb, session }: NonNullable<RawCandidate["transcripts"][number]["hermes"]>,
+    ) {
+      const source: AgentSessionImportSource = {
+        provider: "hermes",
+        providerInstanceId: candidate.providerInstanceId,
+        providerSessionId: session.id,
+        filePath,
+        size: session.messageCount,
+        mtimeMs: session.lastActiveAtMs,
+        device: 0,
+        inode: null,
+        birthtimeMs: session.startedAtMs,
+      };
+      const completed = completedByFile
+        .get(`${candidate.providerInstanceId}\0${filePath}`)
+        ?.some((entry) => entry.provider === "hermes" && sameTranscriptIdentity(entry, source));
+      if (completed) {
+        return Option.some<AgentSessionRecentThread>({ _tag: "AlreadyImported", source });
+      }
+      const skipped = (reason: AgentSessionSkipReason) =>
+        Option.some<AgentSessionRecentThread>({ _tag: "Skipped", reason });
+      if (transcriptsRemaining === 0) return skipped("limit");
+      const history = yield* Effect.gen(function* () {
+        const sql =
+          hermesDatabases.get(stateDb) ??
+          (yield* openHermesStateDb(stateDb).pipe(Scope.provide(scope)));
+        hermesDatabases.set(stateDb, sql);
+        return yield* readHermesTerminalHistory(sql, session, {
+          maxMessages: MAX_IMPORTED_MESSAGES,
+          maxRows: MAX_IMPORT_RECORDS,
+          maxBytes: MAX_IMPORT_HISTORY_BYTES,
+        });
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not read a Hermes session", {
+            providerSessionId: session.id,
+            cause,
+          }).pipe(Effect.as("unreadable" as const)),
+        ),
+      );
+      if (typeof history === "string") return skipped(history);
+      if (history.messages.length === 0) {
+        return history.omittedMessageCount === 0
+          ? Option.none<AgentSessionRecentThread>()
+          : skipped("nothing-to-import");
+      }
+      transcriptsRemaining -= 1;
+      const messages = history.messages.map(({ role, text, timestampMs }) => ({
+        role,
+        text,
+        createdAt: DateTime.formatIso(DateTime.makeUnsafe(timestampMs)),
+      }));
+      return Option.some<AgentSessionRecentThread>({
+        _tag: "Importable",
+        source,
+        worktree: yield* rootWorktree(path.resolve(expandHomePath(session.cwd, homeDir))),
+        thread: {
+          source: "hermes",
+          providerInstanceId: candidate.providerInstanceId,
+          providerSessionId: session.id,
+          title:
+            session.title ??
+            deriveTitle("hermes", messages.find(({ role }) => role === "user")?.text ?? "") ??
+            "Imported thread",
+          model: session.model,
+          createdAt: messages[0]!.createdAt,
+          updatedAt: DateTime.formatIso(DateTime.makeUnsafe(session.lastActiveAtMs)),
+          messages,
+          omittedMessageCount: history.omittedMessageCount,
+        },
+      });
+    });
     return Stream.fromIteratorSucceed(eligibleTranscripts.values(), 1).pipe(
       Stream.mapEffect(({ candidate, transcript }) =>
         Effect.gen(function* () {
+          if (transcript.hermes !== undefined) {
+            return yield* readHermesSession(candidate, transcript.filePath, transcript.hermes);
+          }
           // A rewind leaves the older rollouts on disk. Keep them for history_base,
           // but don't spend another import slot on a thread we've already read.
           if (candidate.source === "codex") {

@@ -268,7 +268,6 @@ describe("run reads", () => {
   it("reads each message once when compaction copies it forward under a new id", () => {
     withStateDb(
       (db) => {
-        db.exec("ALTER TABLE messages ADD COLUMN message_uid TEXT");
         insertHermesSession(db, {
           id: "run",
           source: "webhook",

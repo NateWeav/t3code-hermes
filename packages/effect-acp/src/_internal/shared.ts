@@ -29,6 +29,15 @@ export const callRpc = <A>(
               }),
         ),
     }),
+    // The RPC client dies on a result its schema rejects, such as `null` for a session the agent
+    // no longer has. Callers recover from a failed method, not from a defect.
+    Effect.catchDefect((defect) =>
+      Schema.isSchemaError(defect)
+        ? Effect.fail(
+            AcpError.AcpProtocolParseError.fromSchemaError("decode-wire-message", method, defect),
+          )
+        : Effect.die(defect),
+    ),
   );
 
 export const isolateNotificationHandler = <E, R>(effect: Effect.Effect<void, E, R>) =>

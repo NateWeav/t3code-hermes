@@ -54,7 +54,11 @@ export function EnvironmentAgentMemorySettings() {
     setApiKeyDraft("");
   };
   const saveApiKey = (apiKey: string) => write({ kind: "apiKey", apiKey });
-  const saveServer = (url: string) => write({ kind: "server", url });
+  const saveServer = (url: string) => {
+    // A key typed for a server that is being reset must not outlive it, even on a partial reset.
+    if (url === "") setApiKeyDraft("");
+    return write({ kind: "server", url });
+  };
 
   return (
     <SettingsSection title="Memory">

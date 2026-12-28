@@ -78,10 +78,12 @@ export function HindsightSettingsSection(props: {
     setRevision((current) => current + 1);
     appAtomRegistry.refresh(banksAtom);
   };
+  const resetsServer = url === "" && savedUrl !== "";
   const changed = {
     ...(url === savedUrl ? {} : { baseUrl: url }),
     ...(bank === savedBank ? {} : { defaultBank: bank }),
-    ...(apiKey === "" ? {} : { apiKey }),
+    // Sent with a reset, the key would go to the inherited server.
+    ...(apiKey === "" || resetsServer ? {} : { apiKey }),
   };
   return (
     <GroupedSection

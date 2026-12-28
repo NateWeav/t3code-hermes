@@ -45,6 +45,12 @@ export function HindsightAgentsSection(props: {
     saved: Partial<HindsightSettingsDraft> = {},
   ) => {
     setProblem(null);
+    // A key typed for a server that is being reset must not outlive it, even if only some machines
+    // take the reset.
+    if (change.kind === "server" && change.url === "") {
+      props.onChangeDraft((current) => ({ ...current, apiKey: "" }));
+      setRevision((current) => current + 1);
+    }
     const failure = await store.write(change);
     setProblem(failure);
     if (failure !== null) return;
@@ -100,7 +106,7 @@ export function HindsightAgentsSection(props: {
           icon="arrow.uturn.backward"
           title="Use each machine's own server"
           disabled={locked}
-          onPress={() => void write({ kind: "server", url: "" }, { url: null, apiKey: "" })}
+          onPress={() => void write({ kind: "server", url: "" }, { url: null })}
         />
       ) : null}
       <FieldRow

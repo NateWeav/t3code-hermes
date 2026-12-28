@@ -33,6 +33,7 @@ import {
   type HindsightConnectionSummary,
   type HindsightHandoffMachine,
   hindsightSharedPatch,
+  isOnHindsightServer,
   type HindsightSharedWrite,
   planHindsightServerHandoff,
   summarizeHindsightMachines,
@@ -402,22 +403,21 @@ export function createHindsightMachinesStore(
 }
 
 /**
- * Whether a typed server URL still has to be saved: it is new, or a write reached only some of the
- * machines. Until it is, a key must not be saved, since keys go to the servers saved now.
+ * Whether a typed server URL still has to be saved: some machine is on another server, including
+ * after a write that reached only some of them. Until it is, a key must not be saved, since keys go
+ * to the servers saved now.
  */
 export function hindsightServerUnsaved(
   page: {
     readonly shared: { readonly url: string };
-    readonly writable: ReadonlyArray<Pick<HindsightMachine, "savedUrl">>;
+    readonly writable: ReadonlyArray<Pick<HindsightMachine, "savedUrl" | "serverUrl">>;
   },
   draft: string | null,
 ): boolean {
-  const url = draft?.trim();
-  if (url === undefined) return false;
-  return (
-    url !== page.shared.url ||
-    (url !== "" && page.writable.some((machine) => machine.savedUrl !== url))
-  );
+  if (draft === null) return false;
+  return draft.trim() === ""
+    ? page.shared.url !== ""
+    : page.writable.some((machine) => !isOnHindsightServer(machine, draft));
 }
 
 /** A machine's line under the switch. */

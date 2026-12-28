@@ -500,7 +500,10 @@ export interface HindsightSharedPatch {
   readonly apiKey?: string;
 }
 
-function isOnHindsightServer(machine: HindsightHandoffMachine, url: string | null): boolean {
+export function isOnHindsightServer(
+  machine: Pick<HindsightHandoffMachine, "savedUrl" | "serverUrl">,
+  url: string | null,
+): boolean {
   if (url === null || url.trim().length === 0) return false;
   const target = canonicalHindsightUrl(url);
   return [machine.savedUrl, machine.serverUrl].some(

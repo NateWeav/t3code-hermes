@@ -39,6 +39,13 @@ describe("writeHermesT3SubagentsOnly", () => {
 
       yield* writeHermesT3SubagentsOnly({ configFile, enabled: false });
       assert.strictEqual(yield* read, original);
+
+      const cleared = "model: x\n# defaults\nagent: {} # cleared\nterminal: y\n";
+      const empty = yield* withConfig(cleared);
+      yield* writeHermesT3SubagentsOnly({ configFile: empty.configFile, enabled: true });
+      assert.include(yield* empty.read, "delegation # managed by T3 Code");
+      yield* writeHermesT3SubagentsOnly({ configFile: empty.configFile, enabled: false });
+      assert.strictEqual(yield* empty.read, cleared);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

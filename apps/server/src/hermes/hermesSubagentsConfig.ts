@@ -44,7 +44,8 @@ function pruneEmpty(document: Document) {
   const list = document.getIn(PATH, true);
   if (isSeq(list) && list.items.length === 0) document.deleteIn(PATH);
   const agent = document.getIn(["agent"], true);
-  if (isMap(agent) && agent.items.length === 0) document.deleteIn(["agent"]);
+  // T3 Code adds `agent` in block style, so a `{}` here is one the user wrote.
+  if (isMap(agent) && agent.items.length === 0 && !agent.flow) document.deleteIn(["agent"]);
 }
 
 export const writeHermesT3SubagentsOnly = Effect.fn(
@@ -71,12 +72,9 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
 
   const { contents } = document;
   const agent = document.getIn(["agent"], true);
-  // An `agent` with nothing in it is left alone too: filling and later pruning it loses the
-  // user's key and the comments around it.
-  if (
-    (contents !== null && !isMap(contents)) ||
-    (agent !== undefined && !(isMap(agent) && agent.items.length > 0))
-  ) {
+  // A bare `agent:` is left alone too: filling and later pruning it loses the user's key and the
+  // comments around it.
+  if ((contents !== null && !isMap(contents)) || (agent !== undefined && !isMap(agent))) {
     return { _tag: input.enabled ? "unsupported" : "unchanged" } as const;
   }
 

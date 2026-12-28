@@ -316,7 +316,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     // A failure describes the gateway it left behind. Once another one
     // answers, say one started by hand, the failure is history.
     const failure =
-      restart.failure !== null && restart.failure.gatewayPid === (gateway?.pid ?? null)
+      restart.failure !== null &&
+      restart.claim?.hermesHome === checkout.hermesHome &&
+      restart.failure.gatewayPid === (gateway?.pid ?? null)
         ? restart.failure.detail
         : null;
     if (restart.running) {

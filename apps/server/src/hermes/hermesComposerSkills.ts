@@ -135,10 +135,11 @@ async function readSkills(
   ];
   const scanned = new Set<string>();
   const claimed = new Set<string>();
+  const offeredFromLibrary = new Map<string, { entry: HermesComposerSkill; path: string }>();
   const skills = new Map<string, HermesComposerSkill>();
   for (const { scope, directories } of tiers) {
     const roots = new Set(await realDirectories(directories)).difference(scanned);
-    const found = (
+    const headers = (
       await Promise.all(
         Array.from(roots, async (root) => {
           scanned.add(root);
@@ -146,9 +147,13 @@ async function readSkills(
           return headers;
         }),
       )
-    )
-      .flat()
-      .filter(({ skill }) => !claimed.has(skill.name));
+    ).flat();
+    // Hermes 0.21 refuses a name that library folders share instead of applying the precedence.
+    for (const { skill } of headers) {
+      const winner = offeredFromLibrary.get(skill.name);
+      if (winner) skills.set(winner.entry.skill.name, { ...winner.entry, loadName: winner.path });
+    }
+    const found = headers.filter(({ skill }) => !claimed.has(skill.name));
     const copies = Map.groupBy(found, ({ skill }) => skill.name);
     for (const { skill, platforms } of found) {
       claimed.add(skill.name);
@@ -164,7 +169,7 @@ async function readSkills(
         continue;
       }
       const description = skill.description.trim();
-      skills.set(name, {
+      const entry: HermesComposerSkill = {
         loadName,
         skill: {
           name,
@@ -175,7 +180,9 @@ async function readSkills(
           ...(name === loadName ? {} : { displayName: loadName }),
           ...(description ? { description } : {}),
         },
-      });
+      };
+      skills.set(name, entry);
+      if (scope === "user") offeredFromLibrary.set(skill.name, { entry, path: skill.path });
     }
   }
   return [...skills.values()].sort((a, b) => a.skill.name.localeCompare(b.skill.name));

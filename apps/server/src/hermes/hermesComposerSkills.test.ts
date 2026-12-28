@@ -63,7 +63,7 @@ it.layer(NodeServices.layer)("Hermes composer skills", (it) => {
         ["two-twin", "two/twin", "From a/skills/two/twin"],
       ];
       expect(picks(yield* list("a", "repo/src"))).toEqual([
-        ["deploy", "deploy", "From a/skills/ops/deploy"],
+        ["deploy", "ops/deploy", "From a/skills/ops/deploy"],
         ...inherited,
       ]);
       yield* config("~/repo");

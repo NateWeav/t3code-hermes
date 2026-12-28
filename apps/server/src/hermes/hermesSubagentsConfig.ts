@@ -21,6 +21,8 @@ import {
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import { canonicalHermesHome } from "./hermesCronState.ts";
@@ -112,6 +114,7 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
 /**
  * Whether delegation should be off in each Hermes instance's `config.yaml`. Instances can share
  * that file, so one that is off or has the setting off does not undo it for another that runs.
+ * `incomplete` when an instance that is on has a home in a secret that cannot be read right now.
  */
 const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")(function* (
   settings: ServerSettings,
@@ -119,33 +122,43 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const homeDirectory = yield* HostProcess.HomeDirectory;
+  const secrets = yield* SecretResolver.SecretResolver;
   const wanted = new Map<string, boolean>();
+  let incomplete = false;
   for (const instance of Object.values(deriveProviderInstanceConfigMap(settings))) {
     if (instance.driver !== "hermes") continue;
     const config = decodeHermesSettings(instance.config ?? {});
     if (Option.isNone(config)) continue;
-    const { environment } = resolveHermesLaunch(config.value, instance.environment, homeDirectory);
+    const enabled = resolveProviderInstanceEnabled(instance);
+    let { environment } = resolveHermesLaunch(config.value, instance.environment, homeDirectory);
     const home = environment.findLast(({ name }) => name === "HERMES_HOME");
-    // A home behind an unread secret reference is unknown, not the default one.
-    if (home !== undefined && typeof home.value !== "string") continue;
+    if (home !== undefined && typeof home.value !== "string") {
+      // Like the registry, never unlocks a vault for an instance that is off.
+      const [value = ""] = enabled ? yield* secrets.read([home.value]) : [];
+      if (value.trim() === "") {
+        incomplete ||= enabled;
+        continue;
+      }
+      environment = [...environment, { ...home, value }];
+    }
     const hermesHome = yield* canonicalHermesHome(
       yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
     );
     const homeFile = path.join(hermesHome, "config.yaml");
     const configFile = yield* fs.realPath(homeFile).pipe(Effect.orElseSucceed(() => homeFile));
-    const wants = resolveProviderInstanceEnabled(instance) && config.value.t3SubagentsOnly;
+    const wants = enabled && config.value.t3SubagentsOnly;
     wanted.set(configFile, wanted.get(configFile) === true || wants);
   }
-  return wanted;
+  return { wanted, incomplete };
 });
 
 /** Brings every `config.yaml` in line with the settings, and restores one no instance uses now. */
 export const makeHermesT3SubagentsSync = () => {
   const applied = new Map<string, boolean>();
   return Effect.fn("hermesSubagentsConfig.sync")(function* (settings: ServerSettings) {
-    const wanted = yield* wantedByConfigFile(settings);
+    const { wanted, incomplete } = yield* wantedByConfigFile(settings);
     for (const configFile of applied.keys()) {
-      if (!wanted.has(configFile)) wanted.set(configFile, false);
+      if (!incomplete && !wanted.has(configFile)) wanted.set(configFile, false);
     }
     for (const [configFile, enabled] of wanted) {
       if (applied.get(configFile) === enabled) continue;
@@ -168,7 +181,11 @@ export const layer = Layer.effectDiscard(
     const settings = yield* ServerSettingsService.ServerSettingsService;
     const sync = makeHermesT3SubagentsSync();
     const changes = yield* settings.subscribeChanges;
-    yield* Stream.concat(Stream.make(undefined), changes).pipe(
+    // A secret read again changes a home without a settings change.
+    const rebuilds = yield* (yield* ProviderInstanceRegistry.ProviderInstanceRegistry)
+      .subscribeChanges;
+    yield* Stream.make(undefined).pipe(
+      Stream.concat(Stream.merge(changes, Stream.fromSubscription(rebuilds))),
       Stream.runForEach(() =>
         settings.getSettings.pipe(
           Effect.flatMap(sync),

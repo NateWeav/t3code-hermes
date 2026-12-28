@@ -39,6 +39,7 @@ import { type CodexSettings, ServerSettingsError } from "@t3tools/contracts/sett
 
 import { codexModelFamily, createModelCapabilities } from "@t3tools/shared/model";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { usageHubEndpointFingerprint } from "@t3tools/shared/usageLimits";
 import {
   codexAppServerArgs,
   codexUsesStrictConfig,
@@ -124,13 +125,17 @@ function routesToNativeOpenai(config: unknown): boolean {
   );
 }
 
-/** The origin of the custom endpoint Codex sends model requests to, if it uses one. */
-export function codexCustomEndpoint(config: unknown): string | undefined {
+/** The custom endpoint Codex sends model requests to, if it uses one. */
+export function codexCustomEndpoint(config: unknown) {
   const baseUrl = codexRouteBaseUrl(config);
   const url = baseUrl ? URL.parse(baseUrl) : null;
-  return url && /^https?:$/.test(url.protocol) && !routesToNativeOpenai(config)
-    ? url.origin
-    : undefined;
+  if (!url || !/^https?:$/.test(url.protocol) || routesToNativeOpenai(config)) return undefined;
+  // Codex's OpenAI API base includes /v1; the hub's management URL is relative to its root.
+  const path = url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
+  return {
+    endpoint: url.origin,
+    hubEndpointFingerprint: usageHubEndpointFingerprint(`${url.origin}${path}`),
+  };
 }
 
 // A stored login does not mean this provider's traffic spends that login's quota.
@@ -163,6 +168,7 @@ const CODEX_PRESENTATION = {
 export interface CodexAppServerProviderSnapshot {
   readonly account: CodexSchema.V2GetAccountResponse;
   readonly endpoint?: string | undefined;
+  readonly hubEndpointFingerprint?: string | undefined;
   readonly endpointUnknown?: boolean | undefined;
   readonly nativeUsage?: boolean;
   readonly rateLimits?: CodexRateLimitsProbe;
@@ -916,7 +922,7 @@ export const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvide
     const cyberAccess = Option.getOrUndefined(decodeCodexCyberAccessConfig(config));
     return {
       account: accountResponse,
-      endpoint: config ? codexCustomEndpoint(config) : undefined,
+      ...codexCustomEndpoint(config),
       // A config that could not be read cannot rule out a custom endpoint.
       endpointUnknown: config === undefined,
       nativeUsage,
@@ -1442,6 +1448,9 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
       auth: {
         ...accountStatus.auth,
         ...(snapshot.endpoint ? { endpoint: snapshot.endpoint } : {}),
+        ...(snapshot.hubEndpointFingerprint
+          ? { hubEndpointFingerprint: snapshot.hubEndpointFingerprint }
+          : {}),
         ...(snapshot.endpointUnknown ? { endpointUnknown: true } : {}),
       },
       ...(accountStatus.message

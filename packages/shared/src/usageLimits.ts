@@ -22,6 +22,8 @@ import {
 } from "@t3tools/contracts/settings";
 
 import * as DateTime from "effect/DateTime";
+import * as Hex from "effect/encoding/Hex";
+import { sha256 } from "@noble/hashes/sha2";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
@@ -1205,6 +1207,11 @@ export function withUsageLimitsCommands(
   });
 }
 
+/** Matches hub routes without sending a provider's raw base path to clients. */
+export function usageHubEndpointFingerprint(endpoint: string): string {
+  return Hex.encode(sha256(new TextEncoder().encode(endpoint)));
+}
+
 /** The hubs an instance sends its requests through: those whose address is its endpoint. */
 export function instanceHubs(
   provider: ServerProvider,
@@ -1213,10 +1220,16 @@ export function instanceHubs(
 ): UsageLimitSourceSnapshots {
   const endpoint = provider.auth.endpoint;
   if (endpoint === undefined) return [];
-  const matchesEndpoint = (source: UsageLimitSourceSnapshot) => source.origin === endpoint;
+  const fingerprint = provider.auth.hubEndpointFingerprint;
+  const matchesEndpoint = (source: UsageLimitSourceSnapshot) =>
+    source.origin === endpoint &&
+    (fingerprint === undefined ||
+      usageHubEndpointFingerprint(source.endpoint ?? source.origin) === fingerprint);
   const local = sources.filter(matchesEndpoint);
   if (local.length > 0 || !sharedHubAddress(endpoint)) return local;
-  return otherEnvironmentSources.filter(matchesEndpoint);
+  const peers = otherEnvironmentSources.filter(matchesEndpoint);
+  // With an origin-only provider snapshot, multiple hub paths are ambiguous.
+  return new Set(peers.map((source) => source.endpoint ?? source.origin)).size > 1 ? [] : peers;
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */

@@ -5,6 +5,7 @@ import type {
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import { usageHubEndpointFingerprint } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -74,12 +75,14 @@ function hub(
   label: string,
   accounts: readonly HubAccountInput[],
   origin = "http://127.0.0.1:8317",
+  endpoint = origin,
 ): UsageLimitSourceSnapshot {
   return {
     id: UsageLimitSourceId.make(label),
     kind: "cliproxy",
     label,
     origin,
+    endpoint,
     checkedAt,
     accounts: accounts.map((account) => ({
       id: account.id,
@@ -117,6 +120,7 @@ function shown(
 describe("resolveThreadDetailsLimits", () => {
   it("pools Codex limits from a matching hub configured on another environment", () => {
     const endpoint = "https://team-hub.example";
+    const route = `${endpoint}/team-b`;
     const codexInstance: ServerProvider = {
       ...claudeInstance(unsupported),
       instanceId: ProviderInstanceId.make("codex"),
@@ -126,13 +130,16 @@ describe("resolveThreadDetailsLimits", () => {
         type: "customEndpoint",
         label: "CLIProxyAPI",
         endpoint,
+        hubEndpointFingerprint: usageHubEndpointFingerprint(route),
       },
     };
     const matching = hub(
       "Team",
       [{ id: "team.json", driver: codex, limits: limitsAt(30) }],
       endpoint,
+      route,
     );
+    const root = hub("Root", [{ id: "root.json", driver: codex, limits: limitsAt(90) }], endpoint);
     const loopback = hub("Other", [{ id: "other.json", driver: codex, limits: limitsAt(90) }]);
     const resolve = (provider: ServerProvider, sources: readonly UsageLimitSourceSnapshot[] = []) =>
       resolveThreadUsageGroups({
@@ -141,7 +148,7 @@ describe("resolveThreadDetailsLimits", () => {
         providers: [provider],
         subagents: [],
         sources,
-        otherEnvironmentSources: [matching, loopback],
+        otherEnvironmentSources: [matching, root, loopback],
         now,
       })[0]?.limits;
 
@@ -150,14 +157,18 @@ describe("resolveThreadDetailsLimits", () => {
       resolved?.kind === "pool" && resolved.windows.map((window) => window.remainingPercent),
     ).toEqual([70]);
     const local = resolve(codexInstance, [
-      hub("Local", [{ id: "local.json", driver: codex, limits: limitsAt(20) }], endpoint),
+      hub("Local", [{ id: "local.json", driver: codex, limits: limitsAt(20) }], endpoint, route),
     ]);
     expect(
       local?.kind === "pool" && local.windows.map((window) => window.remainingPercent),
     ).toEqual([80]);
     expect(
-      resolve({ ...codexInstance, auth: { ...codexInstance.auth, endpoint: loopback.origin } }),
+      resolve({ ...codexInstance, auth: { status: "authenticated", endpoint: loopback.origin } }),
     ).toEqual({ kind: "instance", limits: unsupported });
+    expect(resolve({ ...codexInstance, auth: { status: "authenticated", endpoint } })).toEqual({
+      kind: "instance",
+      limits: unsupported,
+    });
   });
 
   it("pools only the accounts the hub routes the model to, even of another driver", () => {

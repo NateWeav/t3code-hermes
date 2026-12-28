@@ -606,8 +606,13 @@ const make = Effect.gen(function* () {
     const dbPath = path.join(run.profile.home, "state.db");
     const chain = yield* Effect.sync(() => readHermesRunChain(dbPath, run.rootSessionId));
     if (chain === null) {
-      // Unreadable is usually a lock and passes; a missing store never will.
-      const exists = yield* fs.exists(dbPath).pipe(Effect.orElseSucceed(() => true));
+      // Unreadable is usually a lock and passes; a missing store never will, nor will one whose
+      // folder is now a file (`BadResource`).
+      const exists = yield* fs.exists(dbPath).pipe(
+        Effect.catchTags({
+          PlatformError: (error) => Effect.succeed(error.reason._tag !== "BadResource"),
+        }),
+      );
       if (exists) return false;
       if (run.created) yield* closeRun(run, "Its Hermes profile no longer exists.");
       return true;
@@ -817,14 +822,9 @@ const make = Effect.gen(function* () {
         written: null,
       };
       // A run that can never be read again is closed rather than left
-      // holding its source's replies.
+      // holding its source's replies. `advance` does so for a missing profile.
       if (context === null) {
         yield* closeRun(run, HERMES_OFF_REASON);
-        continue;
-      }
-      // A failed check fails the pass: only a profile known to be gone ends its run.
-      if (!(yield* fs.exists(home))) {
-        yield* closeRun(run, "Its Hermes profile no longer exists.");
         continue;
       }
       runs.set(prefix, run);

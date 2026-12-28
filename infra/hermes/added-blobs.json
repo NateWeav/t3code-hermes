@@ -5,9 +5,11 @@
   "acp_adapter/gateway_compaction.py": ["9d40a41617"],
   "acp_adapter/gateway_delegation.py": ["32e33a80e8", "601f8bf533", "d7550f0ab6", "f9f7c614c3"],
   "acp_adapter/gateway_failure.py": ["a5610e8c2c"],
+  "acp_adapter/gateway_subagent_stop.py": ["53cc8adcd0"],
   "acp_adapter/terminal_output.py": ["bae45a4086"],
   "agent/model_metadata_probe_memo.py": ["3eac408d5f", "af3fbfbf8c", "f84fbbd2bd"],
   "agent/subagents/session_delegation.py": ["5b957db513", "a9e4406e29"],
+  "gateway/session_subagent_stop.py": ["3c2ad8e5ef"],
   "plugins/session-reset-policy/LICENSE": ["1c3e8dc029"],
   "plugins/session-reset-policy/README.md": ["ec68fd140b"],
   "plugins/session-reset-policy/__init__.py": ["4e8c68c9c5"],
@@ -53,7 +55,12 @@
     "f37428a3cc"
   ],
   "tests/acp_adapter/test_gateway_editor_clarify_toolset.py": ["e50f1a6986"],
-  "tests/acp_adapter/test_gateway_editor_delegation.py": ["61379133f2", "627f697244", "a1034e836d"],
+  "tests/acp_adapter/test_gateway_editor_delegation.py": [
+    "61379133f2",
+    "627f697244",
+    "a1034e836d",
+    "efc233455c"
+  ],
   "tests/acp_adapter/test_gateway_editor_http_mcp.py": ["8d5b7cd014", "ec11171c62"],
   "tests/acp_adapter/test_gateway_launch_yolo_resume.py": [
     "55edbaecc7",
@@ -63,6 +70,7 @@
   "tests/acp_adapter/test_gateway_model_picker_reuse.py": ["f8787b3fbe"],
   "tests/acp_adapter/test_gateway_ssh_workspace.py": ["78c04fa603", "aebb0ecba5"],
   "tests/acp_adapter/test_gateway_subagent_approvals.py": ["d3028225db"],
+  "tests/acp_adapter/test_gateway_subagent_stop.py": ["8aa3e03e52"],
   "tests/acp_adapter/test_gateway_terminal_output.py": [
     "23ef810487",
     "43a30102b5",

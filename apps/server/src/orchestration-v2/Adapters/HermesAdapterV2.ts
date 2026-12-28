@@ -70,10 +70,14 @@ import {
   resendHermesPromptsRefusedBusy,
   resolveHermesAcpBaseModelId,
   stopHermesReportedProcesses,
+  stopHermesSubagents,
   stripHermesProjectedReasoning,
 } from "../../provider/acp/HermesAcpSupport.ts";
 import { ACP_MCP_CALL_LIMIT_MS, MCP_CALL_LIMIT_HEADER } from "../../mcp/AcpMcpStdioBridge.ts";
-import { makeHermesDelegation } from "../../provider/acp/HermesDelegation.ts";
+import {
+  HERMES_SUBAGENT_STOP_UNCONFIRMED,
+  makeHermesDelegation,
+} from "../../provider/acp/HermesDelegation.ts";
 import {
   makeHermesTodoCallFilter,
   normalizeHermesToolCard,
@@ -259,6 +263,7 @@ export function makeHermesAcpAdapterFlavor(
     return spare ?? (yield* launchRuntime(input));
   });
 
+  const delegation = makeHermesDelegation();
   return {
     driver: HERMES_PROVIDER,
     runtimeHarness: "Hermes",
@@ -449,7 +454,13 @@ export function makeHermesAcpAdapterFlavor(
         ),
         sessionId,
       ),
-    ...makeHermesDelegation(),
+    extractSubagentUpdates: delegation.extractSubagentUpdates,
+    permissionSubagentNativeTaskId: delegation.permissionSubagentNativeTaskId,
+    detachedSubagents: {
+      isDetached: delegation.isDetached,
+      stop: stopHermesSubagents,
+      unconfirmedResult: HERMES_SUBAGENT_STOP_UNCONFIRMED,
+    },
     extractAwaitableBackgroundTasks: extractHermesAwaitableBackgroundTasks,
     registerExtensions: registerHermesProcessReports,
     stopReportedBackgroundTasks: stopHermesReportedProcesses,

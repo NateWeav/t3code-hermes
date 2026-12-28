@@ -96,6 +96,11 @@
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
         {
+          "hermesCommit": "92c0b28d45e8aaf19737bfe8ae767167efb6cfed",
+          "hermesCommitDate": "2026-12-29T01:01:16Z",
+          "file": "acp-editor-delegation/92c0b28d45e8.patch"
+        },
+        {
           "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
           "hermesCommitDate": "2026-12-28T11:48:43Z",
           "file": "acp-editor-delegation/bf905263d8a6.patch"
@@ -784,6 +789,18 @@
           "hermesCommit": "e0067c59dc69ce6e3d168685b3098e892f25ab15",
           "hermesCommitDate": "2026-12-28T09:24:26Z",
           "file": "acp-compaction-updates/e0067c59dc69.patch"
+        }
+      ]
+    },
+    {
+      "id": "acp-subagent-stop",
+      "title": "Stop background subagents",
+      "neededFor": "Stop ending the subagents Hermes runs in the background. Without it they keep running in the Hermes gateway after Stop and can go on changing files, and T3 Code says it could not confirm that they stopped.",
+      "versions": [
+        {
+          "hermesCommit": "baf8635867a175a81fb797b69819c73993bac9eb",
+          "hermesCommitDate": "2026-12-28T07:42:52Z",
+          "file": "acp-subagent-stop/baf8635867a1.patch"
         }
       ]
     },

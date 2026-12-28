@@ -19,6 +19,13 @@ turn, unless it chooses to run them in the background. Its subagents can also la
 to three levels deep; one given no model runs on the model of the subagent that launched it. Stopping the turn stops subagents it is waiting for. The patch applies to
 conversations started after it is applied and the Hermes gateway restarts.
 
+## Stopping subagents that run in the background
+
+Background subagents run in the Hermes gateway, not in the turn. With the **Stop background
+subagents** patch, **Stop** ends them too. Without it, they keep running after you press **Stop** and
+can still change files, and T3 Code notes on each one that Hermes did not confirm it stopped. Restart
+the Hermes gateway after applying the patch.
+
 ## Approvals from subagents
 
 A subagent the agent is waiting for asks for approval the same way the agent does, and you answer

@@ -255,7 +255,9 @@ beside the `request_id` upstream now passes to `delegate_task`, so a resent call
 upstream now passes there (`9f3d4bf261`). Its `000940c75f` version (`main`, 2026-12-25) is the same change
 after upstream removed that argument (`01d014afb4`). Its `bf905263d8` version (`main`, 2026-12-28) is the same
 change beside the longer wait upstream gave the calls that start an editor's MCP servers (`851f129ddd`,
-`b7febd05e6`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+`b7febd05e6`). Its `92c0b28d45` version (`main`, 2026-12-29) also registers `background` with Hermes's
+argument check: earlier versions honour the parameter but have the result tell the model it is "not a
+parameter of delegate_task and was probably ignored". The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -903,6 +905,33 @@ that call as failed. A compaction outside a turn is not sent, and `/compress` al
 Verified against hermes-agent `e0067c59dc` (`main`, 2026-12-28), alone, and after the other patches
 there and at `e6b00677ca`. New `hermes acp` processes pick it up; restarting the gateway is not required.
 Run the patch's `tests/acp_adapter/test_gateway_compaction.py` in a scratch checkout, as for
+`acp-delegation-progress`.
+
+## `acp-subagent-stop`
+
+**Needed by:** Stop ending the subagents Hermes runs in the background. A detached `delegate_task` child runs
+in the gateway, so neither the turn's cancel nor the end of `hermes acp` reaches it: after Stop it goes on
+working, and can still change files.
+
+The patch serves an `_hermes/subagents_stop` request. The gateway (`subagent.stop_all`) interrupts every
+delegation the session dispatched, as Hermes's own `/stop` does, and waits up to 6 s for them to end. That
+also cancels their automatic resumes and keeps their ends from starting a turn, so Hermes does not carry on
+after a Stop. The session's processes and other sessions' subagents are left alone. The answer is
+`{"stopped": true}` only when none of the session's still runs.
+
+T3 Code sends it on Stop while the session has a background subagent running, before the turn's cancel and
+once more after it, since the turn can launch another in between. Any other answer, or a Hermes without the
+patch, leaves those subagents marked as possibly still running instead of stopped. T3 Code asks only for
+subagents it saw launch, so one that outlived a T3 Code restart is not stopped until another runs beside it.
+
+It builds on `acp-active-steering`, whose `ext_method` it extends; apply that first. A session whose turns run
+in a managed worker is refused, since its subagents live in the worker. Hermes's `serve_handler_ledger.json`,
+a generated list of every gateway method, is left as it is: its total changes with each method upstream adds,
+which would stop the patch from applying, so `tests/hermes_cli/test_serve_handler_ledger.py` fails on a
+patched checkout. Restart the Hermes gateway after applying it. Verified against hermes-agent `baf8635867`
+(`main`, 2026-12-28), after the other patches. The patch's
+`tests/acp_adapter/test_gateway_subagent_stop.py` drives a real gateway daemon and `hermes acp` process with
+two sessions, each with a running background subagent. Run it in a scratch checkout, as for
 `acp-delegation-progress`.
 
 ## Retired

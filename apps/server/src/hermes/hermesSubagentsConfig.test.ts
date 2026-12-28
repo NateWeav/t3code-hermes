@@ -94,6 +94,10 @@ describe("writeHermesT3SubagentsOnly", () => {
       assert.strictEqual(unreadableOutcome._tag, "readFailed");
       assert.strictEqual(yield* unreadable.read, "model:\n  default: gpt-6.1-sol\n");
 
+      const empty = yield* withConfig("agent:\n");
+      yield* writeHermesT3SubagentsOnly({ configFile: empty.configFile, enabled: true });
+      assert.include(yield* empty.read, "- delegation # managed by T3 Code");
+
       const scalar = yield* withConfig("agent:\n  disabled_toolsets: web, memory\n");
       assert.deepStrictEqual(
         yield* writeHermesT3SubagentsOnly({ configFile: scalar.configFile, enabled: true }),
@@ -127,7 +131,7 @@ describe("makeHermesT3SubagentsSync", () => {
               instance,
             ]),
           ),
-        }).pipe(Effect.provideService(HostProcess.HomeDirectory, userHome));
+        }).pipe(Effect.provideService(HostProcess.Environment, { HOME: userHome }));
       const on = hermes(shared.configFile, true, true);
 
       // An instance that is off shares the home and does not undo it.

@@ -13,7 +13,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   HermesSettings,
   resolveProviderInstanceEnabled,
@@ -37,7 +36,7 @@ type HermesSubagentsConfigOutcome =
   | { readonly _tag: "unchanged" }
   | { readonly _tag: "readFailed"; readonly detail: string }
   | { readonly _tag: "parseFailed"; readonly detail: string }
-  /** `disabled_toolsets` is a string or other non-list value, left as the user wrote it. */
+  /** The file, `agent` or `disabled_toolsets` has another shape, left as the user wrote it. */
   | { readonly _tag: "unsupported" }
   | { readonly _tag: "writeFailed"; readonly detail: string };
 
@@ -70,6 +69,13 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
     } as const;
   }
 
+  const { contents } = document;
+  if (contents !== null && !isMap(contents)) return { _tag: "unsupported" } as const;
+  const agent = document.getIn(["agent"], true);
+  // `agent:` with nothing under it cannot take a child until the empty value is gone.
+  if (isScalar(agent) && agent.value === null) document.deleteIn(["agent"]);
+  else if (agent !== undefined && !isMap(agent)) return { _tag: "unsupported" } as const;
+
   const list = document.getIn(PATH, true);
   if (list !== undefined && list !== null && !isSeq(list)) return { _tag: "unsupported" } as const;
   const items = isSeq(list) ? list.items : [];
@@ -101,16 +107,17 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
 });
 
 /**
- * Whether delegation should be off in each Hermes instance's `config.yaml`. Instances can share a
- * home, so one that is off or has the setting off does not undo it for another that runs.
+ * Whether delegation should be off in each Hermes instance's `config.yaml`. Instances can share
+ * that file, so one that is off or has the setting off does not undo it for another that runs.
  */
 const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")(function* (
   settings: ServerSettings,
 ) {
+  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const wanted = new Map<string, boolean>();
-  for (const [instanceId, instance] of Object.entries(deriveProviderInstanceConfigMap(settings))) {
+  for (const instance of Object.values(deriveProviderInstanceConfigMap(settings))) {
     if (instance.driver !== "hermes") continue;
     const config = decodeHermesSettings(instance.config ?? {});
     if (Option.isNone(config)) continue;
@@ -118,20 +125,13 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
     const home = environment.findLast(({ name }) => name === "HERMES_HOME");
     // A home behind an unread secret reference is unknown, not the default one.
     if (home !== undefined && typeof home.value !== "string") continue;
-    const configFile = path.join(
-      yield* canonicalHermesHome(yield* mergeProviderInstanceEnvironment(environment)),
-      "config.yaml",
+    const hermesHome = yield* canonicalHermesHome(
+      yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
     );
-    const runs =
-      resolveProviderInstanceEnabled(instance) ||
-      Object.values(settings.projectSettingsOverrides).some(
-        (project) =>
-          project.providerInstances?.[ProviderInstanceId.make(instanceId)]?.enabled === true,
-      );
-    wanted.set(
-      configFile,
-      wanted.get(configFile) === true || (runs && config.value.t3SubagentsOnly),
-    );
+    const homeFile = path.join(hermesHome, "config.yaml");
+    const configFile = yield* fs.realPath(homeFile).pipe(Effect.orElseSucceed(() => homeFile));
+    const wants = resolveProviderInstanceEnabled(instance) && config.value.t3SubagentsOnly;
+    wanted.set(configFile, wanted.get(configFile) === true || wants);
   }
   return wanted;
 });

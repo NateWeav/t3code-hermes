@@ -117,7 +117,7 @@ it.layer(testLayer)("HermesDriver", (it) => {
       const linked = path.join(tempDir, "linked");
       yield* fs.makeDirectory(work);
       yield* fs.symlink(work, linked);
-      const create = (instanceId: string, homePath: string, variable?: string) =>
+      const create = (instanceId: string, homePath: string, variable?: string, name?: string) =>
         HermesDriver.create({
           instanceId: ProviderInstanceId.make(instanceId),
           displayName: undefined,
@@ -125,7 +125,7 @@ it.layer(testLayer)("HermesDriver", (it) => {
           environment:
             variable === undefined
               ? []
-              : [{ name: "HERMES_HOME", value: variable, sensitive: false }],
+              : [{ name: name ?? "HERMES_HOME", value: variable, sensitive: false }],
           config: { ...HermesDriver.defaultConfig(), binaryPath: "~/bin/hermes", homePath },
         }).pipe(Effect.provideService(HostProcess.HomeDirectory, tempDir));
 
@@ -136,10 +136,14 @@ it.layer(testLayer)("HermesDriver", (it) => {
       expect(update?.env?.HERMES_HOME).toBe(work);
 
       const variable = yield* create("hermes-variable", "", "~/linked");
-      const other = yield* create("hermes-other", "~/other");
       const { continuationKey } = folder.continuationIdentity;
       expect(variable.continuationIdentity.continuationKey).toBe(continuationKey);
-      expect(other.continuationIdentity.continuationKey).not.toBe(continuationKey);
+      // An account can also be separated by HOME, which moves the default home.
+      const first = yield* create("hermes-first", "", path.join(tempDir, "one"), "HOME");
+      const second = yield* create("hermes-second", "", path.join(tempDir, "two"), "HOME");
+      expect(first.continuationIdentity.continuationKey).not.toBe(
+        second.continuationIdentity.continuationKey,
+      );
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),
       Effect.scoped,

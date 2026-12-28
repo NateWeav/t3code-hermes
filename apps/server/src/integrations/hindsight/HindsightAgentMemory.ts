@@ -35,13 +35,16 @@ import { isMap, parseDocument } from "yaml";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as ServerConfig from "../../config.ts";
-import { resolveEnabledHermesInstance, resolveHermesHome } from "../../hermes/hermesCronState.ts";
+import {
+  hermesUserHome,
+  resolveEnabledHermesInstance,
+  resolveHermesHome,
+} from "../../hermes/hermesCronState.ts";
 import { resolveHermesLaunch } from "../../hermes/hermesLaunch.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { deriveProviderInstanceConfigMap } from "../../provider/ProviderInstanceRegistryHydration.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ServerSettingsService from "../../serverSettings.ts";
-import { hermesUserHome } from "./hermesHindsightConfig.ts";
 import {
   HindsightService,
   type HindsightConnection,

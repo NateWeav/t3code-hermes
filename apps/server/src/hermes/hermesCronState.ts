@@ -60,13 +60,25 @@ export function resolveHermesHome(
   return configured;
 }
 
+/**
+ * `~` for a Hermes instance. Python's `Path.home()` honours HOME
+ * (USERPROFILE on Windows), so an instance given its own home is followed there.
+ */
+export function hermesUserHome(
+  environment: NodeJS.ProcessEnv,
+  fallback: string = NodeOS.homedir(),
+): string {
+  return environment["HOME"]?.trim() || environment["USERPROFILE"]?.trim() || fallback;
+}
+
 /** One path for a home however it is spelled, so instances that share it are recognised. */
 export const canonicalHermesHome = Effect.fn("canonicalHermesHome")(function* (
   environment: NodeJS.ProcessEnv,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const home = path.resolve(resolveHermesHome(environment, yield* HostProcess.HomeDirectory));
+  const userHome = hermesUserHome(environment, yield* HostProcess.HomeDirectory);
+  const home = path.resolve(resolveHermesHome(environment, userHome));
   return yield* fileSystem.realPath(home).pipe(Effect.orElseSucceed(() => home));
 });
 

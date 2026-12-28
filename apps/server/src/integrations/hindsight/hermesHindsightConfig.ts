@@ -5,10 +5,9 @@
  * `~/.hindsight/config.json`, then `HINDSIGHT_*` (`$HERMES_HOME/.env` first). Only URL, bank, and
  * key; `bank_id_template` uses its static fallback. Verified against Hermes 0.20.
  */
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { resolveHermesHome } from "../../hermes/hermesCronState.ts";
+import { hermesUserHome, resolveHermesHome } from "../../hermes/hermesCronState.ts";
 
 /** Hermes' defaults for a local (external or embedded) and a cloud Hindsight. */
 const HERMES_DEFAULT_LOCAL_URL = "http://localhost:8888";
@@ -28,17 +27,6 @@ export interface HermesHindsightPaths {
   /** Config files in the order Hermes tries them. */
   readonly configFiles: ReadonlyArray<string>;
   readonly dotenvFile: string;
-}
-
-/**
- * `~` for a Hermes instance. Python's `Path.home()` honours HOME
- * (USERPROFILE on Windows), so an instance given its own home is followed there.
- */
-export function hermesUserHome(
-  environment: NodeJS.ProcessEnv,
-  fallback: string = NodeOS.homedir(),
-): string {
-  return environment["HOME"]?.trim() || environment["USERPROFILE"]?.trim() || fallback;
 }
 
 export function resolveHermesHindsightPaths(

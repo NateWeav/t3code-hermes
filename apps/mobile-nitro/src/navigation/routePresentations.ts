@@ -51,6 +51,7 @@ const presentations: Partial<Record<keyof TabStackRoutes | keyof SettingsRoutes,
   // apps/mobile previews images in QuickLook, a full-screen modal.
   ImagePreview: modal,
   VoiceModels: sheet(0.75),
+  HermesMemoryEntry: sheet(0.75),
   CloudVoice: sheet(0.75),
   // A long form, so it opens at full height.
   McpServer: { presentation: "formSheet", sheetDetents: [1] },

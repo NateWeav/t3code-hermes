@@ -51,6 +51,8 @@ describe("decodePreferences", () => {
       lightThemeId: "grove",
       darkThemeId: "material-you",
       toolCallVisibility: "hideSuccessful",
+      showSkillActivityRows: true,
+      showMemoryActivityRows: true,
       fontId: "dm-sans",
       monoFontId: "meslo",
       baseFontSize: 18,

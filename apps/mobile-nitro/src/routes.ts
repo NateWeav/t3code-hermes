@@ -11,6 +11,7 @@ import type {
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { HermesMemoryFile } from "@t3tools/contracts/hermesMemory";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   PullRequestActor,
@@ -407,6 +408,14 @@ export type SettingsRoutes = {
   /** The MCP server form, on the draft `startMcpServerEditor` made. */
   McpServer: undefined;
   McpServerVariable: { readonly variableId: number };
+  Hermes: undefined;
+  HermesSkill: { readonly environmentId: EnvironmentId; readonly path: string };
+  /** One entry of a Hermes memory file, as `file` was when it opened; a null `oldText` adds one. */
+  HermesMemoryEntry: {
+    readonly environmentId: EnvironmentId;
+    readonly file: HermesMemoryFile;
+    readonly oldText: string | null;
+  };
   HomeWidgets: undefined;
   ScheduledTask: {
     readonly environmentId: EnvironmentId;

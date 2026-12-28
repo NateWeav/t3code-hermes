@@ -13,7 +13,7 @@ import { Pressable } from "./Pressable.tsx";
 import { useSafeArea } from "./safeArea.ts";
 import { useTheme } from "./theme.ts";
 
-export type ConnectionNoticeResource = "preview" | "review" | "terminal";
+export type ConnectionNoticeResource = "hermes" | "preview" | "review" | "terminal";
 
 function noticeTitle(
   phase: EnvironmentConnectionPhase,
@@ -41,6 +41,7 @@ function noticeTitle(
 }
 
 const OFFLINE_DETAIL = {
+  hermes: "Hermes will load when your connection returns.",
   preview: msg(
     "Cached data remains available. The preview will load when your connection returns.",
   ),
@@ -51,12 +52,14 @@ const OFFLINE_DETAIL = {
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const CONNECTING_DETAIL = {
+  hermes: "Hermes will load as soon as the environment is ready.",
   preview: msg("The preview will load as soon as the environment is ready."),
   review: msg("The review will load as soon as the environment is ready."),
   terminal: msg("The terminal will load as soon as the environment is ready."),
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const RECONNECT_DETAIL = {
+  hermes: "Reconnect the environment to load Hermes.",
   preview: msg("Reconnect the environment to load the preview."),
   review: msg("Reconnect the environment to load the review."),
   terminal: msg("Reconnect the environment to load the terminal."),

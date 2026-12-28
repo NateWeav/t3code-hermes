@@ -18,17 +18,12 @@ const KNOWN_BAILOUTS: Record<string, string> = {
   "src/components/ui/Menu.tsx": "ref read during render",
   "src/features/diffs/nativeReviewDiffSurface.ts": "ref read during render",
   "src/features/home/thread-swipe-actions.tsx": "ref read during render",
-  "src/features/settings/EnvironmentAgentMemorySettings.tsx": "try without catch",
   "src/features/settings/EnvironmentHubSettings.tsx": "throw inside try, try without catch",
   "src/features/settings/EnvironmentMemorySettings.tsx": "try without catch",
   "src/features/threads/ThreadArrangementSheet.tsx": "ref read during render",
   "src/features/voice-input/useVoiceInputController.ts": "ref read during render",
   "src/native/T3ComposerEditor.ios.tsx": "ref read during render",
   "src/native/T3ComposerEditor.native.tsx": "ref read during render",
-  "src/state/hermesCron.ts": "try without catch",
-  "src/state/hermesMemory.ts": "try/finally",
-  "src/state/hermesPatches.ts": "try without catch",
-  "src/state/hindsight.ts": "try without catch",
 };
 
 const sourceFiles = NodeFS.readdirSync(NodePath.join(mobileRoot, "src"), { recursive: true })

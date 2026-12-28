@@ -142,6 +142,8 @@ export type SettingsLinkScreen =
         | "ToolsServer"
         | "McpServer"
         | "McpServerVariable"
+        | "HermesSkill"
+        | "HermesMemoryEntry"
         | "Project"
         | "LicenseDetail"
         | "OverflowChats"
@@ -183,6 +185,7 @@ const SETTINGS_PAGES: Readonly<Record<string, SettingsLinkScreen>> = {
   maintenance: { name: "ServerSettings", page: "maintenance" },
   "scheduled-tasks": { name: "ScheduledTasks" },
   tools: { name: "Tools" },
+  hermes: { name: "Hermes" },
   "home-widgets": { name: "HomeWidgets" },
   project: { name: "Projects" },
   about: { name: "About" },

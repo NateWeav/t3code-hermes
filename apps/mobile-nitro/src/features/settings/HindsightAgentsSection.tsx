@@ -1,0 +1,147 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { HindsightSharedWrite } from "@t3tools/client-runtime/state/hindsight";
+import {
+  createHindsightMachinesStore,
+  describeHindsightMachine,
+} from "@t3tools/client-runtime/state/hindsight-stores";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { type Dispatch, type SetStateAction, useState } from "react";
+
+import { environmentPresentations } from "../../state/environments.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { environmentSession, serverEnvironment } from "../../state/server.ts";
+import { GroupedSection } from "../../ui/Grouped.tsx";
+import { ActionRow, FieldRow, TextBlock, ToggleRow } from "./controls.tsx";
+import { type HindsightSettingsDraft, NO_HINDSIGHT_DRAFT } from "./HindsightSettingsSection.tsx";
+
+/**
+ * apps/mobile's Hindsight for every agent: one switch over every connected environment. Each one
+ * wires its own agents; one that has no Hindsight server yet is handed the shared one.
+ */
+export function HindsightAgentsSection(props: {
+  /** Held by the page, whose list unmounts this section once it scrolls away. */
+  readonly draft: HindsightSettingsDraft;
+  readonly onChangeDraft: Dispatch<SetStateAction<HindsightSettingsDraft>>;
+}) {
+  const { url, apiKey } = props.draft;
+  const [store] = useState(() =>
+    createHindsightMachinesStore(
+      appAtomRegistry,
+      serverEnvironment,
+      environmentSession.sessionStateAtom,
+      environmentPresentations.presentationsAtom,
+    ),
+  );
+  const page = useAtomValue(store.pageAtom);
+  const { shared } = page;
+  // The inputs hold their own text, so a write remounts them with what is saved now.
+  const [revision, setRevision] = useState(0);
+  const locked = !page.editable;
+  const write = async (change: HindsightSharedWrite) => {
+    await store.write(change);
+    props.onChangeDraft(NO_HINDSIGHT_DRAFT);
+    setRevision((current) => current + 1);
+  };
+  return (
+    <GroupedSection
+      title="Memory"
+      separated
+      footer="Gives Claude Code, Codex, and Hermes on every connected environment long-term memory in one Hindsight server. Turning it off removes only what T3 Code added."
+    >
+      <ToggleRow
+        title="Hindsight for every agent"
+        {...(page.statusLabel === null ? {} : { description: page.statusLabel })}
+        value={page.checked}
+        disabled={!page.canSwitch}
+        onChange={(on) => void write({ kind: "switch", agentMemory: on || page.mixed })}
+      />
+      {page.machines.map((machine) => (
+        <TextBlock
+          key={machine.environmentId}
+          title={machine.label}
+          lines={[describeHindsightMachine(machine)]}
+          {...(machine.summary.tone === "attention" && machine.writable
+            ? { tone: "danger" as const }
+            : {})}
+        />
+      ))}
+      <FieldRow
+        key={`url:${revision}:${shared.url}`}
+        label="Server URL"
+        placeholder={page.urlPlaceholder}
+        defaultValue={url ?? shared.url}
+        verbatim
+        disabled={locked}
+        onChange={(text) => props.onChangeDraft((current) => ({ ...current, url: text }))}
+      />
+      {url === null || url.trim() === shared.url ? null : (
+        <ActionRow
+          key="save-url"
+          icon="checkmark"
+          title="Save server"
+          disabled={locked}
+          onPress={() => void write({ kind: "server", url: url.trim() })}
+        />
+      )}
+      {shared.hasOverride ? (
+        <ActionRow
+          key="own-server"
+          icon="arrow.uturn.backward"
+          title="Use each machine's own server"
+          disabled={locked}
+          onPress={() => void write({ kind: "server", url: "" })}
+        />
+      ) : null}
+      <FieldRow
+        key={`key:${revision}`}
+        label="API key"
+        placeholder={page.keyPlaceholder}
+        defaultValue={apiKey}
+        secret
+        disabled={locked}
+        onChange={(text) => props.onChangeDraft((current) => ({ ...current, apiKey: text }))}
+      />
+      {apiKey.trim() !== "" ? (
+        <ActionRow
+          key="save-key"
+          icon="checkmark"
+          title="Save API key"
+          disabled={locked}
+          onPress={() => void write({ kind: "apiKey", apiKey: apiKey.trim() })}
+        />
+      ) : shared.hasKey || shared.keysElsewhere ? (
+        <ActionRow
+          key="remove-key"
+          icon="trash"
+          title={shared.keysElsewhere ? "Remove API key everywhere" : "Remove API key"}
+          destructive
+          disabled={locked}
+          onPress={() =>
+            void write(
+              shared.keysElsewhere ? { kind: "clearKeys" } : { kind: "apiKey", apiKey: "" },
+            )
+          }
+        />
+      ) : null}
+      {page.retryable.map((machine) => (
+        <ActionRow
+          key={`retry:${machine.environmentId}`}
+          icon="arrow.clockwise"
+          title={`Retry on ${machine.label}`}
+          busyTitle="Applying…"
+          busy={machine.state?.applying === true}
+          spinner
+          disabled={page.busy}
+          onPress={() =>
+            void runAtomCommand(
+              appAtomRegistry,
+              serverEnvironment.applyHindsightAgentMemory,
+              { environmentId: machine.environmentId, input: {} },
+              { label: "apply Hindsight agent memory" },
+            )
+          }
+        />
+      ))}
+    </GroupedSection>
+  );
+}

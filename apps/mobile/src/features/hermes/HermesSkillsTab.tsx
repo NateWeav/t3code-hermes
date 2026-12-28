@@ -4,6 +4,7 @@ import {
   formatHermesSkillMetadata,
   HERMES_SKILL_ORIGIN_FILTERS,
   HERMES_SKILL_ORIGIN_LABELS,
+  hermesSkillRows,
 } from "@t3tools/client-runtime/state/hermes-skills";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesSkill } from "@t3tools/contracts/hermesSkills";
@@ -15,10 +16,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useHermesSkills } from "../../state/hermesSkills";
 import { HermesSettingsButton } from "./HermesSettingsButton";
 import { FileMarkdownPreview } from "../files/FileMarkdownPreview";
-
-type SkillListItem =
-  | { readonly key: string; readonly title: string }
-  | { readonly key: string; readonly skill: HermesSkill };
 
 function SkillMetadata({ skill }: { readonly skill: HermesSkill }) {
   const updated = formatHermesSkillUpdated(skill.lastModifiedByHermes);
@@ -85,21 +82,10 @@ export function HermesSkillsTab({ environmentId }: { readonly environmentId: Env
   const documentMetadata = formatHermesSkillMetadata(skills.detail?.metadata);
   const insets = useSafeAreaInsets();
   const [showFiles, setShowFiles] = useState(false);
-  const rows = useMemo(() => {
-    const items: SkillListItem[] = [];
-    if (skills.recent.length > 0) {
-      items.push({ key: "recent", title: "Recently changed by Hermes" });
-      items.push(...skills.recent.map((skill) => ({ key: `recent:${skill.path}`, skill })));
-    }
-    for (const group of skills.groups) {
-      items.push({
-        key: `category:${group.category}`,
-        title: `${group.category} (${group.skills.length})`,
-      });
-      items.push(...group.skills.map((skill) => ({ key: `skill:${skill.path}`, skill })));
-    }
-    return items;
-  }, [skills.groups, skills.recent]);
+  const rows = useMemo(
+    () => hermesSkillRows({ groups: skills.groups, recent: skills.recent }),
+    [skills.groups, skills.recent],
+  );
 
   if (skills.selectedSkill !== null) {
     return (

@@ -158,7 +158,11 @@ import {
   useQueuedRunEditSaving,
 } from "../../state/threadRun.ts";
 import { pendingReviewCommentsAtom, takeReviewComments } from "../../state/reviewComments.ts";
-import { environmentThreadDetails, sendMessage } from "../../state/threads.ts";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  sendMessage,
+} from "../../state/threads.ts";
 import {
   ComposerEditor,
   type ComposerEditorHandle,
@@ -1232,8 +1236,16 @@ export const Composer = memo(function Composer(props: {
     keptAttachments.length > 0 ||
     (queuedEdit === null && reviewCommentCount > 0);
   const workspaceBlocked = props.workspaceMissing === true && queuedEdit === null;
+  // The server refuses a reply until every live run of this Hermes source has finished.
+  const hermesRunBlocked = useAtomValue(
+    environmentThreadShells.hermesRunReplyBlockedAtom(props.threadRef),
+  );
   const sendBlocked =
-    workspaceBlocked || attachmentBlock !== null || operateDenied || modelUnavailable;
+    workspaceBlocked ||
+    hermesRunBlocked ||
+    attachmentBlock !== null ||
+    operateDenied ||
+    modelUnavailable;
   const sendOpen = !sendBlocked && !importsPending && canEdit && !sendInFlight && !savingPaste;
   const canSend = hasContent && sendOpen && !dictating;
   // Send stops the microphone. Check the draft again once the recording or transcript lands.
@@ -2056,6 +2068,9 @@ export const Composer = memo(function Composer(props: {
             {m(msg("Model unavailable. Open model settings."))}
           </Text>
         </Pressable>
+      ) : null}
+      {hermesRunBlocked ? (
+        <ComposerNotice icon="clock" text="Hermes is still running this task" />
       ) : null}
       {freshSession && local.offersFreshSession && queuedEdit === null && !redirectsApproval ? (
         <ComposerNotice

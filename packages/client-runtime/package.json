@@ -281,6 +281,8 @@
     "./device/duo-viewer": "./src/device/duoViewer.ts",
     "./device/duo-control": "./src/device/duoControl.ts",
     "./state/hermes-memory": "./src/state/hermesMemory.ts",
+    "./state/hermes-stores": "./src/state/hermesStores.ts",
+    "./state/hindsight-stores": "./src/state/hindsightStores.ts",
     "./diff-count": "./src/diffCount.ts",
     "./word-diff-coverage": "./src/wordDiffCoverage.ts",
     "./mcp-apps": "./src/mcpApps/host.ts",

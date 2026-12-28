@@ -25,6 +25,7 @@ import {
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
 import { environmentCatalog } from "../../state/environments.ts";
+import { hermesEnvironmentOptionsAtom } from "../../state/hermes.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { GroupedRow, GroupedSection, SidebarList } from "../../ui/Grouped.tsx";
@@ -142,6 +143,10 @@ function selectedSettingsRowId(detail: SelectedSplitDetail | null): string | nul
     case "McpServer":
     case "McpServerVariable":
       return "tools";
+    case "Hermes":
+    case "HermesSkill":
+    case "HermesMemoryEntry":
+      return "hermes";
     case "HomeWidgets":
       return "home-widgets";
     case "Projects":
@@ -191,6 +196,8 @@ function settingsSections(input: {
   readonly accountLoaded: boolean;
   readonly noServerTargets: boolean;
   readonly hasAgentFeedback: boolean;
+  /** Some environment has its Hermes provider on. */
+  readonly hasHermes: boolean;
   readonly m: MessageResolver;
 }): ReadonlyArray<SettingsListSection> {
   const m = input.m;
@@ -572,6 +579,17 @@ function settingsSections(input: {
     },
     {
       rows: [
+        ...(input.hasHermes
+          ? [
+              {
+                id: "hermes",
+                icon: "clock",
+                title: "Hermes",
+                terms: ["tasks", "cron", "memory", "hindsight", "patches", "skills"],
+                open: openPage("Hermes"),
+              },
+            ]
+          : []),
         {
           id: "maintenance",
           icon: "arrow.clockwise",
@@ -669,6 +687,7 @@ export function SettingsScreen() {
       : (account.email ?? m(msg("Signed in")));
   const environmentCount = catalog.entries.size;
   const { noServerTargets, hasAgentFeedback } = environmentMenu;
+  const hasHermes = useAtomValue(hermesEnvironmentOptionsAtom, (options) => options.length > 0);
   const allSections = useMemo(
     () =>
       settingsSections({
@@ -678,6 +697,7 @@ export function SettingsScreen() {
         accountLoaded,
         noServerTargets,
         hasAgentFeedback,
+        hasHermes,
         m,
       }),
     [
@@ -687,6 +707,7 @@ export function SettingsScreen() {
       accountLoaded,
       noServerTargets,
       hasAgentFeedback,
+      hasHermes,
       m,
     ],
   );

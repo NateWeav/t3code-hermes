@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { describeHindsightConnection } from "@t3tools/client-runtime/state/hindsight";
+import {
+  describeHindsightSettings,
+  type HindsightSettingsPatch,
+} from "@t3tools/client-runtime/state/hindsight-stores";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { HindsightSettings } from "@t3tools/contracts/settings";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -11,8 +13,6 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
-
-type HindsightPatch = { -readonly [K in keyof HindsightSettings]?: HindsightSettings[K] };
 
 const INPUT_CLASS = "min-h-11 rounded-xl bg-subtle px-3 py-2 text-base";
 
@@ -41,15 +41,11 @@ export function EnvironmentMemorySettings({
 
   if (saved === undefined) return null;
 
-  const hermes = banksQuery.data?.hermes ?? null;
-  const summary = describeHindsightConnection(banksQuery.data, { enabled: saved.enabled });
-  const savedUrl = saved.baseUrl ?? "";
-  const savedBank = saved.defaultBank ?? "";
-  const hasSavedKey = (saved.apiKey ?? "").length > 0;
-  const usesHermesKey = savedUrl.length === 0 && !hasSavedKey && hermes?.hasApiKey === true;
+  const view = describeHindsightSettings(saved, banksQuery.data);
+  const { summary, savedUrl, savedBank, hasSavedKey } = view;
   const editable = saved.enabled && !saving;
 
-  const save = async (patch: HindsightPatch) => {
+  const save = async (patch: HindsightSettingsPatch) => {
     setSaving(true);
     try {
       const result = await updateSettings({
@@ -81,14 +77,10 @@ export function EnvironmentMemorySettings({
         onValueChange={(enabled) => void save({ enabled })}
       />
       <View className="gap-3 px-4 pb-4">
-        <Text className="text-sm text-foreground-muted">
-          {hermes === null
-            ? "Hermes has no Hindsight config here. Enter the server this environment should use."
-            : "Empty fields use Hermes' Hindsight config."}
-        </Text>
+        <Text className="text-sm text-foreground-muted">{view.note}</Text>
         <TextInput
           accessibilityLabel="Hindsight server URL"
-          placeholder={hermes?.baseUrl ?? "http://127.0.0.1:8888"}
+          placeholder={view.urlPlaceholder}
           value={urlDraft ?? savedUrl}
           onChangeText={setUrlDraft}
           onEndEditing={() => commit("baseUrl", urlDraft, savedUrl)}
@@ -100,7 +92,7 @@ export function EnvironmentMemorySettings({
         />
         <TextInput
           accessibilityLabel="Default bank"
-          placeholder={hermes?.bank ?? "Default bank"}
+          placeholder={view.bankPlaceholder}
           value={bankDraft ?? savedBank}
           onChangeText={setBankDraft}
           onEndEditing={() => commit("defaultBank", bankDraft, savedBank)}
@@ -112,9 +104,7 @@ export function EnvironmentMemorySettings({
         <View className="flex-row items-center gap-3">
           <TextInput
             accessibilityLabel="Hindsight API key"
-            placeholder={
-              hasSavedKey ? "Saved API key" : usesHermesKey ? "Using Hermes' key" : "API key"
-            }
+            placeholder={view.keyPlaceholder}
             value={apiKeyDraft}
             onChangeText={setApiKeyDraft}
             secureTextEntry
@@ -138,13 +128,13 @@ export function EnvironmentMemorySettings({
             />
           ) : null}
         </View>
-        {savedUrl.length > 0 || savedBank.length > 0 ? (
+        {view.resetLabel === null ? null : (
           <MemoryButton
-            label={hermes === null ? "Clear server and bank" : "Use Hermes' config"}
+            label={view.resetLabel}
             disabled={!editable}
             onPress={() => void save({ baseUrl: "", defaultBank: "" })}
           />
-        ) : null}
+        )}
       </View>
     </SettingsSection>
   );

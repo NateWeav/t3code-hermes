@@ -10,6 +10,9 @@ import { routePresentation } from "../../navigation/routePresentations.ts";
 import { SplitEmptyDetail } from "../../navigation/SplitEmptyDetail.tsx";
 import type { DetailRoutes, SettingsRoutes, UsageRoutes } from "../../routes.ts";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { HermesMemoryEntryScreen } from "../hermes/HermesMemoryEntryScreen.tsx";
+import { HermesScreen } from "../hermes/HermesScreen.tsx";
+import { HermesSkillScreen } from "../hermes/HermesSkillScreen.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
 import { IssuesScreen } from "../issues/IssuesScreen.tsx";
 import { PullRequestsScreen } from "../pull-requests/PullRequestsScreen.tsx";
@@ -414,6 +417,22 @@ export function SettingsTab() {
         name="McpServerVariable"
         component={McpServerVariableScreen}
         options={{ title: m(msg("Environment variable")) }}
+      />
+      <SettingsStack.Screen
+        name="Hermes"
+        component={HermesScreen}
+        getId={() => "Hermes"}
+        options={{ title: "Hermes" }}
+      />
+      <SettingsStack.Screen
+        name="HermesSkill"
+        component={HermesSkillScreen}
+        options={{ title: "Skill" }}
+      />
+      <SettingsStack.Screen
+        name="HermesMemoryEntry"
+        component={HermesMemoryEntryScreen}
+        options={{ title: "Memory" }}
       />
       <SettingsStack.Screen
         name="HomeWidgets"

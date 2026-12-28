@@ -1,3 +1,4 @@
+import { describeHermesRunDelivery } from "@t3tools/client-runtime/state/hermes-cron";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesCronRun, HermesCronRunOutput } from "@t3tools/contracts/hermesCron";
 import { IconChevronRight } from "@tabler/icons-react-native";
@@ -21,12 +22,7 @@ export function HermesRunDelivery(props: {
   const [attempt, setAttempt] = useState(0);
   const iconColor = useUniwindTheme()["--color-icon-muted"];
   const delivery = props.run.delivery;
-  const outputAvailable = delivery?.contentAvailable || Boolean(delivery?.preview);
-  const inProgress =
-    props.run.status === "claimed" ||
-    props.run.status === "running" ||
-    delivery?.status === "pending" ||
-    delivery?.status === "delivering";
+  const summary = describeHermesRunDelivery(props.run);
 
   return (
     <View className="gap-1">
@@ -34,12 +30,10 @@ export function HermesRunDelivery(props: {
         <>
           <Text
             className={
-              delivery.status === "failed"
-                ? "text-xs text-destructive"
-                : "text-xs text-foreground-muted"
+              summary.failed ? "text-xs text-destructive" : "text-xs text-foreground-muted"
             }
           >
-            Delivery: {delivery.status === "unrecorded" ? "not recorded" : delivery.status}
+            Delivery: {summary.status}
           </Text>
           {delivery.targets.length > 0 ? (
             <Text className="text-xs text-foreground-muted">
@@ -61,7 +55,7 @@ export function HermesRunDelivery(props: {
           ) : null}
         </>
       ) : null}
-      {outputAvailable ? (
+      {summary.outputAvailable ? (
         <>
           <Pressable
             accessibilityRole="button"
@@ -89,9 +83,7 @@ export function HermesRunDelivery(props: {
           ) : null}
         </>
       ) : (
-        <Text className="text-xs text-foreground-muted">
-          {inProgress ? "Output is not available yet." : "Run output is unavailable."}
-        </Text>
+        <Text className="text-xs text-foreground-muted">{summary.missingOutput}</Text>
       )}
     </View>
   );

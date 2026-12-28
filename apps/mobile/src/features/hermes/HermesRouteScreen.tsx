@@ -14,6 +14,7 @@ import {
   describeHermesPatchHint,
   describeHermesPatchNeed,
   HERMES_PATCH_STATE_LABELS,
+  HERMES_PATCH_STATE_TONES,
   HERMES_UPDATE_DESCRIPTION,
   HERMES_UPDATE_LABEL,
   HERMES_UPDATE_PENDING_LABEL,
@@ -31,7 +32,7 @@ import {
 } from "@t3tools/client-runtime/state/hindsight";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesCronJob, HermesCronJobId, HermesCronRun } from "@t3tools/contracts/hermesCron";
-import type { HermesPatch, HermesPatchState } from "@t3tools/contracts/hermesPatches";
+import type { HermesPatch } from "@t3tools/contracts/hermesPatches";
 import {
   type HindsightBankId,
   type HindsightBankStats,
@@ -270,7 +271,7 @@ function HermesTasksScreen({ environmentId }: { readonly environmentId: Environm
       keyExtractor={(job) => job.id}
       ListEmptyComponent={empty}
       ListHeaderComponent={
-        cron.view.snapshot?.runHistoryAvailable === false ? (
+        cron.runHistoryUnavailable ? (
           <NoticeText text="Run history is unavailable, so only the latest outcome is shown." />
         ) : null
       }
@@ -434,12 +435,6 @@ function StatusChip(props: { readonly tone: HermesCronStatusTone; readonly label
   );
 }
 
-const PATCH_STATE_TONE: Record<HermesPatchState, HermesCronStatusTone> = {
-  applied: "ok",
-  notApplied: "idle",
-  doesNotApply: "paused",
-};
-
 function HermesPatchesScreen({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const insets = useSafeAreaInsets();
   const iconColor = useUniwindTheme()["--color-icon"];
@@ -538,7 +533,7 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
                   {patch.title}
                 </Text>
                 <StatusChip
-                  tone={PATCH_STATE_TONE[patch.state]}
+                  tone={HERMES_PATCH_STATE_TONES[patch.state]}
                   label={HERMES_PATCH_STATE_LABELS[patch.state]}
                 />
               </View>
@@ -615,21 +610,20 @@ function HindsightMemoryScreen({
   const submitRecall = useCallback(() => memory.submitQuery(draft), [draft, memory]);
   const clearRecall = useCallback(() => {
     setDraft("");
-    memory.clearQuery();
+    memory.submitQuery("");
   }, [memory]);
   const retain = useCallback(async () => {
-    const result = await memory.retain(retainText);
-    if (result === null) {
+    const itemsCount = await memory.retain(retainText);
+    if (itemsCount === null) {
       Alert.alert("Note not saved", "Hindsight did not accept the note.");
       return;
     }
-    Alert.alert("Note saved", describeHindsightRetainResult(result.itemsCount));
+    Alert.alert("Note saved", describeHindsightRetainResult(itemsCount));
     setRetainText("");
     setRetainOpen(false);
   }, [memory, retainText]);
   const reflect = useCallback(async () => {
-    const result = await memory.reflect();
-    if (result === null) {
+    if (!(await memory.reflect())) {
       Alert.alert("Reflection failed", "Hindsight could not complete the reflection.");
       return;
     }

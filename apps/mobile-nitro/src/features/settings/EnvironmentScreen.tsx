@@ -17,6 +17,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { Note, SettingsPage, ToggleRow } from "./controls.tsx";
 import { selectOnlySettingsEnvironment } from "./EnvironmentPicker.tsx";
 import { ProvidersSection, RoutesSection, ServerUpdateSection } from "./EnvironmentSections.tsx";
+import { HindsightSettingsSection, NO_HINDSIGHT_DRAFT } from "./HindsightSettingsSection.tsx";
 import { SharedThreadsSection } from "./SharedThreadsSection.tsx";
 import { ConnectionEnvironmentRow, setEnvironmentPinned } from "./EnvironmentRows.tsx";
 
@@ -29,6 +30,7 @@ export function EnvironmentScreen() {
   const presentation = useAtomValue(environmentPresentations.presentationAtom(environmentId));
   const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   const [expanded, setExpanded] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState(NO_HINDSIGHT_DRAFT);
 
   if (presentation === null) {
     return (
@@ -67,7 +69,7 @@ export function EnvironmentScreen() {
           : m(msg("This connection does not have permission to manage the environment."));
 
   return (
-    <SettingsPage>
+    <SettingsPage lazy>
       <GroupedSection title={m(msg("Connection"))}>
         <ConnectionEnvironmentRow
           presentation={presentation}
@@ -105,6 +107,13 @@ export function EnvironmentScreen() {
       ) : null}
       {presentation.serverConfig !== null && !outdated ? (
         <ProvidersSection environmentId={environmentId} />
+      ) : null}
+      {presentation.serverConfig !== null && !outdated && allowed ? (
+        <HindsightSettingsSection
+          environmentId={environmentId}
+          draft={memoryDraft}
+          onChangeDraft={setMemoryDraft}
+        />
       ) : null}
     </SettingsPage>
   );

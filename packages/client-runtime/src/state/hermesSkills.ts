@@ -61,6 +61,30 @@ export function selectHermesSkills(
   return { groups, recent, count: filtered.length };
 }
 
+export type HermesSkillRow =
+  | { readonly key: string; readonly title: string }
+  | { readonly key: string; readonly skill: HermesSkill };
+
+/** One flat list of headings and skills, so a virtualized list mounts only what is on screen. */
+export function hermesSkillRows({
+  groups,
+  recent,
+}: Pick<ReturnType<typeof selectHermesSkills>, "groups" | "recent">): HermesSkillRow[] {
+  const rows: HermesSkillRow[] = [];
+  if (recent.length > 0) {
+    rows.push({ key: "recent", title: "Recently changed by Hermes" });
+    rows.push(...recent.map((skill) => ({ key: `recent:${skill.path}`, skill })));
+  }
+  for (const group of groups) {
+    rows.push({
+      key: `category:${group.category}`,
+      title: `${group.category} (${group.skills.length})`,
+    });
+    rows.push(...group.skills.map((skill) => ({ key: `skill:${skill.path}`, skill })));
+  }
+  return rows;
+}
+
 export function formatHermesSkillUpdated(
   value: string | null,
   now = DateTime.toEpochMillis(DateTime.nowUnsafe()),

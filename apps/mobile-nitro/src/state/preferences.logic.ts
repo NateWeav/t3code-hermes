@@ -244,6 +244,9 @@ const Preferences = Schema.Struct({
   lightThemeId: ThemeId,
   darkThemeId: ThemeId,
   toolCallVisibility: ToolCallVisibility,
+  /** Name the skills an agent loads or edits, and what it saves to or recalls from memory. */
+  showSkillActivityRows: Schema.Boolean,
+  showMemoryActivityRows: Schema.Boolean,
   /** `null` follows the platform default (`system` on iOS, `dm-sans` on Android). */
   fontId: Schema.NullOr(MobileFontId),
   monoFontId: MobileMonoFontId,
@@ -327,6 +330,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   lightThemeId: "t3-code",
   darkThemeId: "t3-code",
   toolCallVisibility: "showAll",
+  showSkillActivityRows: false,
+  showMemoryActivityRows: false,
   fontId: null,
   monoFontId: "system",
   baseFontSize: DEFAULT_BASE_FONT_SIZE,
@@ -467,6 +472,14 @@ export function decodePreferences(raw: string | undefined): Preferences {
       ToolCallVisibility,
       record.toolCallVisibility,
       DEFAULT_PREFERENCES.toolCallVisibility,
+    ),
+    showSkillActivityRows: boolOr(
+      record.showSkillActivityRows,
+      DEFAULT_PREFERENCES.showSkillActivityRows,
+    ),
+    showMemoryActivityRows: boolOr(
+      record.showMemoryActivityRows,
+      DEFAULT_PREFERENCES.showMemoryActivityRows,
     ),
     fontId: nullableFieldOr(MobileFontId, record.fontId, DEFAULT_PREFERENCES.fontId),
     monoFontId: fieldOr(MobileMonoFontId, record.monoFontId, DEFAULT_PREFERENCES.monoFontId),

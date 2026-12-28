@@ -4,6 +4,7 @@
  */
 import type {
   HermesCronJob,
+  HermesCronRun,
   HermesCronRunCompleted,
   HermesCronSnapshot,
   HermesCronStreamEvent,
@@ -172,4 +173,21 @@ export function describeHermesCronEmptyState(
           'Tasks are created by asking Hermes in chat. Try "every morning at 9, summarise my open PRs".',
       };
   }
+}
+
+/** What a run's row says about its message before anyone opens it. */
+export function describeHermesRunDelivery(run: HermesCronRun) {
+  const { delivery } = run;
+  const inProgress =
+    run.status === "claimed" ||
+    run.status === "running" ||
+    delivery?.status === "pending" ||
+    delivery?.status === "delivering";
+  return {
+    /** `unrecorded` is not a claim that a message was delivered. */
+    status: delivery?.status === "unrecorded" ? "not recorded" : delivery?.status,
+    failed: delivery?.status === "failed",
+    outputAvailable: delivery?.contentAvailable === true || Boolean(delivery?.preview),
+    missingOutput: inProgress ? "Output is not available yet." : "Run output is unavailable.",
+  };
 }

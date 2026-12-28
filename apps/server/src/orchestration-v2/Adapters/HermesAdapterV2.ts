@@ -54,8 +54,6 @@ import {
   makeHermesEditApprovalCards,
   normalizeHermesT3McpToolCall,
   normalizeHermesTerminalResult,
-  normalizeHermesWebSearchQuery,
-  preserveHermesAgentActivityTitle,
   readHermesCompressReply,
   registerHermesProcessReports,
   resendHermesPromptsRefusedBusy,
@@ -66,6 +64,10 @@ import {
 } from "../../provider/acp/HermesAcpSupport.ts";
 import { ACP_MCP_CALL_LIMIT_MS, MCP_CALL_LIMIT_HEADER } from "../../mcp/AcpMcpStdioBridge.ts";
 import { makeHermesDelegation } from "../../provider/acp/HermesDelegation.ts";
+import {
+  makeHermesTodoCallFilter,
+  normalizeHermesToolCard,
+} from "../../provider/acp/HermesToolCards.ts";
 import * as HermesSpareRuntime from "../../provider/acp/HermesSpareRuntime.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -217,6 +219,7 @@ export function makeHermesAcpAdapterFlavor(
   const sentFastModes = new WeakMap<AcpSessionRuntime.AcpSessionRuntime["Service"], boolean>();
   const editApprovalCards = makeHermesEditApprovalCards();
   const ignoreClarifyCall = makeHermesClarifyCallFilter();
+  const ignoreTodoCall = makeHermesTodoCallFilter();
   const launchRuntime = hermesRuntimeLauncher(options);
   const adoptOrLaunchRuntime = Effect.fn("HermesAdapterV2.makeRuntime")(function* (
     input: AcpAdapterRuntimeInput,
@@ -284,10 +287,12 @@ export function makeHermesAcpAdapterFlavor(
     // A read-only sandbox lets through a command that only reads, as Codex's sandbox does.
     permissionDisposition: (policy, request) =>
       acpPermissionDisposition(policy, request, hermesPermissionCommand(request)),
-    // The clarify question shows as its user-input request, not also as a tool call. Its filter
-    // tracks every update, so it runs first.
+    // The clarify question shows as its user-input request and the todo list as its plan, not also
+    // as tool calls. Their filters track calls by id, so they run first.
     ignoreSessionUpdate: (notification) =>
-      ignoreClarifyCall(notification) || editApprovalCards.ignoreSessionUpdate(notification),
+      ignoreClarifyCall(notification) ||
+      ignoreTodoCall(notification) ||
+      editApprovalCards.ignoreSessionUpdate(notification),
     promptFailure: hermesPromptFailure,
     restartRuntimeAfterPromptFailure: isHermesGatewayTurnLoss,
     makeRuntime: (input) =>
@@ -380,10 +385,8 @@ export function makeHermesAcpAdapterFlavor(
     }),
     normalizeToolCall: (toolCall, sessionId) =>
       editApprovalCards.normalizeToolCall(
-        preserveHermesAgentActivityTitle(
-          normalizeHermesWebSearchQuery(
-            normalizeHermesTerminalResult(normalizeHermesT3McpToolCall(toolCall)),
-          ),
+        normalizeHermesToolCard(
+          normalizeHermesTerminalResult(normalizeHermesT3McpToolCall(toolCall)),
         ),
         sessionId,
       ),

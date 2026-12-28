@@ -112,21 +112,6 @@ export const HERMES_BUILT_IN_SLASH_COMMANDS: ReadonlyArray<ServerProviderSlashCo
 ];
 
 /**
- * Hermes skill and memory tools keep their name only in the agent's title
- * (`skill view (name)`, `memory add: user`); the shared presentation flattens
- * read and edit kinds into "Read file" or "Changed files". Clients label the
- * fork's skill and memory work-log rows from the turn item title.
- */
-const HERMES_AGENT_ACTIVITY_TITLE = /^(?:skills?[ _]|memory )/i;
-
-export function preserveHermesAgentActivityTitle(toolCall: AcpToolCallState): AcpToolCallState {
-  const title = typeof toolCall.data.title === "string" ? toolCall.data.title.trim() : "";
-  return title && HERMES_AGENT_ACTIVITY_TITLE.test(title) && toolCall.title !== title
-    ? { ...toolCall, title }
-    : toolCall;
-}
-
-/**
  * Hermes's gateway renames an editor's MCP server to `editor_<name>_<8 hex>`, or
  * `editor_<20 hex>_<index>` in sessions frozen before Hermes d28c07b3f2. T3 injects only its own
  * server, so either form is T3's.
@@ -222,26 +207,6 @@ export function normalizeHermesTerminalResult(toolCall: AcpToolCallState): AcpTo
       },
     },
   };
-}
-
-const HERMES_WEB_SEARCH_START = "Searching the web for: ";
-
-/**
- * Hermes sends `web_search` without `rawInput`, so its card had no query. The start text carries
- * the whole query (the title cuts it at 80 characters); later updates keep it as `rawInput`.
- */
-export function normalizeHermesWebSearchQuery(toolCall: AcpToolCallState): AcpToolCallState {
-  const content = toolCall.data.content;
-  if (toolCall.kind !== "fetch" || toolCall.data.rawInput !== undefined) return toolCall;
-  if (!Array.isArray(content) || content.length !== 1) return toolCall;
-  const entry = content[0] as EffectAcpSchema.ToolCallContent;
-  if (entry.type !== "content" || entry.content.type !== "text") return toolCall;
-  const text = entry.content.text;
-  if (!text.startsWith(HERMES_WEB_SEARCH_START)) return toolCall;
-  const query = text.slice(HERMES_WEB_SEARCH_START.length).trim();
-  return query.length === 0
-    ? toolCall
-    : { ...toolCall, data: { ...toolCall.data, rawInput: { query } } };
 }
 
 /**

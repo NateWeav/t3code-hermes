@@ -42,7 +42,6 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import { parseSessionUpdateEvent } from "@t3tools/provider-acp/server/runtimeModel";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { makeFakeAcpRuntime } from "@t3tools/provider-acp/testing";
 import {
@@ -503,22 +502,6 @@ describe("HermesAdapterV2 flavor", () => {
     assert.equal(disposition("cat x [REDACTED PRIVATE KEY]"), "deny");
     assert.equal(disposition("cat x\\rrm -rf y"), "deny");
     assert.equal(disposition("cat \u00abredacted-secret\u00bb"), "deny");
-  });
-
-  it("keeps a skill row's name on the turn item title", () => {
-    const event = parseSessionUpdateEvent({
-      sessionId: "s",
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "tc-skill",
-        title: "skill view (pr-review)",
-        kind: "read",
-        status: "completed",
-      },
-    }).events[0];
-    if (event?._tag !== "ToolCallUpdated") throw new Error("expected a tool call");
-    assert.notEqual(event.toolCall.title, "skill view (pr-review)");
-    assert.equal(flavor.normalizeToolCall?.(event.toolCall, "s").title, "skill view (pr-review)");
   });
 });
 

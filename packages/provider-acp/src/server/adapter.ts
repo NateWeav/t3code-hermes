@@ -2750,6 +2750,16 @@ function buildAcpStandardToolTurnItem(input: {
       };
     }
     case "fetch": {
+      if (toolCall.webSearch !== undefined) {
+        const { query, results } = toolCall.webSearch;
+        return {
+          ...base,
+          title: `Web search: ${query}`,
+          type: "web_search",
+          patterns: [query],
+          ...(results.length === 0 ? {} : { results: [...results] }),
+        };
+      }
       // Some rawOutput is unreadable by textFromUnknown; bounded content blocks duplicate it.
       const snippet = textFromUnknown(toolCall.data.content) ?? textFromUnknown(rawOutput);
       return {
@@ -2786,6 +2796,7 @@ function buildAcpStandardToolTurnItem(input: {
       }
       return {
         ...base,
+        ...(toolCall.toolSurface === undefined ? {} : { toolSurface: toolCall.toolSurface }),
         type: "dynamic_tool",
         toolName: toolCall.title ?? toolCall.kind ?? null,
         input: rawInput ?? {},
@@ -12176,10 +12187,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             compactionReply?.compacted !== false &&
             !context.tools.keys().some((id) => id.startsWith("acp-compaction:"))
           ) {
-            context.contextUsage = null;
+            // The window is unchanged, so a reply that states the new size keeps the meter whole.
+            const compactedUsage =
+              compactionReply?.afterTokenCount === undefined ||
+              context.contextUsage?.maxTokens === undefined
+                ? null
+                : {
+                    usedTokens: compactionReply.afterTokenCount,
+                    maxTokens: context.contextUsage.maxTokens,
+                  };
+            context.contextUsage = compactedUsage;
             yield* Ref.update(contextUsageBySessionId, (current) => {
               const updated = new Map(current);
-              updated.delete(context.nativeThreadId);
+              if (compactedUsage === null) updated.delete(context.nativeThreadId);
+              else updated.set(context.nativeThreadId, compactedUsage);
               return updated;
             });
             const nativeItemId = `${context.nativeTurnId}:compaction`;

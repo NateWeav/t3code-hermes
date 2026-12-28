@@ -33,7 +33,11 @@ import {
 import type { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 import type { AcpAdapterExtensionContext } from "@t3tools/provider-acp/server/adapter";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { unknownRecord } from "@t3tools/provider-acp/server/clientPolicy";
+import {
+  acpPermissionDisposition,
+  type AcpPermissionDisposition,
+  unknownRecord,
+} from "@t3tools/provider-acp/server/clientPolicy";
 
 const HERMES_DRIVER_KIND = ProviderDriverKind.make("hermes");
 /** Hermes authenticates from `~/.hermes/.env`; the method id is a formality. */
@@ -54,9 +58,16 @@ export function hermesFollowsApprovalPosture(
   return unknownRecord(initializeResult.agentCapabilities?._meta)?.command_approval === true;
 }
 
-export function hermesApprovalPosture(
-  policy: Pick<ProviderAdapterRuntimePolicy, "runtimeMode" | "approvalPolicy" | "sandboxPolicy">,
-): HermesApprovalPosture {
+/** The parts of T3's policy that decide how much Hermes asks. */
+export type HermesPermissionPolicy = Pick<
+  ProviderAdapterRuntimePolicy,
+  "runtimeMode" | "approvalPolicy" | "sandboxPolicy"
+> &
+  Partial<Pick<ProviderAdapterRuntimePolicy, "interactionMode">>;
+
+export function hermesApprovalPosture(policy: HermesPermissionPolicy): HermesApprovalPosture {
+  // T3 can refuse a change in Plan mode only if Hermes asks first.
+  if (policy.interactionMode === "plan") return "ask";
   if (policy.approvalPolicy !== undefined && policy.approvalPolicy !== "never") return "ask";
   // T3 can refuse a write the read-only sandbox forbids only if Hermes asks first.
   if (unknownRecord(policy.sandboxPolicy)?.type === "readOnly") return "ask";
@@ -81,6 +92,52 @@ const HERMES_MODES = {
   acceptEdits: { modeId: "accept_edits", policy: "workspace_session" },
   dontAsk: { modeId: "dont_ask", policy: "session" },
 } as const satisfies Record<HermesApprovalPosture, { modeId: string; policy: string }>;
+
+/**
+ * T3's answer to a Hermes permission request. Hermes has no plan mode, so Plan reads but changes
+ * nothing, whatever the thread's own mode allows.
+ */
+export function hermesPermissionDisposition(
+  policy: ProviderAdapterRuntimePolicy,
+  request: EffectAcpSchema.RequestPermissionRequest,
+): AcpPermissionDisposition {
+  const command = hermesPermissionCommand(request);
+  const disposition = acpPermissionDisposition(policy, request, command);
+  return policy.interactionMode !== "plan" || disposition === "deny"
+    ? disposition
+    : acpPermissionDisposition(
+        { ...policy, approvalPolicy: "never", sandboxPolicy: { type: "readOnly" } },
+        request,
+        command,
+      );
+}
+
+/**
+ * What this Hermes cannot enforce in a mode that asks. Stock Hermes asks only before edits and
+ * commands it flags itself, and no Hermes asks for a background subagent's other commands.
+ */
+export function hermesPermissionNotice(
+  policy: HermesPermissionPolicy,
+  initializeResult: EffectAcpSchema.InitializeResponse,
+): { readonly key: string; readonly title: string; readonly description: string } | undefined {
+  if (hermesApprovalPosture(policy) === "dontAsk") return undefined;
+  if (!hermesFollowsApprovalPosture(initializeResult)) {
+    return {
+      key: "commands-unasked",
+      title: "Hermes can run commands without asking in this mode",
+      description:
+        "This Hermes asks before it edits a file or runs a command it considers dangerous. It runs every other shell command without asking, in Supervised, Auto-accept edits and Plan, and those commands can change files. To be asked before each command, apply the Command approvals patch in the Hermes panel, restart the Hermes gateway, and start a new thread.",
+    };
+  }
+  return policy.interactionMode === "plan"
+    ? {
+        key: "plan-background-subagents",
+        title: "Hermes background subagents can still run commands in Plan mode",
+        description:
+          "T3 Code blocks changes from Hermes and from subagents it waits for. A subagent it starts in the background cannot ask, so Hermes refuses its edits and dangerous commands but runs its other shell commands, and those can change files.",
+      }
+    : undefined;
+}
 
 /**
  * Slash commands the Hermes ACP adapter handles, mirroring `_ADVERTISED_COMMANDS` in
@@ -612,31 +669,33 @@ export function applyHermesAcpModelSelection<E>(input: {
 }
 
 /**
- * The value to pass `setMode` for a posture, or `undefined` when Hermes already runs it or does
- * not offer it. Hermes advertises both `modes` and an `edit_approval_policy` option, and `setMode`
+ * The value to pass `setMode` for a posture and whether it makes Hermes ask more, or `undefined`
+ * when Hermes already runs it or does not offer one that asks less. Hermes advertises both `modes` and an `edit_approval_policy` option, and `setMode`
  * writes the option, whose values are not the `modes` ids.
  */
-export function resolveHermesSessionModeId(input: {
+export function hermesSessionModeChange(input: {
   readonly posture: HermesApprovalPosture;
   readonly configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>;
   readonly modeState: AcpSessionModeState | undefined;
-}): string | undefined {
-  const mode = HERMES_MODES[input.posture];
+}): { readonly modeId: string; readonly tightens: boolean } | undefined {
   const option = input.configOptions.find(
     (candidate) => candidate.category === "mode" && candidate.type === "select",
   );
-  if (option !== undefined) {
-    return option.currentValue !== mode.policy &&
-      collectSessionConfigOptionValues(option).includes(mode.policy)
-      ? mode.policy
-      : undefined;
-  }
-  const modeState = input.modeState;
-  return modeState !== undefined &&
-    modeState.currentModeId !== mode.modeId &&
-    modeState.availableModes.some((candidate) => candidate.id === mode.modeId)
-    ? mode.modeId
-    : undefined;
+  const key = option === undefined ? "modeId" : "policy";
+  const current =
+    option === undefined ? input.modeState?.currentModeId : String(option.currentValue);
+  const target = HERMES_MODES[input.posture][key];
+  if (current === undefined || current === target) return undefined;
+  const offered =
+    option === undefined
+      ? input.modeState?.availableModes.some((candidate) => candidate.id === target) === true
+      : collectSessionConfigOptionValues(option).includes(target);
+  // A mode this does not know may ask less than any it does.
+  const strictness = [HERMES_MODES.dontAsk, HERMES_MODES.acceptEdits, HERMES_MODES.ask].map(
+    (mode) => mode[key] as string,
+  );
+  const tightens = Math.max(0, strictness.indexOf(current)) < strictness.indexOf(target);
+  return offered || tightens ? { modeId: target, tightens } : undefined;
 }
 
 /**

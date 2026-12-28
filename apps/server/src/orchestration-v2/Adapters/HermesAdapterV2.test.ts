@@ -43,7 +43,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { makeFakeAcpRuntime } from "@t3tools/provider-acp/testing";
+import { type FakeAcpRuntimeController, makeFakeAcpRuntime } from "@t3tools/provider-acp/testing";
 import {
   discardLostHermesTurnsOnPrompt,
   hideHermesStopNotices,
@@ -461,9 +461,18 @@ describe("HermesAdapterV2 flavor", () => {
 
   it("turns on Hermes YOLO only for full access that never asks, so subagents follow it", () => {
     assert.equal(hermesSpawnEnvironment({}, { runtimeMode: "full-access" }).HERMES_YOLO_MODE, "1");
+    // A YOLO setting in T3's own environment must not reach a thread that asks.
+    const inherited = { HERMES_YOLO_MODE: "1" };
     for (const mode of ["approval-required", "auto-accept-edits", "auto"] as const) {
-      assert.isUndefined(hermesSpawnEnvironment({}, { runtimeMode: mode }).HERMES_YOLO_MODE);
+      assert.notProperty(
+        hermesSpawnEnvironment(inherited, { runtimeMode: mode }),
+        "HERMES_YOLO_MODE",
+      );
     }
+    assert.isUndefined(
+      hermesSpawnEnvironment({}, { runtimeMode: "full-access", interactionMode: "plan" })
+        .HERMES_YOLO_MODE,
+    );
     assert.isUndefined(
       hermesSpawnEnvironment({}, { runtimeMode: "full-access", approvalPolicy: "on-request" })
         .HERMES_YOLO_MODE,
@@ -2664,6 +2673,275 @@ describe("Hermes reopened sessions", () => {
         assert.include(lost.sent, "<t3_code_instructions>");
         assert.include(lost.sent, "<runtime_info>");
       }
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+});
+
+describe("Hermes permission modes", () => {
+  const causeText = (error: unknown): string =>
+    error instanceof Error ? `${error.message}\n${causeText(error.cause)}` : String(error);
+  type FakeSession = { yolo: boolean; mode: string };
+
+  /**
+   * A Hermes whose sessions outlive its processes, as the shared gateway keeps them: each keeps the
+   * bypass it was created with, unless `reopenFollowsLaunch` (the `acp-launch-yolo-resume` patch).
+   */
+  const makeHermes = Effect.fn("makeHermes")(function* (options: {
+    readonly reopenFollowsLaunch?: boolean;
+    readonly commandApproval?: boolean;
+    readonly refusesMode?: (mode: string) => boolean;
+    readonly refusesFastMode?: () => boolean;
+  }) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-modes-" });
+    const sessions = new Map<string, FakeSession>();
+    const prompted: Array<{ readonly session: string } & FakeSession> = [];
+    const fastModeWrites: Array<string | boolean> = [];
+    const refused = new EffectAcpErrors.AcpRequestError({ code: -32603, errorMessage: "refused" });
+    const configOptions = (mode: string): ReadonlyArray<EffectAcpSchema.SessionConfigOption> => [
+      {
+        id: "edit_approval_policy",
+        name: "Edits",
+        category: "mode",
+        type: "select",
+        currentValue: mode,
+        options: ["ask", "workspace_session", "session"].map((value) => ({ value, name: value })),
+      },
+    ];
+    const adapter = yield* makeHermesAdapterV2({
+      instanceId,
+      settings: hermesSettings("hermes"),
+      environment: { HERMES_HOME: home },
+      childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+      selfInvocation: yield* resolveSelfInvocation(),
+      reopenFollowsLaunch: Effect.succeed(options.reopenFollowsLaunch === true),
+      makeRuntime: (runtimeInput) => {
+        const yolo =
+          hermesSpawnEnvironment({}, runtimeInput.runtimePolicy).HERMES_YOLO_MODE === "1";
+        const open = (id: string | undefined, controller: FakeAcpRuntimeController) =>
+          Effect.gen(function* () {
+            const sessionId = id ?? `hermes-${sessions.size + 1}`;
+            const session = sessions.get(sessionId) ?? { yolo, mode: "ask" };
+            if (options.reopenFollowsLaunch === true) session.yolo = yolo;
+            sessions.set(sessionId, session);
+            yield* controller.emitConfigOptions(configOptions(session.mode));
+            return {
+              sessionId,
+              initializeResult: {
+                protocolVersion: 1,
+                agentCapabilities: {
+                  loadSession: true,
+                  _meta: { command_approval: options.commandApproval === true },
+                },
+              },
+              sessionSetupResult: {},
+              modelConfigId: undefined,
+            };
+          });
+        return makeFakeAcpRuntime({
+          onStart: (controller) => open(runtimeInput.resumeSessionId, controller),
+          onNewSession: (_activation, controller) => open(undefined, controller),
+          onLoadSession: (sessionId, _activation, controller) => open(sessionId, controller),
+          onSetMode: (mode, controller) =>
+            Effect.gen(function* () {
+              if (options.refusesMode?.(mode) === true) return yield* refused;
+              sessions.get(controller.sessionId)!.mode = mode;
+              yield* controller.emitConfigOptions(configOptions(mode));
+              return {};
+            }),
+          onSetConfigOption: (configId, value, controller) =>
+            Effect.gen(function* () {
+              if (configId === "edit_approval_policy") {
+                sessions.get(controller.sessionId)!.mode = String(value);
+                yield* controller.emitConfigOptions(configOptions(String(value)));
+              } else {
+                fastModeWrites.push(value);
+                if (options.refusesFastMode?.() === true) return yield* refused;
+              }
+              return { configOptions: [] };
+            }),
+          onPrompt: (_payload, _promptOptions, controller) =>
+            Effect.sync(() => {
+              const session = controller.sessionId;
+              prompted.push({ session, ...sessions.get(session)! });
+              return { stopReason: "end_turn" as const };
+            }),
+        }).pipe(Effect.map((fake) => fake.attach(runtimeInput)));
+      },
+    });
+    return { adapter, prompted, fastModeWrites };
+  });
+
+  /** Opens the thread's session and returns a turn runner that loads it as the server does. */
+  const openThread = Effect.fn("openThread")(function* (
+    adapter: Effect.Success<ReturnType<typeof makeHermes>>["adapter"],
+    name: string,
+    policy: ProviderAdapterRuntimePolicy,
+    options?: {
+      readonly reopened?: OrchestrationV2ProviderThread;
+      readonly fastMode?: boolean;
+    },
+  ) {
+    const threadId = ThreadId.make(`hermes-v2-${name}`);
+    const selectionOptions =
+      options?.fastMode === undefined ? undefined : [{ id: "fastMode", value: options.fastMode }];
+    const modelSelection = {
+      instanceId,
+      model: "hermes-4",
+      ...(selectionOptions === undefined ? {} : { options: selectionOptions }),
+    };
+    const nativeId = options?.reopened?.nativeThreadRef?.nativeId;
+    const session = yield* adapter.openSession({
+      threadId,
+      providerSessionId: ProviderSessionId.make(`hermes-v2-session-${name}`),
+      modelSelection,
+      runtimePolicy: policy,
+      ...(nativeId == null ? {} : { initialNativeThreadId: nativeId }),
+    });
+    let ordinal = 0;
+    let providerThread =
+      options?.reopened ??
+      (yield* session.ensureThread({ threadId, modelSelection, runtimePolicy: policy }));
+    return Effect.fn("runTurn")(function* (runtimePolicy: ProviderAdapterRuntimePolicy) {
+      ordinal += 1;
+      const existing = providerThread;
+      providerThread = yield* session
+        .resumeThread({ providerThread: existing, modelSelection, runtimePolicy })
+        .pipe(
+          Effect.catchTags({
+            ProviderAdapterResumeThreadError: () =>
+              session.ensureThread({
+                threadId,
+                modelSelection,
+                runtimePolicy,
+                existingProviderThread: { ...existing, nativeThreadRef: null },
+                forceNewNativeThread: true,
+              }),
+          }),
+        );
+      yield* session.startTurn(
+        turnInput({
+          threadId,
+          providerThread,
+          runtimePolicy,
+          now: yield* DateTime.now,
+          model: modelSelection.model,
+          ordinal,
+          ...(selectionOptions === undefined ? {} : { options: selectionOptions }),
+        }),
+      );
+      const events = Array.from(
+        yield* session.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        ),
+      );
+      providerThread =
+        events.findLast((event) => event.type === "provider_thread.updated")?.providerThread ??
+        providerThread;
+      const notices = events.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "system_notice"
+          ? [event.turnItem.title]
+          : [],
+      );
+      return { providerThread, notices };
+    });
+  });
+
+  const full = runtimePolicy("full-access");
+  const plan = ProviderAdapterRuntimePolicy.make({ ...full, interactionMode: "plan" });
+  const supervised = runtimePolicy("approval-required");
+
+  it.effect("Plan takes the bypass off a Full access thread and leaving Plan restores it", () =>
+    Effect.gen(function* () {
+      const { adapter, prompted } = yield* makeHermes({
+        reopenFollowsLaunch: true,
+        commandApproval: true,
+      });
+      const runTurn = yield* openThread(adapter, "plan", full);
+      for (const policy of [full, plan, full]) yield* runTurn(policy);
+      assert.deepEqual(prompted, [
+        { session: "hermes-1", yolo: true, mode: "session" },
+        { session: "hermes-1", yolo: false, mode: "ask" },
+        { session: "hermes-1", yolo: true, mode: "session" },
+      ]);
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect("never prompts a session that keeps its bypass in a mode that asks", () =>
+    Effect.gen(function* () {
+      const { adapter, prompted } = yield* makeHermes({});
+      const runTurn = yield* openThread(adapter, "stray", full);
+      yield* runTurn(full);
+      const { notices } = yield* runTurn(plan);
+      assert.deepEqual(notices, ["Hermes can run commands without asking in this mode"]);
+      const { providerThread } = yield* runTurn(full);
+      assert.deepEqual(
+        prompted.map(({ session, yolo }) => ({ session, yolo })),
+        [
+          { session: "hermes-1", yolo: true },
+          { session: "hermes-2", yolo: false },
+          { session: "hermes-2", yolo: false },
+        ],
+      );
+
+      // A new process has only the thread's record of the session to go by.
+      const first = yield* openThread(adapter, "stray-full", full);
+      const bypassed = yield* first(full);
+      const unrecorded = { ...bypassed.providerThread, nativeMetadata: null };
+      prompted.length = 0;
+      for (const [index, reopened] of [bypassed.providerThread, unrecorded].entries()) {
+        const reopen = yield* openThread(adapter, `stray-${index}`, supervised, { reopened });
+        yield* reopen(supervised);
+      }
+      const asking = yield* openThread(adapter, "stray-asking", supervised, {
+        reopened: providerThread,
+      });
+      // Recorded as asking, so it is kept, and its notice is not shown again.
+      assert.deepEqual((yield* asking(supervised)).notices, []);
+      assert.deepEqual(
+        prompted.map(({ session, yolo }) => ({ session, yolo })),
+        [
+          { session: "hermes-4", yolo: false },
+          { session: "hermes-5", yolo: false },
+          { session: "hermes-2", yolo: false },
+        ],
+      );
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect("sends no prompt until Hermes takes a mode that asks more", () =>
+    Effect.gen(function* () {
+      let refuse = true;
+      const { adapter, prompted } = yield* makeHermes({
+        commandApproval: true,
+        refusesMode: (mode) => refuse && mode === "ask",
+      });
+      const auto = runtimePolicy("auto");
+      const runTurn = yield* openThread(adapter, "tighten", auto);
+      yield* runTurn(auto);
+      const autoPlan = ProviderAdapterRuntimePolicy.make({ ...auto, interactionMode: "plan" });
+      const failure = yield* Effect.flip(runTurn(autoPlan));
+      assert.include(causeText(failure), "your message was not sent");
+      assert.equal(prompted.length, 1);
+      refuse = false;
+      yield* runTurn(autoPlan);
+      assert.deepEqual(prompted.at(-1), { session: "hermes-1", yolo: false, mode: "ask" });
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect("sends a failed fast-mode change again on the next turn, and then no more", () =>
+    Effect.gen(function* () {
+      let refuse = true;
+      const { adapter, fastModeWrites } = yield* makeHermes({ refusesFastMode: () => refuse });
+      const runTurn = yield* openThread(adapter, "fast-retry", supervised, { fastMode: true });
+      yield* runTurn(supervised);
+      const failed = fastModeWrites.length;
+      refuse = false;
+      yield* runTurn(supervised);
+      assert.equal(fastModeWrites.length, failed + 1);
+      yield* runTurn(supervised);
+      assert.equal(fastModeWrites.length, failed + 1);
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 });

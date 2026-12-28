@@ -16,6 +16,7 @@ import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
+import { resolveCommandPath } from "@t3tools/shared/shell";
 import { HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";
 
 export interface HermesPatchVersion {
@@ -44,6 +45,9 @@ export const HERMES_FAST_MODE_PATCH_ID = HermesPatchId.make("acp-fast-mode");
 
 /** Applying it also turns its plugin on (`hermesSessionResetConfig.ts`). */
 export const HERMES_SESSION_RESET_PATCH_ID = HermesPatchId.make("session-reset-policy");
+
+/** With it, a session `hermes acp` reopens takes that launch's `--yolo`, on or off. */
+export const HERMES_LAUNCH_YOLO_PATCH_ID = HermesPatchId.make("acp-launch-yolo-resume");
 
 export const HERMES_PATCHES: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCH_FILES.map(
   (patch) => ({
@@ -674,6 +678,42 @@ export const readHermesPatches = Effect.fn("readHermesPatches")(function* (
   }
   return statuses;
 }, Effect.scoped);
+
+/**
+ * Whether a `hermes acp` started at `launchedAt` gives a session it reopens its own `--yolo`
+ * setting. False whenever that cannot be told, so callers never assume a bypass was revoked.
+ */
+export const hermesReopenFollowsLaunch = Effect.fn("hermesReopenFollowsLaunch")(
+  function* (input: {
+    readonly binaryPath: string;
+    readonly environment: NodeJS.ProcessEnv;
+    readonly launchedAt: number;
+  }) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const patches = HERMES_PATCHES.filter((patch) => patch.id === HERMES_LAUNCH_YOLO_PATCH_ID);
+    const commandPath = yield* resolveCommandPath(input.binaryPath || "hermes", {
+      env: input.environment,
+    });
+    if (commandPath === null) return false;
+    const checkoutRoot = yield* resolveHermesGitCheckout(yield* fileSystem.realPath(commandPath));
+    if (checkoutRoot === null) return false;
+    const [status] = yield* readHermesPatches(checkoutRoot, patches);
+    if (status?.state !== "applied") return false;
+    // A process from before the patch was applied still runs the code without it.
+    const changedAt = yield* Effect.forEach(hermesPatchedSourceFiles(patches), (file) =>
+      fileSystem.stat(path.join(checkoutRoot, file)).pipe(Effect.map((info) => info.mtime)),
+    );
+    return changedAt.every(
+      (mtime) => Option.isSome(mtime) && mtime.value.getTime() < input.launchedAt,
+    );
+  },
+  Effect.catchCause((cause) =>
+    Effect.logWarning("Could not tell whether Hermes revokes approvals bypass on reopen.", {
+      cause,
+    }).pipe(Effect.as(false)),
+  ),
+);
 
 /**
  * Applies (`forward`) or removes (`reverse`) one patch all-or-nothing, returning whether git

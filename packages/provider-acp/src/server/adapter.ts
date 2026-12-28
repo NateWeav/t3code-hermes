@@ -396,6 +396,21 @@ class AcpModelSelectionError extends Schema.TaggedError<AcpModelSelectionError>(
 }
 
 const isAcpModelSelectionError = Schema.is(AcpModelSelectionError);
+
+/** The agent kept wider permissions than the turn's policy grants, so the turn must not run. */
+export class AcpPermissionsNotAppliedError extends Schema.TaggedError<AcpPermissionsNotAppliedError>()(
+  "AcpPermissionsNotAppliedError",
+  {
+    detail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+const isAcpPermissionsNotAppliedError = Schema.is(AcpPermissionsNotAppliedError);
 const isProviderCompactionUnsupportedError = Schema.is(
   ProviderAdapter.ProviderCompactionUnsupportedError,
 );
@@ -406,7 +421,9 @@ const isProviderCompactionUnsupportedError = Schema.is(
  * server keeps its recovery for them.
  */
 const refusedWithSessionIntact = (cause: unknown) =>
-  isAcpModelSelectionError(cause) || isProviderCompactionUnsupportedError(cause);
+  isAcpModelSelectionError(cause) ||
+  isAcpPermissionsNotAppliedError(cause) ||
+  isProviderCompactionUnsupportedError(cause);
 
 /** A prompt-steered turn spans several prompts, each reporting its own usage. */
 function addAcpUsage(
@@ -616,7 +633,34 @@ export interface AcpAdapterFlavor {
     readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
     readonly startResult: AcpSessionRuntime.AcpSessionRuntimeStartResult;
     readonly modelSelection: ModelSelection;
-  }) => Effect.Effect<string | undefined, EffectAcpErrors.AcpError>;
+    readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+  }) => Effect.Effect<string | undefined, EffectAcpErrors.AcpError | AcpPermissionsNotAppliedError>;
+  /** A setting `applyModelSelection` could not write; the next turn applies the selection again. */
+  readonly hasUnappliedSettings?: (
+    runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  ) => boolean;
+  /**
+   * `applyModelSelection` sets the native session mode from the policy, Plan included, so leaving
+   * Plan must not put back the mode that was set while in it.
+   */
+  readonly policySetsSessionMode?: true;
+  /**
+   * For an agent whose process launch decides whether the sessions it opens approve everything.
+   * T3 relaunches it when a turn's policy crosses that line, and never prompts a native session
+   * that keeps a bypass the policy does not grant: the turn moves to a fresh one instead.
+   */
+  readonly approvalBypass?: {
+    readonly launchedFor: (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) => boolean;
+    /** Whether a session this process reopens takes the process's bypass instead of keeping its own. */
+    readonly followsLaunch: (
+      runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+    ) => Effect.Effect<boolean>;
+  };
+  /** What the agent cannot enforce under a policy. Each key is shown once per native session. */
+  readonly permissionNotice?: (
+    policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    initializeResult: EffectAcpSchema.InitializeResponse,
+  ) => { readonly key: string; readonly title: string; readonly description: string } | undefined;
   /**
    * Model-selection option ids `applyModelSelection` sets itself under a
    * native id, which the generic option loop then skips (Kiro's
@@ -3347,6 +3391,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         // Client terminals run with server privileges; apply turn policy and prior user approvals.
         const clientPolicyGrants = makeAcpClientPolicyGrants();
         let latestRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
+        // What the agent process launches with; only `flavor.approvalBypass` moves it off the opening policy.
+        let launchPolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
+        const approvalBypassBySessionId = new Map<string, boolean>();
         const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         const activeTurn = yield* Ref.make<ActiveAcpTurn | null>(null);
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
@@ -4706,7 +4753,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         ): AcpAdapterRuntimeInput => {
           return {
             cwd: sessionCwd,
-            runtimePolicy: input.runtimePolicy,
+            runtimePolicy: launchPolicy,
             ...(input.runtimePolicy.workspace === undefined
               ? {}
               : { extraRoots: input.runtimePolicy.workspace.extraRoots }),
@@ -11237,6 +11284,56 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         });
 
+        const recordFreshSessionBypass = (sessionId: string) =>
+          Effect.sync(() => {
+            if (flavor.approvalBypass === undefined) return;
+            approvalBypassBySessionId.set(
+              sessionId,
+              flavor.approvalBypass.launchedFor(launchPolicy),
+            );
+          });
+
+        /** Makes the next session open in a process launched for `policy`; true when it must. */
+        const relaunchForPolicy = Effect.fnUntraced(function* (
+          policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+        ) {
+          const bypass = flavor.approvalBypass;
+          if (
+            bypass === undefined ||
+            bypass.launchedFor(launchPolicy) === bypass.launchedFor(policy) ||
+            (yield* Ref.get(activeTurn)) !== null
+          ) {
+            return false;
+          }
+          launchPolicy = policy;
+          yield* Ref.set(runtimeRestartRequired, true);
+          return true;
+        });
+
+        /** Fails when a session this process has open would approve what its launch does not. */
+        const requireNoStrayBypass = Effect.fnUntraced(function* (
+          sessionId: string,
+          providerThread: OrchestrationV2ProviderThread,
+          options: { readonly unrecorded: "refuse" | "trust" },
+        ) {
+          const bypass = flavor.approvalBypass;
+          if (bypass === undefined) return;
+          const launched = bypass.launchedFor(launchPolicy);
+          const recorded =
+            approvalBypassBySessionId.get(sessionId) ??
+            providerThread.nativeMetadata?.approvalBypass;
+          const current =
+            recorded === launched || (yield* bypass.followsLaunch(runtime)) ? launched : recorded;
+          if (current !== undefined) approvalBypassBySessionId.set(sessionId, current);
+          if (launched || current === false) return;
+          if (current === undefined && options.unrecorded === "trust") return;
+          return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+            driver,
+            detail:
+              "The agent's session was opened with approvals off and cannot turn them back on, so it was not continued in a mode that asks.",
+          });
+        });
+
         const commitReplacementSession = Effect.fn("AcpAdapter.commitReplacementSession")(
           function* (
             threadId: ThreadId | null,
@@ -11249,6 +11346,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             yield* Ref.set(runtimeRestartRequired, false);
             yield* reportStartupPhase(undefined);
             yield* Ref.set(activeSessionId, candidate.sessionId);
+            yield* recordFreshSessionBypass(candidate.sessionId);
             yield* setActiveSessionSetup(candidate);
             yield* clearConversationState;
           },
@@ -11379,6 +11477,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           started = yield* startAcpRuntime(input.threadId);
         }
         yield* Ref.set(activeSessionId, started.sessionId);
+        if (started.sessionId !== input.initialNativeThreadId) {
+          yield* recordFreshSessionBypass(started.sessionId);
+        }
         yield* Ref.set(
           resumedSessionAwaitingFirstPrompt,
           Result.isSuccess(initialStart) &&
@@ -11550,8 +11651,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 runtime,
                 startResult,
                 modelSelection,
+                runtimePolicy,
               })
-              .pipe(Effect.mapError(rejectedModel));
+              .pipe(
+                Effect.mapError((error) =>
+                  error._tag === "AcpPermissionsNotAppliedError" ? error : rejectedModel(error),
+                ),
+              );
             if (applied !== undefined) yield* recordSessionModel(applied);
           } else if (requestedModel.length > 0 && !(yield* applyCatalogModel())) {
             // The catalog can follow another picked option (a provider switch), so retry the
@@ -11704,7 +11810,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               option.type === "select" &&
               (option.category === "mode" || option.category === "collaboration_mode"),
           );
-          if (runtimePolicy.interactionMode === "plan") {
+          if (flavor.policySetsSessionMode === true) {
+            // `applyModelSelection` already set the mode this policy needs.
+          } else if (runtimePolicy.interactionMode === "plan") {
             if (!nativeBuildConfigurationBySessionId.has(startResult.sessionId)) {
               nativeBuildConfigurationBySessionId.set(startResult.sessionId, {
                 ...(effectiveModeState === undefined
@@ -13699,6 +13807,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             useProviderThreadIdentity(turnInput.providerThread);
             // load/resume can invoke client methods; install the incoming policy before activation.
             latestRuntimePolicy = turnInput.runtimePolicy;
+            yield* relaunchForPolicy(turnInput.runtimePolicy);
             let requestedSessionId: string;
             if (turnInput.providerThread.nativeThreadRef === null) {
               const prewarmedId = yield* claimPrewarmedSession(turnInput.threadId);
@@ -13740,6 +13849,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const configuredInteractionMode = yield* Ref.get(activeInteractionMode);
               if (
                 configuredSelection === null ||
+                flavor.hasUnappliedSettings?.(runtime) === true ||
                 !modelSelectionsEqual(configuredSelection, turnInput.modelSelection) ||
                 configuredInteractionMode !== turnInput.runtimePolicy.interactionMode ||
                 (yield* Ref.get(configuredRuntimeMode)) !== turnInput.runtimePolicy.runtimeMode
@@ -13760,6 +13870,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 yield* Ref.set(activeInteractionMode, turnInput.runtimePolicy.interactionMode);
               }
             }
+            // `resumeThread` already decided about a session with no record.
+            yield* requireNoStrayBypass(requestedSessionId, turnInput.providerThread, {
+              unrecorded: "trust",
+            });
             // Checked after activation: a loaded session advertises its own commands.
             const compactionSetup = yield* Ref.get(activeSessionSetup);
             const sessionCommandNames =
@@ -13893,12 +14007,34 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const rememberedNativeMetadata = (yield* Ref.get(nativeMetadataBySessionId)).get(
               requestedSessionId,
             );
-            const initialNativeMetadata =
+            const knownNativeMetadata =
               rememberedNativeMetadata === undefined
                 ? (turnInput.providerThread.nativeMetadata ?? null)
                 : {
                     ...turnInput.providerThread.nativeMetadata,
                     ...rememberedNativeMetadata,
+                  };
+            const sessionSetup = yield* Ref.get(activeSessionSetup);
+            const shownPermissionNotices = knownNativeMetadata?.permissionNotices ?? [];
+            const currentPermissionNotice =
+              sessionSetup === null
+                ? undefined
+                : flavor.permissionNotice?.(turnInput.runtimePolicy, sessionSetup.initializeResult);
+            const permissionNotice =
+              currentPermissionNotice === undefined ||
+              shownPermissionNotices.includes(currentPermissionNotice.key)
+                ? undefined
+                : currentPermissionNotice;
+            const approvalBypass = approvalBypassBySessionId.get(requestedSessionId);
+            const initialNativeMetadata =
+              permissionNotice === undefined && approvalBypass === undefined
+                ? knownNativeMetadata
+                : {
+                    ...knownNativeMetadata,
+                    ...(approvalBypass === undefined ? {} : { approvalBypass }),
+                    ...(permissionNotice === undefined
+                      ? {}
+                      : { permissionNotices: [...shownPermissionNotices, permissionNotice.key] }),
                   };
             if (initialNativeMetadata !== null) {
               yield* Ref.update(nativeMetadataBySessionId, (current) =>
@@ -14095,6 +14231,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               createdAt: startedAt,
               updatedAt: startedAt,
             });
+            if (permissionNotice !== undefined) {
+              yield* emitNotice(context, { severity: "warning", ...permissionNotice });
+            }
             yield* emitSkippedMcpServersNotice(context);
             if (followsAgentWorkState)
               yield* runtimeCallbackPermit.withPermit(syncNativeChildren(context));
@@ -14786,10 +14925,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) {
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
+                  const relaunching = yield* relaunchForPolicy(threadInput.runtimePolicy);
                   const prewarmedId = yield* claimPrewarmedSession(threadInput.threadId);
                   if (
                     prewarmedId === null &&
-                    (threadInput.forceNewNativeThread || (yield* Ref.get(activeSessionId)) === null)
+                    (relaunching ||
+                      threadInput.forceNewNativeThread ||
+                      (yield* Ref.get(activeSessionId)) === null)
                   ) {
                     const currentTurn = yield* Ref.get(activeTurn);
                     const pendingWork = yield* pendingBackgroundWork({ forNewSession: true });
@@ -14832,10 +14974,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   });
                   const contextUsage =
                     (yield* Ref.get(contextUsageBySessionId)).get(sessionId) ?? null;
+                  const approvalBypass = approvalBypassBySessionId.get(sessionId);
+                  const nativeMetadata =
+                    approvalBypass === undefined
+                      ? created.nativeMetadata
+                      : { ...created.nativeMetadata, approvalBypass };
                   const providerThread =
                     threadInput.existingProviderThread !== undefined
-                      ? { ...created, contextUsage, id: threadInput.existingProviderThread.id }
-                      : { ...created, contextUsage };
+                      ? {
+                          ...created,
+                          contextUsage,
+                          nativeMetadata,
+                          id: threadInput.existingProviderThread.id,
+                        }
+                      : { ...created, contextUsage, nativeMetadata };
                   yield* Ref.update(providerThreadByNativeSessionId, (current) =>
                     new Map(current).set(sessionId, providerThread),
                   );
@@ -14860,6 +15012,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               readonly providerThread: OrchestrationV2ProviderThread;
               readonly modelSelection?: ModelSelection;
               readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
+              readonly importedNativeSession?: boolean;
             }) {
               if (threadInput.providerThread.status === "error") {
                 // A broken turn left this native history unusable; the caller recovers in a fresh session.
@@ -14872,6 +15025,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 Effect.gen(function* () {
                   const sessionId = yield* nativeThreadId(driver, threadInput.providerThread);
                   yield* Ref.set(prewarmedSession, null);
+                  if (threadInput.runtimePolicy !== undefined) {
+                    yield* relaunchForPolicy(threadInput.runtimePolicy);
+                  }
                   const previousItemIdentityVersion = itemIdentityVersion;
                   useProviderThreadIdentity(threadInput.providerThread);
                   const restorePreviousItemIdentity = Effect.sync(() => {
@@ -14897,6 +15053,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     yield* Ref.set(activeSelection, nextSelection);
                     yield* Ref.set(activeInteractionMode, nextRuntimePolicy.interactionMode);
                   }
+                  // T3 never opened an imported session, and it has nothing to replace it with.
+                  yield* requireNoStrayBypass(sessionId, threadInput.providerThread, {
+                    unrecorded:
+                      input.requireExistingSession === true ||
+                      threadInput.importedNativeSession === true
+                        ? "trust"
+                        : "refuse",
+                  });
                   yield* restoreDeliveredInstructions(sessionId, threadInput.providerThread);
                   const now = yield* DateTime.now;
                   // The load itself can report a compaction, so the record may already be lost.

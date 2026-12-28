@@ -87,6 +87,7 @@ export function hermesApprovalPosture(policy: HermesPermissionPolicy): HermesApp
  * Hermes's ACP modes (`acp_adapter/modes.py`): `modes` ids, and the values of the
  * `edit_approval_policy` config option that `setMode` writes when Hermes advertises it.
  */
+export const HERMES_MODE_CONFIG_ID = "edit_approval_policy";
 const HERMES_MODES = {
   ask: { modeId: "default", policy: "ask" },
   acceptEdits: { modeId: "accept_edits", policy: "workspace_session" },
@@ -112,6 +113,12 @@ export function hermesPermissionDisposition(
       );
 }
 
+/** `/yolo` and `/approvals` change what Hermes asks about without T3's mode following. */
+export const hermesRefusedMessage = (text: string): string | undefined =>
+  /^\s*\/(?:yolo|approvals)\b/i.test(text)
+    ? "Use this thread's permission mode instead. T3 Code does not send Hermes /yolo or /approvals, because the thread would keep showing its old mode."
+    : undefined;
+
 /**
  * What this Hermes cannot enforce in a mode that asks. Stock Hermes asks only before edits and
  * commands it flags itself, and no Hermes asks for a background subagent's other commands.
@@ -134,7 +141,7 @@ export function hermesPermissionNotice(
         key: "plan-background-subagents",
         title: "Hermes background subagents can still run commands in Plan mode",
         description:
-          "T3 Code blocks changes from Hermes and from subagents it waits for. A subagent it starts in the background cannot ask, so Hermes refuses its edits and dangerous commands but runs its other shell commands, and those can change files.",
+          "In a thread started since the Command approvals patch took effect, T3 Code blocks changes from Hermes and from subagents it waits for. A subagent it starts in the background cannot ask, so Hermes refuses its edits and dangerous commands but runs its other shell commands, and those can change files.",
       }
     : undefined;
 }

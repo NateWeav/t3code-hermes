@@ -32,6 +32,7 @@ import { hermesReopenFollowsLaunch } from "../../hermes/hermesPatches.ts";
 import type { HermesReasoningLevel } from "../../hermes/hermesReasoning.ts";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
 import {
   applyHermesAcpModelSelection,
   currentHermesModelIdFromSessionSetup,
@@ -44,7 +45,9 @@ import {
   hermesPermissionDisposition,
   hermesPermissionNotice,
   type HermesPermissionPolicy,
+  HERMES_MODE_CONFIG_ID,
   hermesPromptFailure,
+  hermesRefusedMessage,
   hermesSessionModeChange,
   hermesSteering,
   hideHermesStopNotices,
@@ -309,6 +312,8 @@ export function makeHermesAcpAdapterFlavor(
         ),
     },
     policySetsSessionMode: true,
+    ownedModelOptionIds: [HERMES_MODE_CONFIG_ID, ACP_SESSION_MODE_OPTION_ID],
+    refusedMessage: hermesRefusedMessage,
     hasUnappliedSettings: (runtime) => unappliedSettings.has(runtime),
     // The clarify question shows as its user-input request and the todo list as its plan, not also
     // as tool calls. Their filters track calls by id, so they run first.

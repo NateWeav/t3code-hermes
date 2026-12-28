@@ -1521,6 +1521,8 @@ export const OrchestrationV2ProviderThreadNativeMetadata = Schema.Struct({
   forkHeadMessageId: Schema.optional(TrimmedNonEmptyString),
   /** Whether the native session itself approves every tool call, whatever T3's mode says. */
   approvalBypass: Schema.optional(Schema.Boolean),
+  /** The user allowed something "for this session", which the native session no longer asks about. */
+  approvalGrants: Schema.optional(Schema.Boolean),
   /** Notices this native session's thread already showed about permissions its agent cannot enforce. */
   permissionNotices: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   claudeAttachmentBudget: Schema.optional(

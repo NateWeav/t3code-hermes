@@ -2690,6 +2690,7 @@ describe("Hermes permission modes", () => {
     readonly reopenFollowsLaunch?: boolean;
     readonly commandApproval?: boolean;
     readonly refusesMode?: (mode: string) => boolean;
+    readonly asksOnPrompt?: boolean;
   }) {
     const fileSystem = yield* FileSystem.FileSystem;
     const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-modes-" });
@@ -2756,9 +2757,20 @@ describe("Hermes permission modes", () => {
               return { configOptions: [] };
             }),
           onPrompt: (_payload, _promptOptions, controller) =>
-            Effect.sync(() => {
+            Effect.gen(function* () {
               const session = controller.sessionId;
               prompted.push({ session, ...sessions.get(session)! });
+              if (options.asksOnPrompt === true) {
+                yield* controller.requestPermission({
+                  sessionId: session,
+                  options: [
+                    { optionId: "allow_once", kind: "allow_once", name: "Allow once" },
+                    { optionId: "allow_session", kind: "allow_always", name: "Allow for session" },
+                    { optionId: "deny", kind: "reject_once", name: "Deny" },
+                  ],
+                  toolCall: { toolCallId: "perm-check-1", kind: "execute" },
+                });
+              }
               return { stopReason: "end_turn" as const };
             }),
         }).pipe(Effect.map((fake) => fake.attach(runtimeInput)));
@@ -2775,7 +2787,9 @@ describe("Hermes permission modes", () => {
     options?: { readonly reopened?: OrchestrationV2ProviderThread },
   ) {
     const threadId = ThreadId.make(`hermes-v2-${name}`);
-    const modelSelection = { instanceId, model: "hermes-4" };
+    // Hermes's own mode sent as a model option must never win over the thread's mode.
+    const modeOptions = [{ id: "edit_approval_policy", value: "session" }];
+    const modelSelection = { instanceId, model: "hermes-4", options: modeOptions };
     const nativeId = options?.reopened?.nativeThreadRef?.nativeId;
     const session = yield* adapter.openSession({
       threadId,
@@ -2788,7 +2802,10 @@ describe("Hermes permission modes", () => {
     let providerThread =
       options?.reopened ??
       (yield* session.ensureThread({ threadId, modelSelection, runtimePolicy: policy }));
-    return Effect.fn("runTurn")(function* (runtimePolicy: ProviderAdapterRuntimePolicy) {
+    return Effect.fn("runTurn")(function* (
+      runtimePolicy: ProviderAdapterRuntimePolicy,
+      text = "test prompt",
+    ) {
       ordinal += 1;
       const existing = providerThread;
       providerThread = yield* session
@@ -2805,18 +2822,28 @@ describe("Hermes permission modes", () => {
               }),
           }),
         );
-      yield* session.startTurn(
-        turnInput({
-          threadId,
-          providerThread,
-          runtimePolicy,
-          now: yield* DateTime.now,
-          model: modelSelection.model,
-          ordinal,
-        }),
-      );
+      const turn = turnInput({
+        threadId,
+        providerThread,
+        runtimePolicy,
+        now: yield* DateTime.now,
+        model: modelSelection.model,
+        options: modeOptions,
+        ordinal,
+      });
+      yield* session.startTurn({ ...turn, message: { ...turn.message, text } });
       const events = Array.from(
         yield* session.events.pipe(
+          Stream.tap((event) =>
+            event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending"
+              ? session
+                  .respondToRuntimeRequest({
+                    requestId: event.runtimeRequest.id,
+                    decision: "acceptForSession",
+                  })
+                  .pipe(Effect.orDie, Effect.forkScoped)
+              : Effect.void,
+          ),
           Stream.takeUntil((event) => event.type === "turn.terminal"),
           Stream.runCollect,
         ),
@@ -2891,6 +2918,26 @@ describe("Hermes permission modes", () => {
           { session: "hermes-5", yolo: false },
           { session: "hermes-2", yolo: false },
         ],
+      );
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect("leaves what the user or Hermes allowed for a session out of Plan", () =>
+    Effect.gen(function* () {
+      const { adapter, prompted } = yield* makeHermes({
+        reopenFollowsLaunch: true,
+        commandApproval: true,
+        asksOnPrompt: true,
+      });
+      const runTurn = yield* openThread(adapter, "grants", supervised);
+      yield* runTurn(supervised);
+      yield* runTurn(ProviderAdapterRuntimePolicy.make({ ...supervised, interactionMode: "plan" }));
+      const failure = yield* Effect.flip(runTurn(supervised, "/yolo"));
+      assert.include(causeText(failure), "Use this thread's permission mode instead");
+      // Hermes no longer asks about a granted command, so Plan starts where nothing is granted.
+      assert.deepEqual(
+        prompted.map(({ session }) => session),
+        ["hermes-1", "hermes-2"],
       );
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );

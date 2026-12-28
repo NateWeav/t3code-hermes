@@ -187,6 +187,9 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
         ),
       );
 
+    // Databases, not homes, are compared: a home can link to another home's state.db.
+    const databaseOf = (home: string) => realPath(path.join(home, "state.db"));
+
     const configuredHomes = new Set<string>();
     for (const { environment } of instances) configuredHomes.add(yield* resolveHome(environment));
 
@@ -194,18 +197,17 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
     // that is off or not allowed.
     const allowedIds = new Set<string>(instances.map(({ instanceId }) => instanceId));
     const defaultId = defaultInstanceIdForDriver(HERMES_DRIVER_KIND);
-    const unreadHomes = new Set<string>();
+    const unreadDatabases = new Set<string>();
     const providerInstances: Readonly<Record<string, ProviderInstanceConfig>> = {
       [defaultId]: { driver: HERMES_DRIVER_KIND },
       ...settings.providerInstances,
     };
     for (const [id, instance] of Object.entries(providerInstances)) {
       if (instance.driver !== HERMES_DRIVER_KIND || allowedIds.has(id)) continue;
-      unreadHomes.add(
-        yield* resolveHome(
-          yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
-        ),
+      const home = yield* resolveHome(
+        yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
       );
+      unreadDatabases.add(yield* databaseOf(home));
     }
 
     const homes = new Set(configuredHomes);
@@ -217,13 +219,16 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
       for (const name of profiles.toSorted()) {
         if (name.startsWith(".")) continue;
         const profileHome = yield* realPath(path.join(profilesDir, name));
-        if (!unreadHomes.has(profileHome)) homes.add(profileHome);
+        if (!unreadDatabases.has(yield* databaseOf(profileHome))) homes.add(profileHome);
       }
     }
 
     const scanned: ProviderUsageScan[] = [];
+    const seen = new Set<string>();
     for (const home of homes) {
-      const hermesDb = path.join(home, "state.db");
+      const hermesDb = yield* databaseOf(home);
+      if (seen.has(hermesDb)) continue;
+      seen.add(hermesDb);
       const hermesExists = yield* fileSystem
         .exists(hermesDb)
         .pipe(Effect.catchCause(() => Effect.succeed(false)));
@@ -235,7 +240,7 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
       scanned.push({
         dir: hermesDb,
         // The profile home, not the database file, identifies the source.
-        volumeId: yield* Effect.promise(() => readDirectoryVolumeId(home)),
+        volumeId: yield* Effect.promise(() => readDirectoryVolumeId(path.dirname(hermesDb))),
         files: hermesExists ? [{ path: hermesDb, records: hermesRecords ?? [] }] : null,
         status: hermesRecords === null ? "failed" : "ok",
         ...(hermesExists

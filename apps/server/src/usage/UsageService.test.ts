@@ -822,7 +822,17 @@ describe("UsageService", () => {
       yield* writeHermesSession(defaultHome, "default-session", 1);
       yield* writeHermesSession(workHome, "work-session", 10);
       yield* writeHermesSession(ownHome, "own-session", 100);
-      yield* Effect.promise(() => NodeFSP.symlink(ownHome, NodePath.join(home, "hermes-link")));
+      const linkedDatabaseHome = NodePath.join(home, "hermes-linked-database");
+      yield* Effect.promise(async () => {
+        await NodeFSP.symlink(ownHome, NodePath.join(home, "hermes-link"));
+        for (const [target, link] of [
+          [ownHome, linkedDatabaseHome],
+          [workHome, NodePath.join(defaultHome, "profiles", "work-copy")],
+        ] as const) {
+          await NodeFSP.mkdir(link, { recursive: true });
+          await NodeFSP.symlink(NodePath.join(target, "state.db"), NodePath.join(link, "state.db"));
+        }
+      });
       const hermes = (usageAccess: "allowed" | "denied", hermesHome?: string) => ({
         driver: ProviderDriverKind.make("hermes"),
         enabled: true,
@@ -857,6 +867,7 @@ describe("UsageService", () => {
           hermes: hermes("denied"),
           own: hermes("allowed", ownHome),
           linked: hermes("allowed", NodePath.join(home, "hermes-link")),
+          linkedDatabase: hermes("allowed", linkedDatabaseHome),
         }),
         100,
       );

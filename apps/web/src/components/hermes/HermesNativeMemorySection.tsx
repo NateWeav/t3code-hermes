@@ -268,6 +268,7 @@ function MemoryFileCard({
               disabled={
                 readOnly ||
                 pending ||
+                stale ||
                 overLimit ||
                 (editor.action !== "remove" &&
                   normalizeHermesMemoryEntry(editor.content).length === 0)

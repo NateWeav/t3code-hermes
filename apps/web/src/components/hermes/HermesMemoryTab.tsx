@@ -20,6 +20,7 @@ import { BrainIcon, PlugZapIcon, RefreshCwIcon, SettingsIcon, XIcon } from "luci
 import { useState } from "react";
 
 import { useHindsightMemory } from "../../state/hindsight";
+import ChatMarkdown from "../ChatMarkdown";
 import { HermesNativeMemorySection } from "./HermesNativeMemorySection";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -337,7 +338,9 @@ function HindsightMemorySection({
       {reflection === null ? null : (
         <div className="rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
           <div className="flex items-start gap-2">
-            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm">{reflection}</p>
+            <div className="min-w-0 flex-1 text-sm">
+              <ChatMarkdown text={reflection} cwd={undefined} />
+            </div>
             <Button
               aria-label="Dismiss reflection"
               onClick={dismissReflection}

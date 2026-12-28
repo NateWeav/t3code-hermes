@@ -88,7 +88,7 @@ export function createHermesCronStore(
     const snapshot = AsyncResult.getOrElse(result, () => null)?.snapshot ?? null;
     return {
       jobs: snapshot?.jobs ?? NO_JOBS,
-      runHistoryUnavailable: snapshot?.runHistoryAvailable === false,
+      runHistoryUnavailable: snapshot?.runHistoryAvailable === false && snapshot.jobs.length > 0,
       pendingJobIds: get(pendingJobIdsAtom),
       isPending: result.waiting && snapshot === null,
       failure: snapshot === null && result._tag === "Failure" ? result.cause : null,

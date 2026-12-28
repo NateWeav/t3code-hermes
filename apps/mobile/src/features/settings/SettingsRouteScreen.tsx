@@ -307,7 +307,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
     },
     {
       rows: [
-        ...(hermesProviderPresent ? [page("SettingsHermes", "clock", "Hermes")] : []),
+        ...(hermesProviderPresent ? [page("SettingsHermes", "brain", "Hermes")] : []),
         {
           ...serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
           terms:

@@ -18,6 +18,9 @@ export const HERMES_SKILL_ORIGIN_LABELS = {
   "agent-created": "Hermes-created",
 } as const;
 
+export const describeHermesSkillUsage = ({ usageCount }: Pick<HermesSkill, "usageCount">) =>
+  usageCount === 1 ? "1 use" : `${usageCount} uses`;
+
 /** Both clients search compact metadata, never fetching Markdown to filter. */
 export function selectHermesSkills(
   skills: readonly HermesSkill[],

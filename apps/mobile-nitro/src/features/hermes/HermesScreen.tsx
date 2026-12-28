@@ -55,7 +55,7 @@ export function HermesScreen() {
         <NavigationBar itemStyle="standard" />
         <SettingsPage>
           <ListMessage
-            icon="clock"
+            icon="brain"
             title="Hermes is not available"
             detail="Connect an environment with a Hermes provider instance to use Tasks, Memory, Patches, and Skills."
           />

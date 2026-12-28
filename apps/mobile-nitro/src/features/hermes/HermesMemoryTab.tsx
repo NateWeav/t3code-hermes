@@ -39,6 +39,7 @@ import { filterGroup, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, confirmAlert, copyText } from "../../ui/uikit.ts";
+import { Markdown } from "../markdown/Markdown.tsx";
 import { ActionRow, FieldRow, Note, SettingsPage, TextBlock } from "../settings/controls.tsx";
 import { EllipsisMenu } from "../settings/EllipsisMenu.tsx";
 import { HermesCard, type HermesTabProps, SectionHeading, ToneChip } from "./parts.tsx";
@@ -55,7 +56,8 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
     (settings) => settings?.integrations.hindsight.enabled ?? true,
   );
   const [note, setNote] = useState<string | null>(null);
-  if (offline !== null && files.page.snapshot === null && hindsight.page.status === null) {
+  // Hindsight's last answer outlives the page, so only the files say whether this one ever loaded.
+  if (offline !== null && files.page.snapshot === null) {
     return (
       <>
         <NavigationBar itemStyle="standard" />
@@ -70,6 +72,8 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
   const unavailable = describeHindsightUnavailable(page.status, { enabled });
   const available = unavailable === null && hindsight.error === null;
   const empty = describeHindsightEmptyList(page.submittedQuery);
+  // The search field floats over the whole page, so what it finds has to lead the page.
+  const recalling = page.submittedQuery !== "";
   const noteLength = note?.trim().length ?? 0;
 
   const retain = async () => {
@@ -107,11 +111,13 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
           : {})}
       />
       <SettingsPage lazy gap={16}>
-        <SectionHeading key="files">Hermes memory</SectionHeading>
-        <Note key="files-about">
-          Hermes keeps these notes and your profile across conversations in this environment.
-        </Note>
-        {filesUnavailable === null ? null : (
+        {recalling ? null : <SectionHeading key="files">Hermes memory</SectionHeading>}
+        {recalling ? null : (
+          <Note key="files-about">
+            Hermes keeps these notes and your profile across conversations in this environment.
+          </Note>
+        )}
+        {recalling || filesUnavailable === null ? null : (
           <GroupedSection key="files-unavailable">
             <TextBlock lines={[filesUnavailable]} />
             <ActionRow
@@ -121,7 +127,7 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
             />
           </GroupedSection>
         )}
-        {MEMORY_TARGETS.map((target) => (
+        {(recalling ? [] : MEMORY_TARGETS).map((target) => (
           <MemoryFileSection
             key={target}
             environmentId={environmentId}
@@ -413,15 +419,9 @@ function Reflection(props: { readonly text: string; readonly onDismiss: () => vo
   return (
     <HermesCard>
       <View layout={{ flexDirection: "row", alignItems: "flex-start", paddingLeft: 16 }}>
-        <Pressable
-          onPress={() => {}}
-          onLongPress={() => copyText(props.text)}
-          layout={{ flex: 1, paddingTop: 14, paddingBottom: 14 }}
-        >
-          <Text fontSize={15} lineHeight={21} color={theme.foreground} numberOfLines={0}>
-            {props.text}
-          </Text>
-        </Pressable>
+        <View layout={{ flex: 1, alignItems: "stretch", paddingTop: 14, paddingBottom: 14 }}>
+          <Markdown text={props.text} />
+        </View>
         <Pressable
           onPress={props.onDismiss}
           accessibilityTitle="Dismiss reflection"

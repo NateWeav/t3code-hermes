@@ -583,7 +583,7 @@ function settingsSections(input: {
           ? [
               {
                 id: "hermes",
-                icon: "clock",
+                icon: "brain",
                 title: "Hermes",
                 terms: ["tasks", "cron", "memory", "hindsight", "patches", "skills"],
                 open: openPage("Hermes"),

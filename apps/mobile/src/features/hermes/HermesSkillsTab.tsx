@@ -1,5 +1,6 @@
 import { LegendList } from "@legendapp/list/react-native";
 import {
+  describeHermesSkillUsage,
   formatHermesSkillUpdated,
   formatHermesSkillMetadata,
   HERMES_SKILL_ORIGIN_FILTERS,
@@ -29,7 +30,7 @@ function SkillMetadata({ skill }: { readonly skill: HermesSkill }) {
       {skill.version === null ? null : (
         <Text className="text-xs text-foreground-muted">v{skill.version}</Text>
       )}
-      <Text className="text-xs text-foreground-muted">{skill.usageCount} uses</Text>
+      <Text className="text-xs text-foreground-muted">{describeHermesSkillUsage(skill)}</Text>
       {updated === null ? null : <Text className="text-xs text-foreground-muted">{updated}</Text>}
     </View>
   );

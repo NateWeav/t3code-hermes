@@ -92,7 +92,9 @@ function TaskRow({
             className={cn("size-4 shrink-0 text-muted-foreground", expanded && "rotate-90")}
           />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{job.name}</span>
+            <span className={cn("block text-sm font-medium", !expanded && "truncate")}>
+              {job.name}
+            </span>
             <span className="block truncate text-xs text-muted-foreground">
               {describeHermesJobSummary(job)}
             </span>

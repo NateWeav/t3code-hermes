@@ -146,16 +146,33 @@ export function createHindsightStore(
 
   // Counted outside the atoms, so an answer that lands after the page closed still compares right.
   let bankPicks = 0;
-  const refreshBank = (bank: HindsightBankId | null) => {
-    registry.refresh(banksAtom);
-    if (bank === null) return;
+  const refreshContents = (bank: HindsightBankId) => {
     registry.refresh(memoriesAtom(bank, registry.get(stateAtom)));
     registry.refresh(statsAtom(bank));
+  };
+  const refreshBank = (bank: HindsightBankId | null) => {
+    registry.refresh(banksAtom);
+    if (bank !== null) refreshContents(bank);
+  };
+  let stopAwaitingBanks = () => {};
+  const refresh = () => {
+    stopAwaitingBanks();
+    const { bank } = registry.get(pageAtom);
+    refreshBank(bank);
+    if (bank !== null) return;
+    // While the bank list fails, no bank is known. Once it is back, the bank's cached answer can
+    // still be the failure, so that is read again too.
+    stopAwaitingBanks = registry.subscribe(banksAtom, (result) => {
+      if (result.waiting) return;
+      stopAwaitingBanks();
+      const found = registry.get(pageAtom).bank;
+      if (found !== null) refreshContents(found);
+    });
   };
 
   return {
     pageAtom,
-    refresh: () => refreshBank(registry.get(pageAtom).bank),
+    refresh,
     submitQuery: (query: string) => update({ submittedQuery: query.trim() }),
     selectPathway: (pathway: HindsightPathwayFilter) => update({ pathway }),
     selectBank: (selectedBank: HindsightBankId) => {

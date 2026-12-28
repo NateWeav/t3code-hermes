@@ -127,7 +127,7 @@ function RunOutput(props: { readonly environmentId: EnvironmentId; readonly run:
   );
 }
 
-function RunOutputMarkdown({ content }: { readonly content: string }) {
+export function RunOutputMarkdown({ content }: { readonly content: string }) {
   const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
   const theme = useUniwindTheme();
   const fontFamily = fontFamilies.regular;

@@ -1,4 +1,5 @@
 import {
+  describeHermesSkillUsage,
   formatHermesSkillUpdated,
   formatHermesSkillMetadata,
   HERMES_SKILL_ORIGIN_FILTERS,
@@ -24,7 +25,7 @@ function SkillMetadata({ skill }: { readonly skill: HermesSkill }) {
         {HERMES_SKILL_ORIGIN_LABELS[skill.origin]}
       </span>
       {skill.version === null ? null : <span>v{skill.version}</span>}
-      <span>{skill.usageCount} uses</span>
+      <span>{describeHermesSkillUsage(skill)}</span>
       {updated === null ? null : (
         <Tooltip>
           <TooltipTrigger render={<span>{updated}</span>} />

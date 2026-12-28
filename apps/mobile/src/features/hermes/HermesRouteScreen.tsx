@@ -72,7 +72,7 @@ import { type HermesEnvironmentOption, useHermesEnvironmentOptions } from "./her
 import { HermesSettingsButton } from "./HermesSettingsButton";
 import { HermesSkillsTab } from "./HermesSkillsTab";
 import { HermesNativeMemorySection } from "./HermesNativeMemorySection";
-import { HermesRunDelivery } from "./HermesRunDelivery";
+import { HermesRunDelivery, RunOutputMarkdown } from "./HermesRunDelivery";
 
 type HermesTab = "tasks" | "memory" | "patches" | "skills";
 
@@ -325,7 +325,10 @@ function TaskRow(props: {
           <IconChevronRight color={String(mutedColor)} size={18} />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-base font-t3-semibold text-foreground" numberOfLines={1}>
+          <Text
+            className="text-base font-t3-semibold text-foreground"
+            numberOfLines={props.expanded ? undefined : 1}
+          >
             {props.job.name}
           </Text>
           <Text className="text-sm text-foreground-muted" numberOfLines={2}>
@@ -835,9 +838,9 @@ function MemoryHeader(props: {
 
       {props.reflection === null ? null : (
         <View className="flex-row items-start gap-2 rounded-[18px] border border-border bg-subtle p-4">
-          <Text className="min-w-0 flex-1 text-sm leading-5 text-foreground">
-            {props.reflection}
-          </Text>
+          <View className="min-w-0 flex-1">
+            <RunOutputMarkdown content={props.reflection} />
+          </View>
           <Pressable
             accessibilityLabel="Dismiss reflection"
             accessibilityRole="button"

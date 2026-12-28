@@ -95,7 +95,7 @@ export function describeHermesMemoryChange(
 ) {
   const stale = file !== null && file.revision !== change.file.revision;
   if (change.action === "remove") {
-    return { stale, usage: null, overLimit: false, canSave: true };
+    return { stale, usage: null, overLimit: false, canSave: !stale };
   }
   const limit = file?.charLimit ?? change.file.charLimit;
   const used = hermesMemoryDraftUsage(change.file, change.oldText, change.content);
@@ -105,7 +105,8 @@ export function describeHermesMemoryChange(
     stale,
     usage: `${entryChars.toLocaleString()} characters in entry · ${used.toLocaleString()} of ${limit.toLocaleString()} after saving`,
     overLimit,
-    canSave: entryChars > 0 && !overLimit,
+    // The server refuses a change made against an older file.
+    canSave: !stale && entryChars > 0 && !overLimit,
   };
 }
 

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  describeHermesSkillUsage,
   describeHermesSkillsEmptyState,
   formatHermesSkillUpdated,
   HERMES_SKILL_ORIGIN_FILTERS,
@@ -176,7 +177,7 @@ export function SkillMetadata({ skill }: { readonly skill: HermesSkill }) {
   const theme = useTheme();
   const details = [
     skill.version === null ? null : `v${skill.version}`,
-    `${skill.usageCount} uses`,
+    describeHermesSkillUsage(skill),
     formatHermesSkillUpdated(skill.lastModifiedByHermes),
   ].filter((part) => part !== null);
   return (

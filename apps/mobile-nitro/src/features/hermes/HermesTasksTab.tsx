@@ -165,7 +165,12 @@ const TaskCard = memo(function TaskCard(props: {
           color={theme.iconMuted}
         />
         <View layout={{ flex: 1, gap: 2 }}>
-          <Text fontSize={17} fontWeight="semibold" color={theme.foreground} numberOfLines={1}>
+          <Text
+            fontSize={17}
+            fontWeight="semibold"
+            color={theme.foreground}
+            numberOfLines={expanded ? 0 : 1}
+          >
             {job.name}
           </Text>
           <Text fontSize={14} color={theme.muted} numberOfLines={2}>

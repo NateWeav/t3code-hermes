@@ -39,9 +39,14 @@
     },
     {
       "id": "acp-delegation-progress",
-      "title": "Live subagent progress",
-      "neededFor": "Live progress for subagents Hermes delegates to. Without it, background subagents show as idle once dispatched.",
+      "title": "Live subagent progress and full tool results",
+      "neededFor": "Live progress for subagents Hermes delegates to, and whole search and MCP tool results. Without it, background subagents show as idle once dispatched, and Hermes cuts long results short before T3 Code gets them.",
       "versions": [
+        {
+          "hermesCommit": "e0067c59dc69ce6e3d168685b3098e892f25ab15",
+          "hermesCommitDate": "2026-12-28T09:24:26Z",
+          "file": "acp-delegation-progress/e0067c59dc69.patch"
+        },
         {
           "file": "acp-delegation-progress/000940c75f14.patch",
           "hermesCommit": "000940c75f140e73488325142ee5f79228212fe1",
@@ -766,6 +771,18 @@
           "file": "acp-turn-failure/e6b00677ca47.patch",
           "hermesCommit": "e6b00677ca470da2426cb6e209d6041bed12b12d",
           "hermesCommitDate": "2026-12-26T17:39:18Z"
+        }
+      ]
+    },
+    {
+      "id": "acp-compaction-updates",
+      "title": "Automatic compaction in the timeline",
+      "neededFor": "Seeing when Hermes compacts a long conversation on its own. Without it, a turn pauses while Hermes summarizes, and the timeline never shows that earlier messages were replaced.",
+      "versions": [
+        {
+          "hermesCommit": "e0067c59dc69ce6e3d168685b3098e892f25ab15",
+          "hermesCommitDate": "2026-12-28T09:24:26Z",
+          "file": "acp-compaction-updates/e0067c59dc69.patch"
         }
       ]
     },

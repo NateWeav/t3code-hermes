@@ -902,6 +902,38 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 
+  it.effect("shows the compactions `acp-compaction-updates` reports in the timeline", () =>
+    Effect.gen(function* () {
+      const compaction = (id: string, end: "completed" | "failed") => [
+        {
+          sessionUpdate: "tool_call" as const,
+          toolCallId: `acp-compaction:${id}`,
+          title: "Compacting context",
+          kind: "think" as const,
+          status: "in_progress" as const,
+        },
+        {
+          sessionUpdate: "tool_call_update" as const,
+          toolCallId: `acp-compaction:${id}`,
+          status: end,
+        },
+      ];
+      const { events } = yield* runMockTurn({
+        name: "auto-compaction",
+        mockEnvironment: {},
+        promptUpdates: [...compaction("kept", "failed"), ...compaction("done", "completed")],
+      });
+      const rows = new Map(
+        events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+            ? [[event.turnItem.id, event.turnItem.status] as const]
+            : [],
+        ),
+      );
+      assert.deepEqual([...rows.values()], ["failed", "completed"]);
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
   const wakeReply: ReadonlyArray<EffectAcpSchema.SessionUpdate> = [
     { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The merge landed." } },
   ];

@@ -1,13 +1,15 @@
 /**
  * Hermes titles a tool call `<tool>: <preview>` and sends its result as readable text with no
  * `rawInput` or `rawOutput`. This reads that text (`acp_adapter/tools.py`) back into what T3's tool
- * cards show. Text it does not recognize stays as Hermes sent it.
+ * cards show. Text it does not recognize stays as Hermes sent it. The text of a long result is cut
+ * short; with `acp-delegation-progress` a search or MCP result also arrives whole as `rawOutput`.
  */
 import type {
   OrchestrationV2FileSearchResult,
   OrchestrationV2WebSearchResult,
 } from "@t3tools/contracts/orchestrationV2";
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel";
+import { unknownRecord } from "@t3tools/provider-acp/server/clientPolicy";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 const isSettled = (toolCall: AcpToolCallState) =>
@@ -21,6 +23,8 @@ function soleText(content: unknown): string | undefined {
   const entry = content[0] as EffectAcpSchema.ToolCallContent;
   return entry.type === "content" && entry.content.type === "text" ? entry.content.text : undefined;
 }
+
+const textContent = (text: string) => [{ type: "content", content: { type: "text", text } }];
 
 const withData = (toolCall: AcpToolCallState, data: Record<string, unknown>): AcpToolCallState => ({
   ...toolCall,
@@ -87,6 +91,64 @@ function parseWebResults(text: string): ReadonlyArray<OrchestrationV2WebSearchRe
   return results;
 }
 
+/** `web_search`'s own result (`acp-delegation-progress`), or undefined when only its text came. */
+function wholeWebResults(
+  rawOutput: unknown,
+): ReadonlyArray<OrchestrationV2WebSearchResult> | undefined {
+  const output = unknownRecord(rawOutput);
+  const pages = unknownRecord(output?.data)?.web ?? output?.web;
+  if (!Array.isArray(pages)) return undefined;
+  return pages.flatMap((page) => {
+    const { title, url, description } = unknownRecord(page) ?? {};
+    const result = {
+      ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+      ...(typeof url === "string" && /^https?:\/\/\S+$/.test(url) ? { url } : {}),
+      ...(typeof description === "string" && description.trim()
+        ? { snippet: description.trim() }
+        : {}),
+    };
+    return Object.keys(result).length === 0 ? [] : [result];
+  });
+}
+
+/**
+ * `search_files`' own matches as grep text, or undefined when only its readable text came. Many
+ * matches come as `matches_text`: each path on its own line, its `<line>: <text>` rows indented
+ * below. Hermes has no readable text for that form and sends the result's JSON instead.
+ */
+function wholeFileMatches(rawOutput: unknown, text: string | undefined): string | undefined {
+  const output = unknownRecord(rawOutput) ?? parseRecord(text);
+  const lines: string[] = [];
+  if (typeof output?.matches_text === "string") {
+    let path = "";
+    for (const line of output.matches_text.split("\n")) {
+      const match = /^ {2}(\d+): ?(.*)$/.exec(line);
+      if (match !== null) lines.push(`${path}:${match[1]}:${match[2]}`);
+      else path = line.trim();
+    }
+  } else if (Array.isArray(output?.matches)) {
+    for (const match of output.matches) {
+      const { path, line, content } = unknownRecord(match) ?? {};
+      if (typeof path !== "string" || typeof line !== "number") continue;
+      const shown = typeof content === "string" ? content.replaceAll("\n", " ") : "";
+      lines.push(`${path}:${line}:${shown}`);
+    }
+  }
+  if (lines.length === 0) return undefined;
+  if (output?.truncated === true) lines.push(`(Results truncated: ${output.total_count} matches.)`);
+  return lines.join("\n");
+}
+
+function parseRecord(text: string | undefined): Record<string, unknown> | undefined {
+  if (text?.startsWith("{") !== true) return undefined;
+  try {
+    // Hermes can add a hint for the model after the JSON.
+    return unknownRecord(JSON.parse(text.slice(0, text.lastIndexOf("}") + 1)));
+  } catch {
+    return undefined;
+  }
+}
+
 const FILE_MATCHES = /^Search results\nFound \d+ match(?:es)?; showing \d+\.\n\n/;
 
 /** Hermes's `- <path>:<line>` and indented text as grep's `<path>:<line>:<text>`, which T3 parses. */
@@ -105,25 +167,44 @@ function fileMatchesAsGrep(text: string): string | undefined {
   return output.join("\n");
 }
 
-const FILE_LIST = /^File search results\nFound (\d+) files?; showing (\d+)\.\n\n/;
+const FILE_LIST = /^File search results\nFound (\d+) files?; showing \d+\.\n\n/;
 
-/**
- * The files a search by name lists. When Hermes lists only some, its count follows as a note on the
- * searched folder, as `parseGrepOutput` keeps notes.
- */
+/** The files a search by name lists in its readable text. */
 function parseFoundFiles(
   text: string,
   rawInput: unknown,
 ): ReadonlyArray<OrchestrationV2FileSearchResult> | undefined {
-  const [heading, found, shown] = FILE_LIST.exec(text) ?? [];
+  const [heading, found] = FILE_LIST.exec(text) ?? [];
   if (heading === undefined) return undefined;
   const files = text
     .slice(heading.length)
     .split("\n")
     .flatMap((line) => (/^- \S/.test(line) ? [{ fileName: line.slice(2) }] : []));
-  if (found === shown) return files;
+  return withCountNote(files, Number(found), rawInput);
+}
+
+/** `search_files`' own file list, or undefined when only its readable text came. */
+function wholeFoundFiles(rawOutput: unknown, rawInput: unknown) {
+  const output = unknownRecord(rawOutput);
+  if (!Array.isArray(output?.files)) return undefined;
+  const files = output.files.flatMap((file) =>
+    typeof file === "string" ? [{ fileName: file }] : [],
+  );
+  return withCountNote(files, Number(output.total_count), rawInput);
+}
+
+/** Notes how many files were found when only some are listed, as `parseGrepOutput` keeps notes. */
+function withCountNote(
+  files: ReadonlyArray<OrchestrationV2FileSearchResult>,
+  found: number,
+  rawInput: unknown,
+): ReadonlyArray<OrchestrationV2FileSearchResult> {
+  if (!(found > files.length)) return files;
   const path = (rawInput as { readonly path?: string } | undefined)?.path ?? ".";
-  return [...files, { fileName: path, preview: `(Found ${found} files; showing ${shown}.)` }];
+  return [
+    ...files,
+    { fileName: path, preview: `(Found ${found} files; showing ${files.length}.)` },
+  ];
 }
 
 const MEMORY_ACTIONS: Readonly<Record<string, string>> = {
@@ -169,6 +250,11 @@ function activityTitle(tool: string, title: string, toolCall: AcpToolCallState) 
 
 /** An MCP tool's whole result, without the heading and field name Hermes puts around it. */
 function unwrapMcpResult(title: string, toolCall: AcpToolCallState): AcpToolCallState {
+  const whole = unknownRecord(toolCall.data.rawOutput);
+  if (typeof whole?.result === "string" && Object.keys(whole).length === 1) {
+    const { rawOutput: _whole, ...data } = toolCall.data;
+    return withData({ ...toolCall, data }, { content: textContent(whole.result) });
+  }
   const text = soleText(toolCall.data.content);
   const start = `${title.split(": ", 1)[0]} result\n- **result:** `;
   if (!isSettled(toolCall) || !text?.startsWith(start)) return toolCall;
@@ -176,10 +262,20 @@ function unwrapMcpResult(title: string, toolCall: AcpToolCallState): AcpToolCall
   // Another field follows the result: this is a summary of several, so it stays whole.
   return /^- \*\*\w+:\*\*/m.test(result)
     ? toolCall
-    : withData(toolCall, {
-        content: [{ type: "content", content: { type: "text", text: result } }],
-      });
+    : withData(toolCall, { content: textContent(result) });
 }
+
+/** The image a `vision_analyze` call names in its start text, read like any other image file. */
+function keepViewedImage(toolCall: AcpToolCallState): AcpToolCallState {
+  if (toolCall.data.rawInput !== undefined) return toolCall;
+  const text = soleText(toolCall.data.content) ?? "";
+  const image = /^ {2}"image_url": ("(?:[^"\\\n]|\\.)+"),?$/m.exec(text)?.[1];
+  return image === undefined
+    ? toolCall
+    : withData(toolCall, { rawInput: { path: JSON.parse(image) as string } });
+}
+
+const CODE_START = /^Running Python helper script:\n\n```python\n([\s\S]*)\n```$/;
 
 export function normalizeHermesToolCard(incoming: AcpToolCallState): AcpToolCallState {
   const title = hermesTitle(incoming);
@@ -195,15 +291,20 @@ export function normalizeHermesToolCard(incoming: AcpToolCallState): AcpToolCall
       const query = searchQuery(toolCall);
       if (query === undefined) return toolCall;
       const text = isSettled(toolCall) ? soleText(toolCall.data.content) : undefined;
-      return { ...toolCall, webSearch: { query, results: parseWebResults(text ?? "") } };
+      const results = wholeWebResults(toolCall.data.rawOutput) ?? parseWebResults(text ?? "");
+      return { ...toolCall, webSearch: { query, results } };
     }
     case "search_files": {
       const toolCall = keepSearchInput(tool, incoming);
       const text = isSettled(toolCall) ? soleText(toolCall.data.content) : undefined;
+      const { rawInput, rawOutput } = toolCall.data;
       const foundFiles =
-        text === undefined ? undefined : parseFoundFiles(text, toolCall.data.rawInput);
+        wholeFoundFiles(rawOutput, rawInput) ??
+        (text === undefined ? undefined : parseFoundFiles(text, rawInput));
       if (foundFiles !== undefined) return { ...toolCall, foundFiles };
-      const matches = text === undefined ? undefined : fileMatchesAsGrep(text);
+      const matches =
+        wholeFileMatches(rawOutput, text) ??
+        (text === undefined ? undefined : fileMatchesAsGrep(text));
       return matches === undefined ? toolCall : withData(toolCall, { rawOutput: matches });
     }
     case "session_search":
@@ -222,15 +323,25 @@ export function normalizeHermesToolCard(incoming: AcpToolCallState): AcpToolCall
         ? toolCall
         : { ...toolCall, title: named };
     }
+    case "vision_analyze":
+      return keepViewedImage(incoming);
+    case "execute_code": {
+      const code = CODE_START.exec(soleText(incoming.data.content) ?? "")?.[1];
+      return code === undefined ? incoming : { ...incoming, command: code };
+    }
     case "browser_exec":
     case "browser_cdp":
     case "browser_dialog":
     case "browser_vault":
       return { ...incoming, toolSurface: "browser" };
     default:
-      return tool.startsWith("mcp__") && !tool.startsWith("mcp__t3_code__")
-        ? unwrapMcpResult(title, incoming)
-        : incoming;
+      if (!tool.startsWith("mcp__")) return incoming;
+      if (!tool.startsWith("mcp__t3_code__")) return unwrapMcpResult(title, incoming);
+      // T3 already has its own tools' results (`McpProviderSessions`), so Hermes's copy is dropped.
+      // Plain text is a failure of Hermes's own, such as a timeout, which T3 has not seen.
+      return unknownRecord(incoming.data.rawOutput) === undefined
+        ? incoming
+        : withData(incoming, { rawOutput: undefined });
   }
 }
 

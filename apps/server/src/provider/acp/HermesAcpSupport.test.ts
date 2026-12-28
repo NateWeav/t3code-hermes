@@ -568,7 +568,13 @@ describe("normalizeHermesToolCard", () => {
     { type: "content" as const, content: { type: "text" as const, text: value } },
   ];
   /** A call's start and result, each merged and read as the adapter does. */
-  const card = (title: string, kind: EffectAcpSchema.ToolKind, start: string, result: string) => {
+  const card = (
+    title: string,
+    kind: EffectAcpSchema.ToolKind,
+    start: string,
+    result: string,
+    rawOutput?: unknown,
+  ) => {
     const updates: ReadonlyArray<EffectAcpSchema.SessionUpdate> = [
       { sessionUpdate: "tool_call", toolCallId: "tc-1", title, kind, content: text(start) },
       {
@@ -577,6 +583,7 @@ describe("normalizeHermesToolCard", () => {
         kind,
         status: "completed",
         content: text(result),
+        ...(rawOutput === undefined ? {} : { rawOutput }),
       },
     ];
     let state: AcpToolCallState | undefined;
@@ -662,12 +669,13 @@ describe("normalizeHermesToolCard", () => {
   });
 
   it("lists each file a search by name found", () => {
-    const listed = (counts: string) =>
+    const listed = (counts: string, rawOutput?: unknown) =>
       card(
         "search_files: *.ts",
         "search",
         "Searching for '*.ts' (files) in src",
         `File search results\nFound ${counts}.\n\n- src/a.ts\n- src/my dir/b.ts`,
+        rawOutput,
       ).foundFiles;
     const files = [{ fileName: "src/a.ts" }, { fileName: "src/my dir/b.ts" }];
     expect(listed("2 files; showing 2")).toEqual(files);
@@ -675,6 +683,72 @@ describe("normalizeHermesToolCard", () => {
       ...files,
       { fileName: "src", preview: "(Found 90 files; showing 2.)" },
     ]);
+    // `acp-delegation-progress` sends every file; the text stops at 20.
+    const whole = { total_count: 3, files: ["src/a.ts", "src/my dir/b.ts", "src/c.ts"] };
+    expect(listed("3 files; showing 2", whole)).toEqual([...files, { fileName: "src/c.ts" }]);
+  });
+
+  it("prefers the whole result `acp-delegation-progress` sends over Hermes's cut text", () => {
+    const web = card(
+      "web_search: node",
+      "fetch",
+      "Searching the web for: node",
+      "Web results: 2\n• Node — https://nodejs.org\n  Cut\n... (9000 chars total, truncated)",
+      {
+        data: {
+          web: [
+            { title: "Node", url: "https://nodejs.org", description: "Whole" },
+            { title: "Relative", url: "/go/v1/abc", description: "" },
+          ],
+        },
+      },
+    );
+    expect(web.webSearch?.results).toEqual([
+      { title: "Node", url: "https://nodejs.org", snippet: "Whole" },
+      { title: "Relative" },
+    ]);
+    const long = "x".repeat(2_000);
+    const mcp = card("mcp__linear__get_issue", "other", "{}", "mcp__linear__get_issue result", {
+      result: long,
+    });
+    expect(mcp.data).toMatchObject({ content: text(long) });
+    expect(mcp.data).not.toHaveProperty("rawOutput");
+    const t3 = card("mcp__t3_code__t3_thread_list", "other", "{}", "summary", { result: "{}" });
+    expect(t3.data.rawOutput).toBeUndefined();
+  });
+
+  it("reads the path-grouped form Hermes sends five or more matches in", () => {
+    const result = {
+      total_count: 9,
+      matches_text: "src/a.ts\n  1: const alpha = 1;\n  12:   alpha();\nsrc/b.ts\n  3: alpha",
+      truncated: true,
+    };
+    const expected =
+      "src/a.ts:1:const alpha = 1;\nsrc/a.ts:12:  alpha();\nsrc/b.ts:3:alpha\n(Results truncated: 9 matches.)";
+    const start = "Searching for 'alpha' (content) in src";
+    // Without the patch the same JSON arrives as the text, a hint for the model after it.
+    for (const [shown, raw] of [
+      ["cut", result],
+      [`${JSON.stringify(result)}\n\n[Hint: narrow the search]`, undefined],
+    ] as const) {
+      expect(card("search_files: alpha", "search", start, shown, raw).data.rawOutput).toBe(
+        expected,
+      );
+    }
+  });
+
+  it("shows the code a script ran and the image a vision call read", () => {
+    const code = "print(6 * 7)\nprint('done')";
+    const start = `Running Python helper script:\n\n\`\`\`python\n${code}\n\`\`\``;
+    expect(card("execute_code: print(6 * 7)", "execute", start, "Exit code: 0").command).toBe(code);
+    const question = '{\n  "image_url": "/tmp/red \\"1\\".png",\n  "question": "What colour?"\n}';
+    const seen = card(
+      "vision_analyze: What colour?",
+      "read",
+      question,
+      "✅ vision_analyze completed",
+    );
+    expect(seen.data.rawInput).toEqual({ path: '/tmp/red "1".png' });
   });
 
   it("shows an MCP tool's own result, and a summary of several fields whole", () => {

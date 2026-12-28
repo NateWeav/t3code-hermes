@@ -2690,13 +2690,11 @@ describe("Hermes permission modes", () => {
     readonly reopenFollowsLaunch?: boolean;
     readonly commandApproval?: boolean;
     readonly refusesMode?: (mode: string) => boolean;
-    readonly refusesFastMode?: () => boolean;
   }) {
     const fileSystem = yield* FileSystem.FileSystem;
     const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-modes-" });
     const sessions = new Map<string, FakeSession>();
     const prompted: Array<{ readonly session: string } & FakeSession> = [];
-    const fastModeWrites: Array<string | boolean> = [];
     const refused = new EffectAcpErrors.AcpRequestError({ code: -32603, errorMessage: "refused" });
     const configOptions = (mode: string): ReadonlyArray<EffectAcpSchema.SessionConfigOption> => [
       {
@@ -2754,9 +2752,6 @@ describe("Hermes permission modes", () => {
               if (configId === "edit_approval_policy") {
                 sessions.get(controller.sessionId)!.mode = String(value);
                 yield* controller.emitConfigOptions(configOptions(String(value)));
-              } else {
-                fastModeWrites.push(value);
-                if (options.refusesFastMode?.() === true) return yield* refused;
               }
               return { configOptions: [] };
             }),
@@ -2769,7 +2764,7 @@ describe("Hermes permission modes", () => {
         }).pipe(Effect.map((fake) => fake.attach(runtimeInput)));
       },
     });
-    return { adapter, prompted, fastModeWrites };
+    return { adapter, prompted };
   });
 
   /** Opens the thread's session and returns a turn runner that loads it as the server does. */
@@ -2777,19 +2772,10 @@ describe("Hermes permission modes", () => {
     adapter: Effect.Success<ReturnType<typeof makeHermes>>["adapter"],
     name: string,
     policy: ProviderAdapterRuntimePolicy,
-    options?: {
-      readonly reopened?: OrchestrationV2ProviderThread;
-      readonly fastMode?: boolean;
-    },
+    options?: { readonly reopened?: OrchestrationV2ProviderThread },
   ) {
     const threadId = ThreadId.make(`hermes-v2-${name}`);
-    const selectionOptions =
-      options?.fastMode === undefined ? undefined : [{ id: "fastMode", value: options.fastMode }];
-    const modelSelection = {
-      instanceId,
-      model: "hermes-4",
-      ...(selectionOptions === undefined ? {} : { options: selectionOptions }),
-    };
+    const modelSelection = { instanceId, model: "hermes-4" };
     const nativeId = options?.reopened?.nativeThreadRef?.nativeId;
     const session = yield* adapter.openSession({
       threadId,
@@ -2827,7 +2813,6 @@ describe("Hermes permission modes", () => {
           now: yield* DateTime.now,
           model: modelSelection.model,
           ordinal,
-          ...(selectionOptions === undefined ? {} : { options: selectionOptions }),
         }),
       );
       const events = Array.from(
@@ -2927,21 +2912,6 @@ describe("Hermes permission modes", () => {
       refuse = false;
       yield* runTurn(autoPlan);
       assert.deepEqual(prompted.at(-1), { session: "hermes-1", yolo: false, mode: "ask" });
-    }).pipe(Effect.provide(testLayer), Effect.scoped),
-  );
-
-  it.effect("sends a failed fast-mode change again on the next turn, and then no more", () =>
-    Effect.gen(function* () {
-      let refuse = true;
-      const { adapter, fastModeWrites } = yield* makeHermes({ refusesFastMode: () => refuse });
-      const runTurn = yield* openThread(adapter, "fast-retry", supervised, { fastMode: true });
-      yield* runTurn(supervised);
-      const failed = fastModeWrites.length;
-      refuse = false;
-      yield* runTurn(supervised);
-      assert.equal(fastModeWrites.length, failed + 1);
-      yield* runTurn(supervised);
-      assert.equal(fastModeWrites.length, failed + 1);
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 });

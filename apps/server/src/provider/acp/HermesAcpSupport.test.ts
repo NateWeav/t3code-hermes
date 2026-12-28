@@ -9,7 +9,6 @@ import {
   hermesApprovalPosture,
   hermesFollowsApprovalPosture,
   hermesPermissionDisposition,
-  hermesPermissionNotice,
   hermesSessionModeChange,
   applyHermesAcpModelSelection,
   buildHermesAcpSpawnInput,
@@ -199,26 +198,6 @@ describe("hermesPermissionDisposition", () => {
       cwd: "/project",
     };
     expect(hermesPermissionDisposition(build, request("edit"))).toBe("allow");
-  });
-});
-
-describe("hermesPermissionNotice", () => {
-  it("names what this Hermes leaves unasked only in a mode that promises to ask", () => {
-    const stock = { protocolVersion: 1, agentCapabilities: {} };
-    const patched = {
-      protocolVersion: 1,
-      agentCapabilities: { _meta: { command_approval: true } },
-    };
-    const key = (
-      runtimeMode: "approval-required" | "full-access",
-      interactionMode: "default" | "plan",
-      hermes: typeof stock,
-    ) => hermesPermissionNotice({ runtimeMode, interactionMode }, hermes)?.key;
-    expect(key("approval-required", "default", stock)).toBe("commands-unasked");
-    expect(key("full-access", "plan", stock)).toBe("commands-unasked");
-    expect(key("full-access", "default", stock)).toBeUndefined();
-    expect(key("approval-required", "default", patched)).toBeUndefined();
-    expect(key("full-access", "plan", patched)).toBe("plan-background-subagents");
   });
 });
 

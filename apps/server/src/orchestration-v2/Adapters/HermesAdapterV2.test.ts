@@ -2770,6 +2770,10 @@ describe("Hermes permission modes", () => {
                   ],
                   toolCall: { toolCallId: "perm-check-1", kind: "execute" },
                 });
+                yield* controller.emitSessionUpdate({
+                  sessionUpdate: "session_info_update",
+                  title: "Renamed",
+                });
               }
               return { stopReason: "end_turn" as const };
             }),
@@ -2930,14 +2934,23 @@ describe("Hermes permission modes", () => {
         asksOnPrompt: true,
       });
       const runTurn = yield* openThread(adapter, "grants", supervised);
-      yield* runTurn(supervised);
-      yield* runTurn(ProviderAdapterRuntimePolicy.make({ ...supervised, interactionMode: "plan" }));
+      const { providerThread } = yield* runTurn(supervised);
+      const supervisedPlan = ProviderAdapterRuntimePolicy.make({
+        ...supervised,
+        interactionMode: "plan",
+      });
+      // Reopened in new processes: once with the record of the grant, once from before T3 kept one.
+      const unrecorded = { ...providerThread, nativeMetadata: null };
+      for (const [index, reopened] of [providerThread, unrecorded].entries()) {
+        const reopen = yield* openThread(adapter, `grants-${index}`, supervisedPlan, { reopened });
+        yield* reopen(supervisedPlan);
+      }
       const failure = yield* Effect.flip(runTurn(supervised, "/yolo"));
       assert.include(causeText(failure), "Use this thread's permission mode instead");
       // Hermes no longer asks about a granted command, so Plan starts where nothing is granted.
       assert.deepEqual(
         prompted.map(({ session }) => session),
-        ["hermes-1", "hermes-2"],
+        ["hermes-1", "hermes-2", "hermes-3"],
       );
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );

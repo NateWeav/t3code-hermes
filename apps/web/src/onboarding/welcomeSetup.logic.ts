@@ -7,6 +7,7 @@ import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/ser
 import type { ServerSettings } from "@t3tools/contracts/settings";
 
 import { readCodexSetupMode } from "@t3tools/client-runtime/provider-instance-settings";
+import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
@@ -60,7 +61,7 @@ export function welcomeSetupStep(
   if (state === "install") {
     // An older server sends no `setup`. One that cannot install this instance, such as one with a
     // custom binary path, leaves it to Settings: the terminal would install the default CLI.
-    if (provider.setup === undefined) return "terminalInstall";
+    if (provider.setup === undefined || setsUpInTerminal(provider)) return "terminalInstall";
     return provider.setup.canInstall ? "install" : "done";
   }
   // Claude Code and Codex report a missing sign-in, so a failed check there may be an API key or

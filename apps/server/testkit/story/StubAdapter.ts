@@ -42,6 +42,8 @@ export interface StoryProviderConfig {
   readonly prefersMessageReferences?: boolean;
   readonly backgroundTasksEndWithProcess?: true;
   readonly rollbackKeepsBackgroundWork?: true;
+  /** A rollback the provider did not confirm: the adapter drops the native session. */
+  readonly rollbackReplacesSession?: true;
   /** Commands the provider has when a turn starts, read as OpenCode reads its live list. */
   readonly commands?: ReadonlyArray<string>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
@@ -212,11 +214,17 @@ export const make = (input: {
         ensureThread: Effect.fn("Story.StubAdapter.ensureThread")(function* ({
           threadId,
           forceNewNativeThread,
+          existingProviderThread,
         }) {
           if (input.config.scriptEnsureThread) {
             yield* calls.suspend("ensureThread", { ...base, threadId });
           }
-          const thread = newProviderThread(threadId, now, null);
+          const minted = newProviderThread(threadId, now, null);
+          // As real adapters do when they reopen a thread whose session a rollback dropped.
+          const thread =
+            input.config.rollbackReplacesSession === true && existingProviderThread !== undefined
+              ? { ...minted, id: existingProviderThread.id }
+              : minted;
           return forceNewNativeThread === true && thread.nativeThreadRef !== null
             ? {
                 ...thread,
@@ -362,6 +370,9 @@ export const make = (input: {
                       ...rollback.providerThread,
                       ...(input.config.rollbackKeepsBackgroundWork === true
                         ? { rollbackKeptBackgroundWork: true as const }
+                        : {}),
+                      ...(input.config.rollbackReplacesSession === true
+                        ? { nativeThreadRef: null, status: "not_loaded" as const }
                         : {}),
                     },
                     messages: [],

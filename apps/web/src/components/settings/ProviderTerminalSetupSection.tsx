@@ -69,7 +69,7 @@ export function ProviderTerminalSetupSection({
     <>
       {setup === null ? null : (
         <SettingsRow title={setup.title} description={setup.description}>
-          <div className="grid gap-3 pb-3">
+          <div className="grid gap-3 pt-3 pb-3">
             <CommandBlock command={setup.command} />
             <div className="flex flex-wrap items-center gap-2">
               <Button

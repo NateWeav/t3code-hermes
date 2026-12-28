@@ -93,6 +93,13 @@ describe("welcomeSetupStep", () => {
     expect(step({ ...notInstalled, setup: { canInstall: false, canAuthenticate: true } })).toBe(
       "done",
     );
+    // Hermes has no installer or sign-in of its own in the app, and its server says so.
+    const hermes = {
+      driver: ProviderDriverKind.make("hermes"),
+      setup: { canInstall: false, canAuthenticate: false },
+    };
+    expect(step({ ...notInstalled, ...hermes })).toBe("terminalInstall");
+    expect(step({ ...signedOut, ...hermes })).toBe("terminalSignIn");
     // Claude Code and Codex report a missing sign-in. A failed check may be a working API key, so
     // it keeps its message; Antigravity verifies credentials only on first use.
     const unverified = {

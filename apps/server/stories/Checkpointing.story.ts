@@ -126,6 +126,34 @@ describe("Spec: Checkpoint Rollback & Conversation Rewind", () => {
     );
   });
 
+  it.effect("hands over the kept messages when a rewind replaced the native session", () => {
+    const replaces = Story.make({
+      name: "rollback-replaced-session",
+      providers: { codex: { driver: "codex", rollbackReplacesSession: true } },
+    });
+    const t1 = Thread.ref("rollback-replaced-session");
+    return replaces(
+      Story.runningTurn(t1, "kept"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t1, "discarded")),
+      Story.turnStarts(t1, "discarded"),
+      Story.emit(Provider.turnCompleted(t1)),
+
+      Story.when(Thread.rollback(t1, 1, { restoreFiles: false })),
+      Story.call(Provider.rollbackThread, { threadId: t1 }),
+      Story.succeed(Provider.rollbackThread),
+
+      Story.when(Thread.send(t1, "edited")),
+      Story.turnStarts(t1, /^(?![\s\S]*discarded)[\s\S]*kept[\s\S]*edited/),
+      Story.projection(t1, ({ contextHandoffs }) => {
+        assert.lengthOf(contextHandoffs, 1);
+        assert.equal(contextHandoffs[0]?.strategy, "full_thread_summary");
+        assert.deepEqual(contextHandoffs[0]?.coveredRunOrdinals, { from: 1, to: 1 });
+      }),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
   it.effect("resends an edited only message in a fresh session without an empty handoff", () => {
     const t1 = Thread.ref("rollback-edit-only-message");
     return Story.make({

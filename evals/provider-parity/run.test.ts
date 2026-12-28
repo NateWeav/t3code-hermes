@@ -10,6 +10,7 @@ import {
   compareLatency,
   diffCapabilities,
   latencyScore,
+  reliabilityScore,
   scoreScenario,
   stats,
   type Inventory,
@@ -309,8 +310,23 @@ describe("latency", () => {
   });
 });
 
+describe("reliability", () => {
+  it("counts a scenario that never passes, and ignores single samples", () => {
+    const live = (samples: number, passed: number) => ({
+      samples,
+      passed,
+      assertion: null,
+      failure: null,
+    });
+    assert.equal(
+      reliabilityScore({ live: [live(2, 2), live(2, 0), live(1, 0)], stack: undefined }),
+      50,
+    );
+  });
+});
+
 describe("parseReplayReport", () => {
-  it("reads scenario and driver from the replay test titles", () => {
+  it("reads scenario and driver from the replay test titles, and drops skipped ones", () => {
     const results = parseReplayReport({
       testResults: [
         {
@@ -324,6 +340,10 @@ describe("parseReplayReport", () => {
                 "runs thread_rollback/claudeAgent through OrchestratorV2 using deterministic replay",
               status: "failed",
               failureMessages: ["boom"],
+            },
+            {
+              title: "runs simple/claudeAgent through OrchestratorV2 using deterministic replay",
+              status: "skipped",
             },
             { title: "something else", status: "passed" },
           ],
@@ -341,6 +361,41 @@ describe("parseReplayReport", () => {
 });
 
 describe("buildScorecard", () => {
+  it("does not call an undeclared capability a gap once a scenario at parity shows it", () => {
+    const turns = (declared: boolean) => ({
+      turns: { supportsActiveSteering: declared, supportsQueuedMessages: declared },
+    });
+    const { capabilities } = buildScorecard({
+      manifest: [
+        {
+          name: "shared",
+          facet: "control",
+          hermes: { kind: "applicable" },
+          exercises: ["turns.supportsActiveSteering"],
+        },
+        {
+          name: "own",
+          facet: "control",
+          hermes: { kind: "applicable" },
+          exercises: ["turns.supportsQueuedMessages"],
+        },
+      ],
+      inventory: { ...inventory, capabilities: { hermes: turns(false), codex: turns(true) } },
+      replay,
+      live: [],
+      stack: null,
+      field: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    assert.deepEqual(
+      capabilities.behind.map((gap) => gap.path),
+      ["turns.supportsQueuedMessages"],
+    );
+    assert.deepEqual(capabilities.undeclared, [
+      { path: "turns.supportsActiveSteering", scenario: "shared" },
+    ]);
+  });
+
   it("puts a live pass waiting to be recorded ahead of fixes worth the same", () => {
     const card = buildScorecard({
       manifest: [

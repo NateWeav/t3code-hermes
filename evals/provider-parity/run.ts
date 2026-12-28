@@ -79,6 +79,7 @@ const replay = runReplays({
 
 const selected = argValue("--scenario")?.split(",");
 const liveScenarios = scored
+  .filter((scenario) => selected !== undefined || scenario.replayOnly === undefined)
   .flatMap(({ name, hermes }) =>
     hermes.kind === "applicable"
       ? [name]

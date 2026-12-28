@@ -28,6 +28,8 @@ export interface ParityScenario {
   readonly hermes: Applicability;
   /** Capability paths (`group.flag`) a passing run demonstrates. */
   readonly exercises?: ReadonlyArray<string>;
+  /** Why a live run cannot reach what it tests, so `--live` skips it unless `--scenario` names it. */
+  readonly replayOnly?: string;
 }
 
 const applicable = { kind: "applicable" } as const;
@@ -67,7 +69,12 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
     hermes: na("Replays a Claude SDK auth-error result frame."),
   },
   // The prompt is `simple`'s; only the reported failure class is under test.
-  { name: "usage_limit", facet: "turns", hermes: applicable },
+  {
+    name: "usage_limit",
+    facet: "turns",
+    hermes: applicable,
+    replayOnly: "Needs an account that is out of usage.",
+  },
   {
     name: "codex_model_reroute",
     facet: "turns",
@@ -119,6 +126,13 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
     name: "claude_auto_mode",
     facet: "approvals",
     hermes: twin("The prompt names Claude's Write tool; Hermes runs Auto as its dont_ask mode."),
+  },
+  {
+    name: "claude_auto_mode_blocked",
+    facet: "approvals",
+    hermes: na(
+      "Covers Claude Code's own auto mode refusing calls; under Auto, T3 allows every Hermes request itself.",
+    ),
   },
   {
     name: "claude_auto_mode_unavailable",

@@ -2,7 +2,6 @@ import { assert } from "@effect/vitest";
 import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
-import { assertTurnInterruptMidToolOutput } from "./shared_output.ts";
 
 function frameType(frame: unknown): string | undefined {
   return typeof frame === "object" && frame !== null && "type" in frame
@@ -46,11 +45,10 @@ function assertClaudeInterruptAfterToolUse(transcript: ProviderReplayTranscript)
   );
 }
 
-export function assertTurnInterruptMidToolClaudeOutput(
-  result: OrchestratorV2ScenarioResult,
+export function assertClaudeTurnInterruptMidToolDetails(
+  _result: OrchestratorV2ScenarioResult,
   transcript: ProviderReplayTranscript,
 ) {
   assert.equal(transcript.provider, "claudeAgent");
   assertClaudeInterruptAfterToolUse(transcript);
-  assertTurnInterruptMidToolOutput(result, transcript);
 }

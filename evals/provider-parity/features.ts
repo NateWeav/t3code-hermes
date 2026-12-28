@@ -307,7 +307,7 @@ export function renderFeatures(
       ? ["None."]
       : matrix.contradictions.map(
           ({ driver, claim, actual }) =>
-            `- ${name(driver)}: ${claim} ${actual ? "works, but the snapshot hides it from clients" : "is unavailable, but the snapshot lets clients offer it"}`,
+            `- ${name(driver)}: ${claim} ${actual ? "is supported, but the snapshot hides it from clients" : "is not supported, but the snapshot lets clients offer it"}`,
         )),
     "",
   );

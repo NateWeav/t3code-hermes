@@ -66,7 +66,8 @@ export function parseReplayReport(report: VitestJson): ReplayResults {
   for (const file of report.testResults) {
     for (const test of file.assertionResults) {
       const match = REPLAY_TITLE.exec(test.title);
-      if (match === null) continue;
+      // A name filter reports the scenarios it left out as skipped; they have no result.
+      if (match === null || (test.status !== "passed" && test.status !== "failed")) continue;
       const failure = test.failureMessages?.[0];
       results.set(`${match[1]}/${match[2]}`, {
         passed: test.status === "passed",

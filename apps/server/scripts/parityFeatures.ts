@@ -328,6 +328,8 @@ const readFacts = Effect.fn("parityFeatures.readFacts")(function* (
           ? {
               T3_ACP_ANTIGRAVITY: "1",
               T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL: "1",
+              // The driver refuses versions it no longer supports, and the mock has none to report.
+              T3_ACP_AGENT_VERSION: "",
               // Its text helper refuses a session id that is not a UUID.
               T3_ACP_SESSION_ID: "00000000-0000-4000-8000-000000000002",
             }

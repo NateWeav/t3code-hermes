@@ -50,6 +50,7 @@ import {
 import type { AtomCommandResult } from "./state/runtime.ts";
 import { type createServerEnvironmentAtoms, writeAgentMcpServerOff } from "./state/server.ts";
 import {
+  agentSourcesPastOffSwitch,
   canSkipAgentMcpServer,
   configOf,
   type EnvironmentMcpFailures,
@@ -289,19 +290,19 @@ function addedState(
   return { kind: "on" };
 }
 
+/** The agents that load this copy now. */
+const loadingSources = ({ agentNamesOff }: Pick<ToolCell, "agentNamesOff">, copy: AgentMcpServer) =>
+  agentNamesOff.includes(copy.name) ? agentSourcesPastOffSwitch(copy) : copy.sources;
+
 function agentState(
   environment: ToolsEnvironment,
   cell: Pick<ToolCell, "failures" | "copies" | "agentNamesOff">,
 ): MatrixState {
   const failed = failureState(cell.failures);
   if (failed !== null) return failed;
-  const on = cell.copies.filter(
-    (copy) => !cell.agentNamesOff.includes(copy.name) || !canSkipAgentMcpServer(copy),
-  );
+  const on = cell.copies.flatMap((copy) => loadingSources(cell, copy));
   if (on.length > 0) {
-    const sources = new Map(
-      on.flatMap((copy) => copy.sources).map((source) => [source.driver as string, source]),
-    );
+    const sources = new Map(on.map((source) => [source.driver as string, source]));
     return {
       kind: "found",
       agents: [...sources].map(([driver, { agent }]) => ({ driver, label: agent })),
@@ -1068,14 +1069,18 @@ export function toolRemovalCopy(
 export type ToolAddSource = Exclude<McpServerFormMode, { kind: "add" | "edit" }>;
 
 /**
- * What to add on these environments: a copy their own agents have, else what another environment
- * runs, else a copy found elsewhere. Null when T3 can't run any of them.
+ * What to add on these environments: a copy their own agents have, one they load before one turned
+ * off, else what another environment runs, else a copy found elsewhere. Null when T3 can't run any
+ * of them.
  */
 export function toolAddSource(
   row: ToolRow,
   environmentIds: ReadonlyArray<EnvironmentId>,
 ): ToolAddSource | null {
-  const usable = ({ copies }: ToolCell) => copies.find((copy) => copy.transport !== undefined);
+  const usable = (cell: ToolCell) => {
+    const copies = cell.copies.filter((copy) => copy.transport !== undefined);
+    return copies.find((copy) => loadingSources(cell, copy).length > 0) ?? copies[0];
+  };
   const there = row.cells
     .filter((cell) => environmentIds.includes(cell.environment.environmentId))
     .map(usable);

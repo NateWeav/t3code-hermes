@@ -449,16 +449,21 @@ function sortAgentMcpServers(
 }
 
 /**
- * Whether T3 can keep an agent from loading its own copy. Only Claude, Codex and Copilot sessions
- * apply the switch, and Codex splits config keys on every dot, so it can't name a server with one.
+ * The agents that load this copy while T3's off switch for its name is on. Only Claude, Codex and
+ * Copilot sessions apply it, and Codex splits config keys on every dot, so it can't name a server
+ * with one.
  */
-export const canSkipAgentMcpServer = ({ name, sources }: AgentMcpServer): boolean =>
-  sources.some(
+export const agentSourcesPastOffSwitch = ({ name, sources }: AgentMcpServer) =>
+  sources.filter(
     ({ driver }) =>
-      driver === "claudeAgent" ||
-      driver === "githubCopilot" ||
-      (driver === "codex" && !name.includes(".")),
+      driver !== "claudeAgent" &&
+      driver !== "githubCopilot" &&
+      (driver !== "codex" || name.includes(".")),
   );
+
+/** Whether T3 can keep an agent from loading its own copy. */
+export const canSkipAgentMcpServer = (server: AgentMcpServer): boolean =>
+  agentSourcesPastOffSwitch(server).length < server.sources.length;
 
 /** The filter's value for servers from every agent. */
 export const ALL_AGENTS = "all";

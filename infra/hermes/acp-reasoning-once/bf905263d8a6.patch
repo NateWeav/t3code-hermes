@@ -1,9 +1,9 @@
 diff --git a/gateway/run_turn_persistence.py b/gateway/run_turn_persistence.py
-index 5b1080a911..03feaa90b4 100644
+index 906c49c46b..ec8266ff98 100644
 --- a/gateway/run_turn_persistence.py
 +++ b/gateway/run_turn_persistence.py
-@@ -46,16 +46,6 @@ if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
- logger = logging.getLogger("gateway.run")
+@@ -50,16 +50,6 @@ logger = logging.getLogger("gateway.run")
+ _ENDED_SETUP_WRITE_WAIT_S = 5.0
  
  
 -def _acp_launch(runner, source) -> bool:
@@ -19,7 +19,7 @@ index 5b1080a911..03feaa90b4 100644
  class GatewayTurnPersistenceMixin:
      @staticmethod
      def _is_intentional_silence(agent_result, response) -> bool:
-@@ -222,10 +212,11 @@ class GatewayTurnPersistenceMixin:
+@@ -251,10 +241,11 @@ class GatewayTurnPersistenceMixin:
      def _show_reasoning_for_source(self, source) -> bool:
          """Whether ``show_reasoning`` is effectively on for this source's platform.
  

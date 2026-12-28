@@ -85,6 +85,11 @@
       "neededFor": "Subagents that answer inside the turn and can launch their own, as Claude's do. Without it, Hermes runs every subagent in the background, so its answer arrives in a later turn, and a subagent cannot launch another.",
       "versions": [
         {
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-editor-delegation/bf905263d8a6.patch"
+        },
+        {
           "file": "acp-editor-delegation/000940c75f14.patch",
           "hermesCommit": "000940c75f140e73488325142ee5f79228212fe1",
           "hermesCommitDate": "2026-12-25T18:29:13Z"
@@ -160,9 +165,9 @@
       "neededFor": "Fast Mode on Hermes models. Applying it also turns fast mode on for CLIProxyAPI endpoints in your Hermes config. Without it, the Fast Mode toggle does not appear.",
       "versions": [
         {
-          "hermesCommit": "0e8e42164063bf426af328ef94e2001dcaf9db1f",
-          "hermesCommitDate": "2026-11-18T11:40:34Z",
-          "file": "acp-fast-mode/0e8e42164063.patch"
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-fast-mode/bf905263d8a6.patch"
         }
       ]
     },
@@ -185,9 +190,9 @@
       "neededFor": "Hermes models that return reasoning text, with display.show_reasoning on. Without it, an ACP reply repeats the streamed reasoning as a code block, followed by a second copy of the reply.",
       "versions": [
         {
-          "hermesCommit": "da9c2bd62fa567ed0006866de022939ac14582cf",
-          "hermesCommitDate": "2026-11-18T00:18:16Z",
-          "file": "acp-reasoning-once/da9c2bd62fa5.patch"
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-reasoning-once/bf905263d8a6.patch"
         }
       ]
     },
@@ -231,6 +236,11 @@
       "neededFor": "Hermes asking you a clarifying question with choices you can pick from. Without it, Hermes's T3 sessions have no clarify tool, so it asks in its reply and you answer with a new message.",
       "versions": [
         {
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-editor-clarify/bf905263d8a6.patch"
+        },
+        {
           "hermesCommit": "ed5af249856f55241b3e25f670b7101242764bc4",
           "hermesCommitDate": "2026-12-19T09:10:31Z",
           "file": "acp-editor-clarify/ed5af249856f.patch"
@@ -262,6 +272,11 @@
       "title": "Live command output",
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
+        {
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-terminal-output/bf905263d8a6.patch"
+        },
         {
           "hermesCommit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
           "hermesCommitDate": "2026-12-23T19:06:19Z",
@@ -419,6 +434,11 @@
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
         {
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-command-approval/bf905263d8a6.patch"
+        },
+        {
           "hermesCommit": "e6b00677ca470da2426cb6e209d6041bed12b12d",
           "hermesCommitDate": "2026-12-26T17:39:18Z",
           "file": "acp-command-approval/e6b00677ca47.patch"
@@ -495,6 +515,11 @@
       "title": "Subagent models and follow-ups",
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
+        {
+          "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
+          "hermesCommitDate": "2026-12-28T11:48:43Z",
+          "file": "acp-subagent-model-continue/bf905263d8a6.patch"
+        },
         {
           "file": "acp-subagent-model-continue/000940c75f14.patch",
           "hermesCommit": "000940c75f140e73488325142ee5f79228212fe1",

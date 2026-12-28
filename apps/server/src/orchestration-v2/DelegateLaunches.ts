@@ -927,12 +927,16 @@ const make = Effect.gen(function* () {
       // restart only the current account's own exhausted windows can set a deadline.
       const awaitingProbe =
         restoring && (yield* instance?.snapshot.isAwaitingFirstCheck ?? Effect.succeed(false));
+      // A provider that publishes no usage could never show that a long limit has cleared. Decide it
+      // here only: a later failed usage read must not shorten a hold that real windows confirmed.
+      const uncheckable =
+        reset - at > 5 * 60_000 && current?.every(({ usageLimits }) => usageLimits === undefined);
       const hold: QuotaHold = {
         ...(restoring && { candidateUntil: reset }),
         ...(awaitingProbe && { probeUntil: Math.min(reset || Infinity, now + OBSERVATION_MS) }),
         auth: restoring ? undefined : auth,
         at,
-        reset: restoring ? 0 : reset,
+        reset: restoring ? 0 : uncheckable ? at + BACKOFF_MS : reset,
       };
       if (modelCooldown?.resetAt) {
         const { model, resetAt, windowId } = modelCooldown;

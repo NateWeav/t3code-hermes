@@ -584,7 +584,7 @@ it.effect("terminalizes a process-bound claim when success settlement fails", ()
   }).pipe(Effect.provide(Layer.fresh(layerPersistence))),
 );
 
-it.effect("an endpoint without usage windows holds delegates for a cooldown, not for days", () =>
+it.effect("a provider without usage windows holds delegates for a cooldown, not for days", () =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
     const checkedAt = DateTime.formatIso(now);
@@ -606,12 +606,13 @@ it.effect("an endpoint without usage windows holds delegates for a cooldown, not
     const endpoint = provider("endpoint", { status: "unknown", endpoint: origin });
     const cooling = provider("cooling", { status: "unknown", endpoint: origin });
     const direct = provider("direct", { status: "authenticated", email: "user@example.test" });
+    const { usageLimits: _, ...unmetered } = provider("unmetered", { status: "authenticated" });
     const layerReports = Layer.effect(
       ProviderRegistry.ProviderRegistry,
       Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
         ProviderRegistry.ProviderRegistry.of({
           ...empty,
-          getProviders: Effect.succeed([endpoint, cooling, direct]),
+          getProviders: Effect.succeed([endpoint, unmetered, cooling, direct]),
         }),
       ),
     ).pipe(Layer.provide(ProviderRegistry.layerEmpty));
@@ -620,6 +621,7 @@ it.effect("an endpoint without usage windows holds delegates for a cooldown, not
       const started: string[] = [];
       for (const [{ instanceId }, reset] of [
         [endpoint, { days: 3 }],
+        [unmetered, { days: 3 }],
         [cooling, { minutes: 1 }],
         [direct, { days: 3 }],
       ] as const) {
@@ -655,15 +657,15 @@ it.effect("an endpoint without usage windows holds delegates for a cooldown, not
       yield* TestClock.adjust(1_999);
       assert.deepEqual(started, []);
       yield* TestClock.adjust(1);
-      assert.deepEqual(started, ["endpoint"]);
+      assert.deepEqual(started, ["endpoint", "unmetered"]);
       yield* TestClock.adjust(60_000 - 2_000 - 1);
-      assert.deepEqual(started, ["endpoint"]);
+      assert.deepEqual(started, ["endpoint", "unmetered"]);
       yield* TestClock.adjust(1);
-      assert.deepEqual(started, ["endpoint", "cooling"]);
+      assert.deepEqual(started, ["endpoint", "unmetered", "cooling"]);
       yield* TestClock.adjust(3 * 86_400_000 - 60_000 - 1);
-      assert.deepEqual(started, ["endpoint", "cooling"]);
+      assert.deepEqual(started, ["endpoint", "unmetered", "cooling"]);
       yield* TestClock.adjust(1);
-      assert.deepEqual(started, ["endpoint", "cooling", "direct"]);
+      assert.deepEqual(started, ["endpoint", "unmetered", "cooling", "direct"]);
     }).pipe(
       Effect.provide(
         DelegateLaunches.layer.pipe(

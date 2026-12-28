@@ -14081,6 +14081,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }));
                 }
                 if (preserveBufferedContinuation) return wasRequested;
+                if (!isContinuationTurn) wokenBeforeExitReport = new Set();
                 yield* Ref.update(continuationGeneration, (value) => value + 1);
                 yield* Ref.set(continuationRequested, false);
                 yield* Ref.set(unassignedEndedDetachedAwaitedIds, new Set());

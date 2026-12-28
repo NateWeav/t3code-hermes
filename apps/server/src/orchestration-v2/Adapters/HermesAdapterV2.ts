@@ -29,6 +29,11 @@ import {
 } from "../../hermes/hermesFastMode.ts";
 import { applyHermesReasoningSelection } from "../../hermes/hermesReasoningOptions.ts";
 import { hermesReopenFollowsLaunch } from "../../hermes/hermesPatches.ts";
+import {
+  hasHermesSkillMention,
+  invokeHermesSkills,
+  readHermesComposerSkills,
+} from "../../hermes/hermesComposerSkills.ts";
 import type { HermesReasoningLevel } from "../../hermes/hermesReasoning.ts";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
@@ -255,6 +260,13 @@ export function makeHermesAcpAdapterFlavor(
     driver: HERMES_PROVIDER,
     runtimeHarness: "Hermes",
     capabilities: HermesProviderCapabilitiesV2,
+    rewriteUserText: (text, { inlineContextLength, runtimePolicy }) =>
+      hasHermesSkillMention(text)
+        ? readHermesComposerSkills({
+            environment: options.environment,
+            cwd: runtimePolicy.cwd,
+          }).pipe(Effect.map((skills) => invokeHermesSkills(text, skills, inlineContextLength)))
+        : Effect.succeed(text),
     // Hermes takes image blocks whatever its handshake advertises.
     supportsImagePrompts: true,
     // Hermes with `acp-terminal-output` streams a running command's output as `_meta.terminal_output`,

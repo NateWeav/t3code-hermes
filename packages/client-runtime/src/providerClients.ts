@@ -70,6 +70,7 @@ export const providerClients = makeProviderClientRegistry([
     label: "Hermes",
     badgeLabel: "Early Access",
     settingsSchema: HermesSettings,
+    nativeCommandsShadowSkills: true,
   },
   openCodeClient,
   copilotClient,

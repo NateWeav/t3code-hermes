@@ -1,4 +1,21 @@
-# Browse what Hermes has learned
+# Hermes skills
+
+## Use a skill in a message
+
+In a Hermes thread, type `$` or `/` and pick a skill. Hermes loads it before it starts on your
+message. You can name several skills, anywhere in the text, and in a message that steers a running
+turn.
+
+The menu lists the skills of the Hermes instance you selected, so instances with different
+`HERMES_HOME` folders offer different skills. It includes folders set in `skills.external_dirs` and
+`skills.create_dir`, and leaves out skills you turned off with `hermes skills`. Changes to the library appear
+within a few minutes, without a restart.
+
+Skills in a project's `.hermes/skills` or `.agents/skills` appear once Hermes trusts that project:
+run `hermes skills trust` in its folder. Trust applies to one folder, so a Git worktree needs its
+own.
+
+## Browse what Hermes has learned
 
 Hermes saves reusable procedures as skills and improves them as it works. Open the clock button in
 web or desktop's sidebar, then **Skills**. On mobile, open **Settings → Hermes → Skills** and choose

@@ -14,6 +14,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../../config.ts";
 import { prefetchHermesReleaseTag } from "../../hermes/hermesFastUpdate.ts";
+import { readHermesComposerSkills } from "../../hermes/hermesComposerSkills.ts";
 import { HERMES_UPDATE_LOCK_KEY, resolveHermesGitCheckout } from "../../hermes/hermesPatches.ts";
 import { applyHermesT3SubagentsOnly } from "../../hermes/hermesSubagentsConfig.ts";
 import { makeHermesTextGeneration } from "../../textGeneration/HermesTextGeneration.ts";
@@ -264,6 +265,17 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       accentColor,
       enabled,
       snapshot,
+      snapshotForCwd: (cwd) =>
+        enabled
+          ? Effect.zipWith(
+              snapshot.getSnapshot,
+              readHermesComposerSkills({ environment: processEnv, cwd }),
+              (machineSnapshot, skills) => ({
+                ...machineSnapshot,
+                skills: skills.map(({ skill }) => skill),
+              }),
+            )
+          : snapshot.getSnapshot,
       orchestrationAdapter: {
         ...orchestrationAdapter,
         openSession: (sessionInput) =>

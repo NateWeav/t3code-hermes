@@ -69,7 +69,7 @@ describe("writeHermesT3SubagentsOnly", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("leaves missing, unreadable, unparseable and string-valued configs alone", () =>
+  it.effect("leaves missing, unreadable, unparseable, empty and string-valued configs alone", () =>
     Effect.gen(function* () {
       const missing = yield* withConfig(null);
       yield* writeHermesT3SubagentsOnly({ configFile: missing.configFile, enabled: false });
@@ -94,9 +94,13 @@ describe("writeHermesT3SubagentsOnly", () => {
       assert.strictEqual(unreadableOutcome._tag, "readFailed");
       assert.strictEqual(yield* unreadable.read, "model:\n  default: gpt-6.1-sol\n");
 
-      const empty = yield* withConfig("agent:\n");
-      yield* writeHermesT3SubagentsOnly({ configFile: empty.configFile, enabled: true });
-      assert.include(yield* empty.read, "- delegation # managed by T3 Code");
+      const emptyAgent = "# mine\nagent:\n  # max_turns: 80\n";
+      const empty = yield* withConfig(emptyAgent);
+      assert.deepStrictEqual(
+        yield* writeHermesT3SubagentsOnly({ configFile: empty.configFile, enabled: true }),
+        { _tag: "unsupported" },
+      );
+      assert.strictEqual(yield* empty.read, emptyAgent);
 
       const scalar = yield* withConfig("agent:\n  disabled_toolsets: web, memory\n");
       assert.deepStrictEqual(

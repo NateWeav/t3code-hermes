@@ -70,11 +70,15 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
   }
 
   const { contents } = document;
-  if (contents !== null && !isMap(contents)) return { _tag: "unsupported" } as const;
   const agent = document.getIn(["agent"], true);
-  // `agent:` with nothing under it cannot take a child until the empty value is gone.
-  if (isScalar(agent) && agent.value === null) document.deleteIn(["agent"]);
-  else if (agent !== undefined && !isMap(agent)) return { _tag: "unsupported" } as const;
+  // An `agent` with nothing in it is left alone too: filling and later pruning it loses the
+  // user's key and the comments around it.
+  if (
+    (contents !== null && !isMap(contents)) ||
+    (agent !== undefined && !(isMap(agent) && agent.items.length > 0))
+  ) {
+    return { _tag: input.enabled ? "unsupported" : "unchanged" } as const;
+  }
 
   const list = document.getIn(PATH, true);
   if (list !== undefined && list !== null && !isSeq(list)) return { _tag: "unsupported" } as const;

@@ -46,4 +46,6 @@ approval.
 - It applies from the next Hermes session. A conversation already in progress keeps the tools it
   started with.
 - A config file that cannot be read is never overwritten. If `agent.disabled_toolsets` is written as
-  a single line of text instead of a list, T3 Code leaves it alone.
+  a single line of text instead of a list, or `agent:` is there with nothing set under it, T3 Code
+  leaves the file alone and the setting has no effect. Make it a list, or delete the empty `agent:`
+  line, then turn the setting off and on again.

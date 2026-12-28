@@ -41,7 +41,12 @@ it.layer(NodeServices.layer)("Hermes composer skills", (it) => {
       yield* skill("a/skills/ops/mac", "mac", "platforms: [macos]\n");
       yield* skill("a/skills/one/twin", "twin");
       yield* skill("a/skills/two/twin", "twin", "version: 2\n");
+      yield* skill("a/skills/top", "top");
+      yield* skill("a/skills/ops/release", "ship");
       yield* skill("shared/extra", "extra");
+      yield* skill("shared/nested/top", "top");
+      yield* skill("shared/nested/ship", "ship");
+      yield* skill("repo/.hermes/skills/ops/release", "publish");
       yield* skill("shared/deploy", "deploy");
       yield* skill("repo/.hermes/skills/deploy", "deploy");
       yield* write("repo/.git", "gitdir: elsewhere");
@@ -55,23 +60,32 @@ it.layer(NodeServices.layer)("Hermes composer skills", (it) => {
       yield* config("");
 
       const picks = (skills: Effect.Success<ReturnType<typeof list>>) =>
-        skills.map(({ skill, loadName }) => [skill.name, loadName, skill.description]);
+        skills.map(({ skill, loadName }) => [skill.name, loadName, skill.description]).toSorted();
       const inherited = [
         ["extra", "extra", "From shared/extra"],
-        ["one-twin", "one/twin", "From a/skills/one/twin"],
+        ["one-twin", "./one/twin", "From a/skills/one/twin"],
         ["release-notes-v1-2", "Release Notes v1.2", "From a/skills/ops/notes"],
-        ["two-twin", "two/twin", "From a/skills/two/twin"],
+        ["top", "./top", "From a/skills/top"],
+        ["two-twin", "./two/twin", "From a/skills/two/twin"],
       ];
-      expect(picks(yield* list("a", "repo/src"))).toEqual([
-        ["deploy", "ops/deploy", "From a/skills/ops/deploy"],
-        ...inherited,
-      ]);
+      expect(picks(yield* list("a", "repo/src"))).toEqual(
+        [
+          ["deploy", "./ops/deploy", "From a/skills/ops/deploy"],
+          ["ship", "./ops/release", "From a/skills/ops/release"],
+          ...inherited,
+        ].toSorted(),
+      );
       yield* config("~/repo");
       const trusted = yield* list("a", "repo/src");
-      expect(picks(trusted)).toEqual([
-        ["deploy", "deploy", "From repo/.hermes/skills/deploy"],
-        ...inherited,
-      ]);
+      expect(picks(trusted)).toEqual(
+        [
+          ["deploy", "deploy", "From repo/.hermes/skills/deploy"],
+          ["publish", "publish", "From repo/.hermes/skills/ops/release"],
+          // The project skill at `ops/release` would answer that path.
+          ["ship", "ship", "From a/skills/ops/release"],
+          ...inherited,
+        ].toSorted(),
+      );
       expect(trusted[0]?.skill).toEqual({
         name: "deploy",
         path: "hermes://skill/deploy",

@@ -17,9 +17,14 @@ import { readHermesSkillHeaders } from "./hermesSkillsState.ts";
 
 export interface HermesComposerSkill {
   readonly skill: ServerProviderSkill;
-  /** What Hermes's `skill_view` takes: the declared name, or the path when two skills share it. */
+  /** What Hermes's `skill_view` takes to load this skill: its declared name or its `./path`. */
   readonly loadName: string;
 }
+
+type FoundSkill = Awaited<ReturnType<typeof readHermesSkillHeaders>>["headers"][number] & {
+  readonly scope: string;
+  readonly tier: number;
+};
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -119,8 +124,7 @@ async function readSkills(
     [config["disabled"], platformDisabled["local"], platformDisabled["acp"]].flatMap(stringList),
   );
 
-  // Hermes's precedence: a name in an earlier tier hides it in later ones, and two skills sharing a
-  // name inside one tier load only by path.
+  // Hermes's precedence: a name in an earlier tier hides it in later ones.
   const tiers = [
     {
       scope: "project",
@@ -134,56 +138,63 @@ async function readSkills(
     { scope: "user", directories: stringList(config["external_dirs"]).map(configuredDirectory) },
   ];
   const scanned = new Set<string>();
-  const claimed = new Set<string>();
-  const offeredFromLibrary = new Map<string, { entry: HermesComposerSkill; path: string }>();
+  const found: Array<FoundSkill> = [];
+  for (const [tier, { scope, directories }] of tiers.entries()) {
+    for (const root of await realDirectories(directories)) {
+      if (scanned.has(root)) continue;
+      scanned.add(root);
+      const { headers } = await readHermesSkillHeaders(root).catch(() => ({ headers: [] }));
+      for (const header of headers) found.push({ ...header, scope, tier });
+    }
+  }
+  // `skill_view` matches a declared name, a folder name, or a path; `./path` matches only the path.
+  const answering = new Map<string, Array<FoundSkill>>();
+  for (const entry of found) {
+    const { name, path } = entry.skill;
+    for (const key of new Set([name, NodePath.posix.basename(path), path, `./${path}`])) {
+      const entries = answering.get(key);
+      if (entries) entries.push(entry);
+      else answering.set(key, [entry]);
+    }
+  }
+
   const skills = new Map<string, HermesComposerSkill>();
-  for (const { scope, directories } of tiers) {
-    const roots = new Set(await realDirectories(directories)).difference(scanned);
-    const headers = (
-      await Promise.all(
-        Array.from(roots, async (root) => {
-          scanned.add(root);
-          const { headers } = await readHermesSkillHeaders(root).catch(() => ({ headers: [] }));
-          return headers;
-        }),
-      )
-    ).flat();
-    // Hermes 0.21 refuses a name that library folders share instead of applying the precedence.
-    for (const { skill } of headers) {
-      const winner = offeredFromLibrary.get(skill.name);
-      if (winner) skills.set(winner.entry.skill.name, { ...winner.entry, loadName: winner.path });
+  for (const entry of found) {
+    const { skill, platforms, scope, tier } = entry;
+    const rivals = (key: string) => (answering.get(key) ?? []).filter((other) => other !== entry);
+    const namesakes = rivals(skill.name).filter((other) => other.skill.name === skill.name);
+    if (namesakes.some((other) => other.tier < tier)) continue;
+    // Never a key that loads another skill. One without rivals also suits Hermes 0.21, which
+    // refuses a key that several library folders answer.
+    const keys = [skill.name, `./${skill.path}`].filter((key) =>
+      rivals(key).every((other) => other.tier > tier),
+    );
+    const loadName = keys.find((key) => rivals(key).length === 0) ?? keys[0];
+    const label = namesakes.some((other) => other.tier === tier) ? skill.path : skill.name;
+    const name = mentionName(label) ?? mentionName(NodePath.posix.basename(skill.path));
+    if (
+      loadName === undefined ||
+      name === null ||
+      skills.has(name) ||
+      disabled.has(skill.name) ||
+      disabled.has(label) ||
+      !runsOnPlatform(platforms, platform)
+    ) {
+      continue;
     }
-    const found = headers.filter(({ skill }) => !claimed.has(skill.name));
-    const copies = Map.groupBy(found, ({ skill }) => skill.name);
-    for (const { skill, platforms } of found) {
-      claimed.add(skill.name);
-      const loadName = copies.get(skill.name)?.length === 1 ? skill.name : skill.path;
-      const name = mentionName(loadName) ?? mentionName(NodePath.posix.basename(skill.path));
-      if (
-        name === null ||
-        skills.has(name) ||
-        disabled.has(skill.name) ||
-        disabled.has(loadName) ||
-        !runsOnPlatform(platforms, platform)
-      ) {
-        continue;
-      }
-      const description = skill.description.trim();
-      const entry: HermesComposerSkill = {
-        loadName,
-        skill: {
-          name,
-          // Not a file path, which would let clients fetch the skill's contents.
-          path: `hermes://skill/${encodeURIComponent(loadName)}`,
-          scope,
-          enabled: true,
-          ...(name === loadName ? {} : { displayName: loadName }),
-          ...(description ? { description } : {}),
-        },
-      };
-      skills.set(name, entry);
-      if (scope === "user") offeredFromLibrary.set(skill.name, { entry, path: skill.path });
-    }
+    const description = skill.description.trim();
+    skills.set(name, {
+      loadName,
+      skill: {
+        name,
+        // Not a file path, which would let clients fetch the skill's contents.
+        path: `hermes://skill/${encodeURIComponent(label)}`,
+        scope,
+        enabled: true,
+        ...(name === label ? {} : { displayName: label }),
+        ...(description ? { description } : {}),
+      },
+    });
   }
   return [...skills.values()].sort((a, b) => a.skill.name.localeCompare(b.skill.name));
 }

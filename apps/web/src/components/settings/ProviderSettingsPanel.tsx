@@ -1116,8 +1116,6 @@ function ProviderInstanceEntry({
         enabled={enabled}
         readOnly={readOnly}
       />
-    ) : readOnly ? (
-      keyRow
     ) : terminalSetup !== undefined ? (
       <ProviderTerminalSetupSection
         key={`${environmentId}:${instanceId}`}
@@ -1127,6 +1125,8 @@ function ProviderInstanceEntry({
         name={setupProps.displayName}
         setup={terminalSetup}
       />
+    ) : readOnly ? (
+      keyRow
     ) : liveProvider?.setup?.canInstall ? (
       // The server offers install only for the default command, so no binary path is custom here.
       <ProviderSetupSection {...setupProps} signInKey={signInKey} keyRow={keyRow} />

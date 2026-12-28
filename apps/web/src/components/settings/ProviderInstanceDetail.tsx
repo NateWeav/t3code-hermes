@@ -270,9 +270,9 @@ export function ProviderInstanceDetail({
   const strongAdvisory = view.hasCompatibilityWarning || isReinstall;
   // The account rows below offer the install or the sign-in.
   const fixedByAccountRow =
-    !readOnly &&
-    provider !== undefined &&
-    (setsUpInAccount ||
+    setsUpInAccount ||
+    (!readOnly &&
+      provider !== undefined &&
       (provider.installed
         ? provider.auth.status === "unauthenticated" && canManageProviderAccount(provider)
         : provider.setup?.canInstall === true));

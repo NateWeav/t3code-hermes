@@ -484,7 +484,7 @@ mcp_servers:
   ]);
 });
 
-it.effect("reads the default Hermes home and each instance's, skipping unusable configs", () =>
+it.effect("reads each enabled Hermes instance's home, skipping unusable configs", () =>
   Effect.gen(function* () {
     const hermes = (home?: string) => ({
       driver: ProviderDriverKind.make("hermes"),
@@ -503,11 +503,13 @@ it.effect("reads the default Hermes home and each instance's, skipping unusable 
           [ProviderInstanceId.make("hermes_missing")]: hermes("~/missing"),
           [ProviderInstanceId.make("hermes_malformed")]: hermes("~/malformed"),
           [ProviderInstanceId.make("hermes_huge")]: hermes("~/huge"),
+          [ProviderInstanceId.make("hermes_off")]: { ...hermes("~/off"), enabled: false },
         },
       }),
       {
         ".hermes/config.yaml": servers("default-home"),
         "work/config.yaml": servers("work-home"),
+        "off/config.yaml": servers("off-home"),
         "malformed/config.yaml": `${servers("malformed")}model: [unclosed\n`,
         "huge/config.yaml": `${servers("huge")}#${"x".repeat(512 * 1024)}\n`,
         ".kiro/settings/mcp.json": JSON.stringify({ mcpServers: { kiro: { command: "echo" } } }),

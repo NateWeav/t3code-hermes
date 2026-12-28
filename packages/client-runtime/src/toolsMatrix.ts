@@ -50,6 +50,7 @@ import {
 import type { AtomCommandResult } from "./state/runtime.ts";
 import { type createServerEnvironmentAtoms, writeAgentMcpServerOff } from "./state/server.ts";
 import {
+  canSkipAgentMcpServer,
   configOf,
   type EnvironmentMcpFailures,
   GATEWAY_OFF_MESSAGES,
@@ -294,7 +295,9 @@ function agentState(
 ): MatrixState {
   const failed = failureState(cell.failures);
   if (failed !== null) return failed;
-  const on = cell.copies.filter((copy) => !cell.agentNamesOff.includes(copy.name));
+  const on = cell.copies.filter(
+    (copy) => !cell.agentNamesOff.includes(copy.name) || !canSkipAgentMcpServer(copy),
+  );
   if (on.length > 0) {
     const sources = new Map(
       on.flatMap((copy) => copy.sources).map((source) => [source.driver as string, source]),
@@ -739,19 +742,8 @@ const agentLock = (environment: ToolsEnvironment, projectSelected: boolean): Too
   scopeLock(projectSelected) ??
   managedLock(environment, "disabledAgentMcpServers");
 
-/**
- * Whether T3 can keep agents from loading their own copy. Only Claude, Codex and Copilot sessions
- * apply the switch, and Codex splits config keys on every dot, so it can't name a server with one.
- */
 const canTurnCopyOff = ({ settings }: ToolsEnvironment, copy: AgentMcpServer) =>
-  settings !== null &&
-  !isT3McpServer(settings, copy.name) &&
-  copy.sources.some(
-    ({ driver }) =>
-      driver === "claudeAgent" ||
-      driver === "githubCopilot" ||
-      (driver === "codex" && !copy.name.includes(".")),
-  );
+  settings !== null && !isT3McpServer(settings, copy.name) && canSkipAgentMcpServer(copy);
 
 export type ToolAction =
   | "sign-in"
@@ -824,7 +816,7 @@ export function toolCellActions(
       toolAddSource(row, [environment.environmentId]) !== null;
     const primary: ToolAction | null = session
       ? "session-sign-in"
-      : agentAction === "agent-on"
+      : agentAction === "agent-on" && state.kind !== "found"
         ? "agent-on"
         : canAdd && state.kind !== "unknown"
           ? "add"

@@ -26,6 +26,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
 import { parseDocument } from "yaml";
@@ -307,13 +308,16 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
   const path = yield* Path.Path;
   const home = yield* HostProcess.HomeDirectory;
   const env = yield* HostProcess.Environment;
+  const windows = yield* HostProcess.isWindows;
   const dir = (variable: string, fallback: string) => {
     const value = env[variable]?.trim();
     return value === undefined || value.length === 0 ? path.join(home, fallback) : value;
   };
   // An instance's own environment can move its home, as it does when T3 starts the agent.
   const variable = (instance: ProviderInstanceConfig, name: string) => {
-    const value = instance.environment?.findLast((entry) => entry.name === name)?.value;
+    const value = instance.environment?.findLast(
+      (entry) => (windows ? entry.name.toUpperCase() : entry.name) === name,
+    )?.value;
     return (
       (typeof value === "string" ? expandHomeVariable(name, value, home) : env[name])?.trim() ?? ""
     );
@@ -353,12 +357,12 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
       (instance) => variable(instance, "COPILOT_HOME") || copilotHome,
     ),
   ].map((folder) => path.join(folder, "mcp-config.json"));
-  const hermesFiles = [
-    resolveHermesHome(env, home),
-    ...enabledInstances(providerInstances, "hermes").map((instance) =>
+  const hermesFiles = enabledInstances(providerInstances, "hermes").map((instance) =>
+    path.join(
       resolveHermesHome({ HERMES_HOME: variable(instance, "HERMES_HOME") }, home),
+      "config.yaml",
     ),
-  ].map((folder) => path.join(folder, "config.yaml"));
+  );
   const unique = (files: Array<string>) => [...new Set(files)];
   const files: ReadonlyArray<ConfigFile> = [
     ...unique(claudeFiles).map((file) => ({
@@ -449,7 +453,7 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
   const list = Effect.fn("AgentMcpServers.list")(function* () {
     // The instances the registry runs, project-enabled ones included. Unreadable settings name
-    // no Claude or Codex instance, so no file of theirs is offered.
+    // no Claude, Codex or Hermes instance, so no file of theirs is offered.
     const providerInstances = yield* serverSettings.getSettings.pipe(
       Effect.map(deriveProviderInstanceConfigMap),
       Effect.orElseSucceed((): ProviderInstanceConfigMap => ({})),
@@ -462,6 +466,15 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(AgentMcpServers, make);
+
+/** The file's text, or "" past `maxBytes`. The limit holds for a file that grows meanwhile. */
+const readAtMost = (fs: FileSystem.FileSystem, file: string, maxBytes: number) =>
+  Stream.runCollect(fs.stream(file, { bytesToRead: maxBytes + 1 })).pipe(
+    Effect.map((chunks) => {
+      const bytes = Buffer.concat(chunks);
+      return bytes.byteLength > maxBytes ? "" : bytes.toString("utf8");
+    }),
+  );
 
 const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
   fs: FileSystem.FileSystem,
@@ -480,11 +493,11 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
     }
   >();
   for (const config of yield* configFiles(providerInstances)) {
-    if (config.maxBytes !== undefined) {
-      const info = yield* fs.stat(config.path).pipe(Effect.option);
-      if (Option.isNone(info) || Number(info.value.size) > config.maxBytes) continue;
-    }
-    const text = yield* fs.readFileString(config.path).pipe(Effect.option);
+    const text = yield* (
+      config.maxBytes === undefined
+        ? fs.readFileString(config.path)
+        : readAtMost(fs, config.path, config.maxBytes)
+    ).pipe(Effect.option);
     if (Option.isNone(text)) continue;
     // A file the agent itself couldn't read either names nothing worth offering.
     const servers = yield* Effect.try({

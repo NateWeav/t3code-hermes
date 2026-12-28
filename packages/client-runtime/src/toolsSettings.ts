@@ -448,6 +448,18 @@ function sortAgentMcpServers(
   );
 }
 
+/**
+ * Whether T3 can keep an agent from loading its own copy. Only Claude, Codex and Copilot sessions
+ * apply the switch, and Codex splits config keys on every dot, so it can't name a server with one.
+ */
+export const canSkipAgentMcpServer = ({ name, sources }: AgentMcpServer): boolean =>
+  sources.some(
+    ({ driver }) =>
+      driver === "claudeAgent" ||
+      driver === "githubCopilot" ||
+      (driver === "codex" && !name.includes(".")),
+  );
+
 /** The filter's value for servers from every agent. */
 export const ALL_AGENTS = "all";
 
@@ -470,8 +482,9 @@ export function agentMcpServerList(
   ];
   // An agent whose servers are gone falls back to all of them.
   const shown = agents.some((source) => source.driver === agentFilter) ? agentFilter : ALL_AGENTS;
-  // A disabled server may come from a file T3 doesn't read, such as a plugin's.
-  const found = new Set((servers ?? []).map((server) => server.name));
+  // A disabled server may come from a file T3 doesn't read, such as a plugin's, and a copy the
+  // switch can't reach isn't the disabled one.
+  const found = new Set((servers ?? []).filter(canSkipAgentMcpServer).map(({ name }) => name));
   return {
     agents,
     shown,

@@ -269,6 +269,27 @@ describe("tools matrix", () => {
     expect(targets(back, { ...draft, url: "https://new.example" }).complete).toBe(false);
   });
 
+  it("still shows and offers a copy the off switch can't reach", () => {
+    const hermes = {
+      ...copy("notes"),
+      sources: [{ agent: "Hermes", driver: "hermes" as never, file: "~/.hermes/config.yaml" }],
+    };
+    const here = environment(
+      "a",
+      { disabledAgentMcpServers: ["notes"] },
+      { agents: read({ servers: [hermes] }) },
+    );
+    const row = buildToolRows([here], [], null).find(({ key }) => key === "notes")!;
+    expect(row.cells[0]!.state).toEqual({
+      kind: "found",
+      agents: [{ driver: "hermes", label: "Hermes" }],
+    });
+    expect(toolCellActions(row, row.cells[0]!, false)).toMatchObject({
+      primary: "add",
+      menu: ["agent-on"],
+    });
+  });
+
   it("turns off every spelling of a name on a server that takes the whole list", async () => {
     const legacy = environment(
       "a",

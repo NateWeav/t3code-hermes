@@ -63,6 +63,7 @@ import {
   GATEWAY_OFF_MESSAGES,
   gatewayOffImpact,
   groupMcpServers,
+  canSkipAgentMcpServer,
   isAgentMcpServerInT3,
   MCP_SERVER_GROUP_LABELS,
   mcpFailureKey,
@@ -1167,7 +1168,8 @@ function AgentMcpServerRows({
         {servers.map((server, index) => {
           const added = isAgentMcpServerInT3(server, configs);
           const unsupported = server.transport === undefined;
-          const off = isAgentMcpServerOff(ownSettings, server.name);
+          const off =
+            isAgentMcpServerOff(ownSettings, server.name) && canSkipAgentMcpServer(server);
           const quiet = added || unsupported || off;
           const compactSources = formatAgentSourcesCompact(server.sources);
           const detailSources = formatAgentSourcesDetail(server.sources);

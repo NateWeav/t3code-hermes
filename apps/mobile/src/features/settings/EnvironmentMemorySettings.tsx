@@ -1,9 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  HINDSIGHT_KEY_NEEDS_SERVER,
+  HINDSIGHT_KEY_REMOVED,
+  hindsightKeyPatch,
+  hindsightKeyRemoved,
+} from "@t3tools/client-runtime/state/hindsight";
+import {
   describeHindsightSettings,
   type HindsightSettingsPatch,
 } from "@t3tools/client-runtime/state/hindsight-stores";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -26,6 +33,7 @@ export function EnvironmentMemorySettings({
 }: {
   readonly environmentId: EnvironmentId;
 }) {
+  const m = useMessages();
   const saved = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.integrations
     .hindsight;
   const banksQuery = useEnvironmentQuery(
@@ -38,6 +46,7 @@ export function EnvironmentMemorySettings({
   const [bankDraft, setBankDraft] = useState<string | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [keyRemoved, setKeyRemoved] = useState(false);
 
   if (saved === undefined) return null;
 
@@ -53,6 +62,7 @@ export function EnvironmentMemorySettings({
         input: { patch: { integrations: { hindsight: patch } } },
       });
       if (result._tag === "Success") {
+        setKeyRemoved(hindsightKeyRemoved(saved, patch, result.value.integrations.hindsight));
         setUrlDraft(null);
         setBankDraft(null);
         setApiKeyDraft("");
@@ -65,6 +75,18 @@ export function EnvironmentMemorySettings({
   const commit = (field: "baseUrl" | "defaultBank", draft: string | null, current: string) => {
     if (draft !== null && draft.trim() !== current) void save({ [field]: draft.trim() });
   };
+
+  const apiKey = apiKeyDraft.trim();
+  const keyPatch =
+    apiKey === ""
+      ? null
+      : hindsightKeyPatch({ saved, banks: banksQuery.data, apiKey, typedUrl: urlDraft });
+  const keyNote =
+    apiKey !== "" && keyPatch === null
+      ? HINDSIGHT_KEY_NEEDS_SERVER
+      : keyRemoved && !hasSavedKey
+        ? HINDSIGHT_KEY_REMOVED
+        : null;
 
   return (
     <SettingsSection title="Memory">
@@ -114,11 +136,13 @@ export function EnvironmentMemorySettings({
             editable={editable}
             className={`${INPUT_CLASS} flex-1`}
           />
-          {apiKeyDraft.trim().length > 0 ? (
+          {apiKey !== "" ? (
             <MemoryButton
               label="Save"
-              disabled={!editable}
-              onPress={() => void save({ apiKey: apiKeyDraft.trim() })}
+              disabled={!editable || keyPatch === null}
+              onPress={() => {
+                if (keyPatch !== null) void save(keyPatch);
+              }}
             />
           ) : hasSavedKey ? (
             <MemoryButton
@@ -128,6 +152,9 @@ export function EnvironmentMemorySettings({
             />
           ) : null}
         </View>
+        {keyNote === null ? null : (
+          <Text className="text-sm text-foreground-muted">{m(keyNote)}</Text>
+        )}
         {view.resetLabel === null ? null : (
           <MemoryButton
             label={view.resetLabel}

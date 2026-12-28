@@ -13047,5 +13047,7 @@
   "2da10feda785e931": "Inte inloggad",
   "11935d5dd5e3ca4f": "Den installerade versionen har begränsat stöd.",
   "59d84325450a746a": "Den installerade versionen stöds inte.",
-  "4300ea97cdcc40f1": "Den installerade versionen har kända fel."
+  "4300ea97cdcc40f1": "Den installerade versionen har kända fel.",
+  "f8306d661bbc17eb": "Ange en server först",
+  "dbf163afd6c51189": "Den sparade API-nyckeln gällde den tidigare servern och har därför tagits bort. Ange nyckeln för den här servern om den behöver en."
 }

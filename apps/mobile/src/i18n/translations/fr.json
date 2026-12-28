@@ -8352,5 +8352,7 @@
   "59d84325450a746a": "La version installée n’est pas prise en charge.",
   "4300ea97cdcc40f1": "La version installée est connue pour être défectueuse.",
   "503092fc40f40583": "Il manque des fichiers à l’installation.",
-  "fc45acbd69f5f629": "Utilisez la CLI existante pour définir vous-même son chemin et son dossier."
+  "fc45acbd69f5f629": "Utilisez la CLI existante pour définir vous-même son chemin et son dossier.",
+  "f8306d661bbc17eb": "Saisissez d’abord un serveur",
+  "dbf163afd6c51189": "La clé API enregistrée était celle du serveur précédent, elle a donc été supprimée. Saisissez la clé de ce serveur s’il en faut une."
 }

@@ -7840,5 +7840,7 @@
   "59d84325450a746a": "The installed version isn't supported.",
   "4300ea97cdcc40f1": "The installed version is known to be broken.",
   "503092fc40f40583": "Its installation is missing files.",
-  "fc45acbd69f5f629": "Use the existing CLI to set its path and home folder yourself."
+  "fc45acbd69f5f629": "Use the existing CLI to set its path and home folder yourself.",
+  "f8306d661bbc17eb": "Enter a server first",
+  "dbf163afd6c51189": "The saved API key was for the previous server, so it was removed. Enter the key for this one if it needs one."
 }

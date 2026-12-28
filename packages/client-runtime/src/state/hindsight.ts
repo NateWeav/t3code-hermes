@@ -13,8 +13,10 @@ import {
   type HindsightPathwayFilter,
   type HindsightStatus,
 } from "@t3tools/contracts/hindsight";
+import type { HindsightSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import { msg } from "gt-i18n";
 
 /** Prompt used by "Reflect now" when the user has not typed a query. */
 export const HINDSIGHT_DEFAULT_REFLECT_QUERY =
@@ -556,6 +558,37 @@ export function planHindsightKey(
         note: "Your machines use different servers. Save one server for all of them, or set the key in each environment's Memory settings",
       };
 }
+
+/**
+ * What saving a key for one environment writes: always with its server's address, so it never
+ * follows Hermes to another one. Null while there is no server to save it for.
+ */
+export function hindsightKeyPatch(input: {
+  readonly saved: Pick<HindsightSettings, "baseUrl">;
+  readonly banks: HindsightBanksResult | null;
+  readonly apiKey: string;
+  /** The address in the server field, or null while it is unedited. */
+  readonly typedUrl: string | null;
+}): { readonly baseUrl: string; readonly apiKey: string } | null {
+  const savedUrl = input.saved.baseUrl ?? "";
+  const url = input.typedUrl?.trim() ?? savedUrl;
+  // The field was cleared but not saved yet, so which server the key is for is still open.
+  if (url === "" && savedUrl !== "") return null;
+  const baseUrl = url || input.banks?.hermes?.baseUrl;
+  return baseUrl ? { baseUrl, apiKey: input.apiKey } : null;
+}
+
+export const HINDSIGHT_KEY_NEEDS_SERVER = msg("Enter a server first");
+export const HINDSIGHT_KEY_REMOVED = msg(
+  "The saved API key was for the previous server, so it was removed. Enter the key for this one if it needs one.",
+);
+
+/** Whether a save moved the environment to another server, which drops the key saved for the old one. */
+export const hindsightKeyRemoved = (
+  before: Pick<HindsightSettings, "apiKey">,
+  patch: Pick<HindsightSettings, "apiKey">,
+  after: Pick<HindsightSettings, "apiKey">,
+) => Boolean(before.apiKey) && patch.apiKey === undefined && !after.apiKey;
 
 /**
  * What one shared write changes on one machine, or null for nothing. A

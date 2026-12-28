@@ -14142,5 +14142,7 @@
   "2da10feda785e931": "Nie zalogowano",
   "11935d5dd5e3ca4f": "Zainstalowana wersja ma ograniczoną obsługę.",
   "59d84325450a746a": "Zainstalowana wersja nie jest obsługiwana.",
-  "4300ea97cdcc40f1": "Zainstalowana wersja ma znane błędy."
+  "4300ea97cdcc40f1": "Zainstalowana wersja ma znane błędy.",
+  "f8306d661bbc17eb": "Najpierw wpisz serwer",
+  "dbf163afd6c51189": "Zapisany klucz API dotyczył poprzedniego serwera, więc został usunięty. Wpisz klucz do tego serwera, jeśli go wymaga."
 }

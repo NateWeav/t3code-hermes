@@ -8092,5 +8092,7 @@
   "59d84325450a746a": "Den installerade versionen stöds inte.",
   "4300ea97cdcc40f1": "Den installerade versionen har kända fel.",
   "503092fc40f40583": "Filer saknas i installationen.",
-  "fc45acbd69f5f629": "Använd befintlig CLI för att själv ange sökväg och hemmapp."
+  "fc45acbd69f5f629": "Använd befintlig CLI för att själv ange sökväg och hemmapp.",
+  "f8306d661bbc17eb": "Ange en server först",
+  "dbf163afd6c51189": "Den sparade API-nyckeln gällde den tidigare servern och har därför tagits bort. Ange nyckeln för den här servern om den behöver en."
 }

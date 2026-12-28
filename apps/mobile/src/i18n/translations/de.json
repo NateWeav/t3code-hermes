@@ -8492,5 +8492,7 @@
   "59d84325450a746a": "Die installierte Version wird nicht unterstützt.",
   "4300ea97cdcc40f1": "Die installierte Version ist bekanntermaßen fehlerhaft.",
   "503092fc40f40583": "In der Installation fehlen Dateien.",
-  "fc45acbd69f5f629": "Verwende die vorhandene CLI, um Pfad und Home-Ordner selbst festzulegen."
+  "fc45acbd69f5f629": "Verwende die vorhandene CLI, um Pfad und Home-Ordner selbst festzulegen.",
+  "f8306d661bbc17eb": "Gib zuerst einen Server ein",
+  "dbf163afd6c51189": "Der gespeicherte API-Schlüssel galt für den vorherigen Server und wurde deshalb entfernt. Gib den Schlüssel für diesen Server ein, falls er einen benötigt."
 }

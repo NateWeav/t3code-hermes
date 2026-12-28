@@ -40,6 +40,10 @@ says whether Hindsight is answering and whether the address came from Hermes or 
 settings. Each field you fill in (server URL, default bank, API key) replaces that one value from
 Hermes; clearing it goes back to Hermes'. Changes apply on the next read, with no restart.
 
+An API key belongs to the server you saved it for. Saving a key also saves that server's address, and
+changing or clearing the address removes the key, so enter the new server's key afterwards if it
+needs one.
+
 Only the T3 Code server ever talks to Hindsight, so a loopback or tailnet address keeps working
 from your phone, from app.t3.codes, or through a tunnel, and the API key never leaves the server.
 Hermes' key is only ever sent to Hermes' own Hindsight address, never to one you typed in Settings.

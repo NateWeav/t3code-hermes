@@ -1,4 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  HINDSIGHT_KEY_NEEDS_SERVER,
+  HINDSIGHT_KEY_REMOVED,
+  hindsightKeyPatch,
+  hindsightKeyRemoved,
+} from "@t3tools/client-runtime/state/hindsight";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   describeHindsightSettings,
@@ -13,7 +19,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
-import { ActionRow, FieldRow, ToggleRow } from "./controls.tsx";
+import { ActionRow, FieldRow, TextBlock, ToggleRow } from "./controls.tsx";
 
 export interface HindsightSettingsDraft {
   /** Null while unedited. */
@@ -46,6 +52,7 @@ export function HindsightSettingsSection(props: {
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [keyRemoved, setKeyRemoved] = useState(false);
   if (saved === undefined) return null;
 
   const view = describeHindsightSettings(saved, banks);
@@ -68,6 +75,7 @@ export function HindsightSettingsSection(props: {
       setFailed(true);
       return;
     }
+    setKeyRemoved(hindsightKeyRemoved(saved, patch, result.value.integrations.hindsight));
     // Only what was written; other edits still wait for their Save. A key typed for a server that
     // was reset goes with it, or the next Save would send it to the inherited one.
     setDraft((current) => ({
@@ -78,12 +86,12 @@ export function HindsightSettingsSection(props: {
     setRevision((current) => current + 1);
     appAtomRegistry.refresh(banksAtom);
   };
-  const resetsServer = url === "" && savedUrl !== "";
+  const keyPatch =
+    apiKey === "" ? null : hindsightKeyPatch({ saved, banks, apiKey, typedUrl: draft.url });
   const changed = {
     ...(url === savedUrl ? {} : { baseUrl: url }),
     ...(bank === savedBank ? {} : { defaultBank: bank }),
-    // Sent with a reset, the key would go to the inherited server.
-    ...(apiKey === "" || resetsServer ? {} : { apiKey }),
+    ...keyPatch,
   };
   return (
     <GroupedSection
@@ -128,6 +136,11 @@ export function HindsightSettingsSection(props: {
         disabled={locked}
         onChange={(text) => setDraft((current) => ({ ...current, apiKey: text }))}
       />
+      {apiKey !== "" && keyPatch === null ? (
+        <TextBlock key="key-server" lines={[m(HINDSIGHT_KEY_NEEDS_SERVER)]} />
+      ) : keyRemoved && !view.hasSavedKey ? (
+        <TextBlock key="key-removed" lines={[m(HINDSIGHT_KEY_REMOVED)]} />
+      ) : null}
       {Object.keys(changed).length === 0 ? null : (
         <ActionRow
           key="save"

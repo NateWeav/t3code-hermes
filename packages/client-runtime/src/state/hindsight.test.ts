@@ -1,8 +1,10 @@
+import type { HindsightBanksResult } from "@t3tools/contracts/hindsight";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   describeHindsightAgentMemory,
   describeHindsightKeyWait,
+  hindsightKeyPatch,
   hindsightSharedPatch,
   planHindsightKey,
   planHindsightServerHandoff,
@@ -237,6 +239,19 @@ describe("handing a machine the shared server", () => {
         url: "http://b:8888",
       }),
     ).toEqual({ baseUrl: "http://b:8888", apiKey: "hsk_new" });
+  });
+
+  it("saves one environment's key with the address it was entered for, or not at all", () => {
+    const hermes = { baseUrl: "http://hermes:8888" } as HindsightBanksResult["hermes"];
+    const banks = { hermes } as HindsightBanksResult;
+    const url = (saved: string, typedUrl: string | null, from: HindsightBanksResult | null) =>
+      hindsightKeyPatch({ saved: { baseUrl: saved }, banks: from, apiKey: "k", typedUrl })?.baseUrl;
+    expect(url("http://a", null, banks)).toBe("http://a");
+    expect(url("http://a", " http://b ", banks)).toBe("http://b");
+    // Pinned, so the key stays put when Hermes moves.
+    expect(url("", null, banks)).toBe("http://hermes:8888");
+    expect(url("http://a", "", banks)).toBeUndefined();
+    expect(url("", null, null)).toBeUndefined();
   });
 
   it("drops a machine's key when it moves to another server", () => {

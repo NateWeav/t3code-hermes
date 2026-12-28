@@ -998,6 +998,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       });
       assert.equal((yield* serverSettings.getSettings).integrations.hindsight.apiKey, "hs-secret");
 
+      // A saved key goes only to the server it was saved for, however it is echoed.
+      const save = (hindsight: { baseUrl: string; apiKey?: string }) =>
+        serverSettings
+          .updateSettings({ integrations: { hindsight } })
+          .pipe(Effect.map((settings) => settings.integrations.hindsight.apiKey));
+      assert.equal(yield* save({ baseUrl: "http://127.0.0.1:8888/" }), "hs-secret");
+      assert.equal(yield* save({ baseUrl: "http://b.test", apiKey: "b-key" }), "b-key");
+      assert.equal(yield* save({ baseUrl: "http://c.test", apiKey: redactedKey }), undefined);
+      assert.isTrue(Option.isNone(yield* secrets.get("hindsight-api-key")));
+      yield* save({ baseUrl: "http://c.test", apiKey: "c-key" });
+      assert.equal(yield* save({ baseUrl: "http://d.test" }), undefined);
+      yield* save({ baseUrl: "http://d.test", apiKey: "d-key" });
+      // Clearing the address falls back to Hermes' own server.
+      assert.equal(yield* save({ baseUrl: "" }), undefined);
+
+      yield* save({ baseUrl: "http://d.test", apiKey: "d-key" });
       const cleared = yield* serverSettings.updateSettings({
         integrations: { hindsight: { apiKey: "" } },
       });

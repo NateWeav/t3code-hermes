@@ -8972,5 +8972,7 @@
   "59d84325450a746a": "Zainstalowana wersja nie jest obsługiwana.",
   "4300ea97cdcc40f1": "Zainstalowana wersja ma znane błędy.",
   "503092fc40f40583": "W instalacji brakuje plików.",
-  "fc45acbd69f5f629": "Użyj istniejącego CLI, aby samodzielnie ustawić ścieżkę i folder domowy."
+  "fc45acbd69f5f629": "Użyj istniejącego CLI, aby samodzielnie ustawić ścieżkę i folder domowy.",
+  "f8306d661bbc17eb": "Najpierw wpisz serwer",
+  "dbf163afd6c51189": "Zapisany klucz API dotyczył poprzedniego serwera, więc został usunięty. Wpisz klucz do tego serwera, jeśli go wymaga."
 }

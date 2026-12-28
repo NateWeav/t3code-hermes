@@ -135,9 +135,9 @@ function trimmedOrNull(value: string | undefined): string | null {
 /**
  * Settings overrides laid over Hermes' config, field by field.
  *
- * The key follows the URL: a key saved in settings may go to either URL, but
- * Hermes' key is only ever sent to Hermes' URL, so pointing the panel somewhere
- * else never hands that server a credential it was not given.
+ * A key only goes to the server it was given for. Hermes' key is only ever sent to Hermes' URL. A
+ * key saved in settings belongs to the URL saved with it: saving another URL drops it
+ * (`withoutRedirectedSecrets`). One saved without a URL, as older clients did, goes to Hermes' URL.
  */
 function resolveHindsightConnection(
   settings: HindsightSettings,

@@ -8296,5 +8296,7 @@
   "59d84325450a746a": "A versão instalada não é compatível.",
   "4300ea97cdcc40f1": "A versão instalada tem falhas conhecidas.",
   "503092fc40f40583": "Faltam arquivos na instalação.",
-  "fc45acbd69f5f629": "Use a CLI existente para definir você mesmo o caminho e a pasta inicial."
+  "fc45acbd69f5f629": "Use a CLI existente para definir você mesmo o caminho e a pasta inicial.",
+  "f8306d661bbc17eb": "Digite um servidor primeiro",
+  "dbf163afd6c51189": "A chave de API salva era do servidor anterior, por isso foi removida. Digite a chave deste servidor se ele precisar de uma."
 }

@@ -662,6 +662,21 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
               patch.retired !== true && (removed.includes(patch) || joining.includes(patch)),
           )
         : removed.toReversed();
+    let stashBefore: string | null | undefined;
+    // A new stash entry is Hermes parking the user's edits it could not put back. A patch on a file
+    // those edits change would make git refuse to bring them back.
+    const readParked = Effect.gen(function* () {
+      const stash =
+        stashBefore === undefined ? null : yield* provide(readHermesStashTop(checkoutRoot));
+      const parked = stash === stashBefore ? null : stash;
+      const paths =
+        parked === null
+          ? new Set<string>()
+          : yield* provide(readHermesStashPaths(checkoutRoot, parked));
+      const inTheWay = (patch: HermesPatchDefinition) =>
+        paths === null || [...hermesPatchTouchedPaths(patch)].some((file) => paths.has(file));
+      return { parked, inTheWay };
+    });
     // A dropped connection interrupts this request mid-update. Whatever was
     // lifted off by then goes back on; reapplying is a no-op for a patch that
     // already went back, so the normal path running it first is harmless.
@@ -694,7 +709,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
 
       // Whatever is still dirty, the user's own edits and any patch they edited
       // inside (it no longer reads as applied), rides through Hermes's autostash.
-      const stashBefore = yield* provide(readHermesStashTop(checkoutRoot));
+      stashBefore = yield* provide(readHermesStashTop(checkoutRoot));
       const targetVersion =
         options?.targetVersion !== undefined
           ? options.targetVersion
@@ -728,17 +743,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
           Effect.annotateLogs({ output: outputTail(update.output) }),
         );
       }
-      // A new stash entry is Hermes parking the user's edits it could not put back.
-      const stashAfter = yield* provide(readHermesStashTop(checkoutRoot));
-      const parked = stashAfter !== null && stashAfter !== stashBefore ? stashAfter : null;
-      // A patch on a file those edits change would make git refuse to bring them back.
-      const parkedPaths =
-        parked === null
-          ? new Set<string>()
-          : yield* provide(readHermesStashPaths(checkoutRoot, parked));
-      const inTheWay = (patch: HermesPatchDefinition) =>
-        parkedPaths === null ||
-        [...hermesPatchTouchedPaths(patch)].some((file) => parkedPaths.has(file));
+      const { parked, inTheWay } = yield* readParked;
       const returning = restore();
       const restored = yield* reapply(
         checkout,
@@ -779,7 +784,13 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       } satisfies HermesPatchUpdateHermesResult;
     }).pipe(
       Effect.onInterrupt(() =>
-        reapply(checkout, restore()).pipe(
+        readParked.pipe(
+          Effect.flatMap(({ inTheWay }) =>
+            reapply(
+              checkout,
+              restore().filter((patch) => !inTheWay(patch)),
+            ),
+          ),
           Effect.catch((error) =>
             Effect.logError("Could not put the patches back after an interrupted update", error),
           ),

@@ -9,8 +9,10 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as Schema from "effect/Schema";
+
 import { readDatabaseMetrics } from "./metrics.ts";
-import type { Inventory, LiveReport, ProviderMetrics, ReplayResults } from "./score.ts";
+import { LiveReport, type Inventory, type ProviderMetrics, type ReplayResults } from "./score.ts";
 
 export const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
 const SERVER_DIR = NodePath.join(REPO_ROOT, "apps/server");
@@ -116,22 +118,51 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
+const isLiveReport = Schema.is(
+  Schema.Struct({ kind: Schema.Literal("t3-parity-live"), ...LiveReport.fields }),
+);
+
+function readLiveReport(path: string): LiveReport | undefined {
+  try {
+    const report: unknown = JSON.parse(NodeFS.readFileSync(path, "utf8"));
+    return isLiveReport(report) ? report : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readLiveReports(dir: string): Array<LiveReport> {
   if (!NodeFS.existsSync(dir)) return [];
-  return NodeFS.readdirSync(dir)
-    .filter((name) => name.endsWith(".json"))
-    .flatMap((name) => {
-      try {
-        const report = JSON.parse(
-          NodeFS.readFileSync(NodePath.join(dir, name), "utf8"),
-        ) as LiveReport & {
-          readonly kind?: string;
-        };
-        return report.kind === "t3-parity-live" ? [report] : [];
-      } catch {
-        return [];
-      }
-    });
+  // runLive always writes a log, even when the recorder dies before writing its JSON.
+  // Pair them by sample so rescoring a directory counts each attempt exactly once.
+  const bases = new Set(
+    NodeFS.readdirSync(dir)
+      .filter((name) => name.endsWith(".json") || name.endsWith(".log"))
+      .map((name) => NodePath.parse(name).name),
+  );
+  const reports: Array<LiveReport> = [];
+  for (const base of bases) {
+    const scenario = /^hermes\.(.+)\.\d+$/u.exec(base)?.[1];
+    const report = readLiveReport(NodePath.join(dir, `${base}.json`));
+    if (scenario === undefined) {
+      if (report) reports.push(report);
+    } else if (report?.driver === "hermes" && report.scenario === scenario) {
+      reports.push(report);
+    } else {
+      reports.push({
+        driver: "hermes",
+        scenario,
+        passed: false,
+        assertion: null,
+        failure: `Missing or invalid recorder report: ${base}.json`,
+        sessionOpenMs: [],
+        turns: [],
+        interruptMs: [],
+        stuckItems: 0,
+      });
+    }
+  }
+  return reports;
 }
 
 /** Records each scenario live against the benchmark Hermes home, `samples` times. */
@@ -148,6 +179,8 @@ export function runLive(input: {
   for (const scenario of input.scenarios) {
     for (let sample = 1; sample <= input.samples; sample += 1) {
       const base = NodePath.join(dir, `hermes.${scenario}.${sample}`);
+      // Mark the attempt before blocking in spawnSync in case the parent is interrupted.
+      NodeFS.writeFileSync(`${base}.log`, "Recorder started\n");
       process.stderr.write(`live hermes ${scenario} #${sample}\n`);
       const result = NodeChildProcess.spawnSync(
         process.execPath,
@@ -164,7 +197,11 @@ export function runLive(input: {
         ],
         { cwd: SERVER_DIR, encoding: "utf8", timeout: 10 * 60_000, env: isolatedEnvironment() },
       );
-      NodeFS.writeFileSync(`${base}.log`, `${result.stdout}\n${result.stderr}`);
+      const outcome = result.error?.message ?? result.signal ?? `exit ${result.status}`;
+      NodeFS.writeFileSync(
+        `${base}.log`,
+        `${outcome}\n${result.stdout ?? ""}\n${result.stderr ?? ""}`,
+      );
     }
   }
   return readLiveReports(dir);

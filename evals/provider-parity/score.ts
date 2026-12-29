@@ -2,6 +2,8 @@
  * Pure scoring for the provider-parity eval: inputs are the replay inventory and results, live
  * recorder reports, and per-provider run metrics; the output is one scorecard and its summary.
  */
+import * as Schema from "effect/Schema";
+
 import {
   buildFeatureMatrix,
   renderFeatures,
@@ -40,21 +42,24 @@ export type ReplayResults = ReadonlyMap<
   { readonly passed: boolean; readonly failure?: string }
 >;
 
-export interface LiveReport {
-  readonly driver: string;
-  readonly scenario: string;
-  readonly passed: boolean;
-  readonly assertion: string | null;
-  readonly failure: string | null;
-  readonly sessionOpenMs: ReadonlyArray<number>;
-  readonly turns: ReadonlyArray<{
-    readonly firstActivityMs: number | null;
-    readonly firstTextMs: number | null;
-    readonly terminalMs: number | null;
-  }>;
-  readonly interruptMs: ReadonlyArray<number | null>;
-  readonly stuckItems: number;
-}
+export const LiveReport = Schema.Struct({
+  driver: Schema.String,
+  scenario: Schema.String,
+  passed: Schema.Boolean,
+  assertion: Schema.NullOr(Schema.String),
+  failure: Schema.NullOr(Schema.String),
+  sessionOpenMs: Schema.Array(Schema.Finite),
+  turns: Schema.Array(
+    Schema.Struct({
+      firstActivityMs: Schema.NullOr(Schema.Finite),
+      firstTextMs: Schema.NullOr(Schema.Finite),
+      terminalMs: Schema.NullOr(Schema.Finite),
+    }),
+  ),
+  interruptMs: Schema.Array(Schema.NullOr(Schema.Finite)),
+  stuckItems: Schema.Finite,
+});
+export type LiveReport = typeof LiveReport.Type;
 
 export interface Stats {
   readonly n: number;

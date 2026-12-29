@@ -324,6 +324,13 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
     facet: "context",
     hermes: na("Covers Claude's SDK not echoing /compact."),
   },
+  {
+    name: "claude_compact_between_turns",
+    facet: "context",
+    hermes: na(
+      "Covers a Claude plugin invoking /compact while the session is idle, without a user turn.",
+    ),
+  },
 
   // Thread operations
   {

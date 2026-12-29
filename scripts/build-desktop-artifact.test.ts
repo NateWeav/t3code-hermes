@@ -1105,6 +1105,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       assert.equal(mac.hardenedRuntime, false);
       assert.equal(mac.timestamp, "none");
       assert.match(String(mac.sign), /[\\/]scripts[\\/]sign-macos\.ts$/);
+      // macOS 26 shows this catalog instead of the .icns, so it has to be the Hermes one.
+      const [iconCatalog] = mac.extraResources as ReadonlyArray<{ readonly from: string }>;
+      assert.match(iconCatalog?.from ?? "", /[\\/]assets[\\/]hermes[\\/]Assets\.car$/);
 
       // Apple signing wins when both are configured.
       const appleSigned = yield* createBuildConfig(

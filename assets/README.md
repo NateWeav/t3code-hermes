@@ -58,6 +58,8 @@ xcrun actool assets/nightly/app-icon.icon --compile assets/nightly --app-icon ap
 rm assets/nightly/app-icon.icns
 ```
 
+T3 Hermes builds ship `hermes/Assets.car` for every channel, compiled the same way from `hermes/app-icon.icon`.
+
 ## Android launcher artwork
 
 Android masks the central 72dp of a 108dp adaptive canvas, so the Icon Composer exports cannot be

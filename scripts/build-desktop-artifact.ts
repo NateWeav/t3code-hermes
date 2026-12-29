@@ -3085,9 +3085,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         {
           from: path.join(
             repoRoot,
-            "assets",
-            updateChannel === "nightly" ? "nightly" : "prod",
-            "Assets.car",
+            updateChannel === "nightly"
+              ? BRAND_ASSET_PATHS.nightlyMacIconCatalog
+              : BRAND_ASSET_PATHS.productionMacIconCatalog,
           ),
           to: "Assets.car",
         },

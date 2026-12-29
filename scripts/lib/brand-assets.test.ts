@@ -7,5 +7,7 @@ describe("brand-assets", () => {
     expect(BRAND_ASSET_PATHS.developmentDesktopIconPng).toBe("assets/hermes/macos-1024.png");
     expect(BRAND_ASSET_PATHS.nightlyMacIconPng).toBe("assets/hermes/macos-1024.png");
     expect(BRAND_ASSET_PATHS.productionMacIconPng).toBe("assets/hermes/macos-1024.png");
+    expect(BRAND_ASSET_PATHS.nightlyMacIconCatalog).toBe("assets/hermes/Assets.car");
+    expect(BRAND_ASSET_PATHS.productionMacIconCatalog).toBe("assets/hermes/Assets.car");
   });
 });

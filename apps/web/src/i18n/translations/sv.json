@@ -1000,6 +1000,7 @@
   "896bd79f37306b88": "Uppdatera Hermes",
   "8413053afcc411bb": ["Begränsat tills det åtgärdas: ", ["features"], ". Dina egna ändringar finns i samma filer. Checka in eller släng dem i Hermes-utcheckningen."],
   "0d3138c23b92dcbe": ["Begränsat tills det åtgärdas: ", ["features"], ". Hermes är nyare än de här patcharna. En T3 Code-uppdatering kommer med sådana som passar."],
+  "5432043eed69c437": "Visa inte igen",
   "a337ab5418e89af1": "Hermes-uppdateringen slutfördes inte",
   "26128285c556ee2e": "”Visa inte igen” lämnar de här patcharna av. Du kan fortfarande tillämpa dem i Inställningar → Hermes.",
   "12ebc88b678d7a97": "Det går inte att bläddra bland ärenden för den här värden än.",

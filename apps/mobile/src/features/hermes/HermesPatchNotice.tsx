@@ -41,7 +41,7 @@ export function HermesPatchNotice(props: {
     serverEnvironment.hermesPatchRestore.permissionAtom(environmentId),
   );
   const restore = useAtomCommand(serverEnvironment.hermesPatchRestore, { reportFailure: false });
-  const dismiss = useAtomCommand(serverEnvironment.hermesPatchDismiss);
+  const dismiss = useAtomCommand(serverEnvironment.hermesPatchDismiss, { reportFailure: false });
   const connected = useAtomValue(environmentConnectedAtom(environmentId));
   const [busy, setBusy] = useState(false);
   const key = `${environmentId}\u0000${hermesPatchAdvisoryKey(instanceId, props.advisory)}`;
@@ -49,7 +49,7 @@ export function HermesPatchNotice(props: {
   // At the accessibility text sizes the notice and the keyboard leave no room for the chat.
   const { fontScale } = useWindowDimensions();
   const keyboardOpen = useKeyboardState((keyboard) => keyboard.isVisible);
-  if (hiddenKey === key || (keyboardOpen && fontScale > 1.5)) return null;
+  if (hiddenKey === key || hiddenKeys.has(key) || (keyboardOpen && fontScale > 1.5)) return null;
   const fixable = action !== null && canChange;
 
   const fix = async () => {
@@ -69,9 +69,18 @@ export function HermesPatchNotice(props: {
       );
     }
   };
-  const hide = () => {
+  const hide = async () => {
     if (fixable) {
-      void dismiss({ environmentId, input: { instanceId } });
+      const result = await dismiss({ environmentId, input: { instanceId } });
+      if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+        Alert.alert(
+          gt`Don't show again`,
+          describeHermesPatchFailure(
+            squashAtomCommandFailure(result),
+            gt`The Hermes checkout could not be changed.`,
+          ),
+        );
+      }
       return;
     }
     hiddenKeys.add(key);
@@ -109,7 +118,7 @@ export function HermesPatchNotice(props: {
           tone="text"
           label={fixable ? gt`Don't show again` : gt`Hide for now`}
           disabled={busy || (fixable && !connected)}
-          onPress={hide}
+          onPress={() => void hide()}
         />
       </View>
     </View>

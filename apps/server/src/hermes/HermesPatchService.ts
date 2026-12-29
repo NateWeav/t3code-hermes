@@ -737,6 +737,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
           ? new Set<string>()
           : yield* provide(readHermesStashPaths(checkoutRoot, parked));
       const inTheWay = (patch: HermesPatchDefinition) =>
+        parkedPaths === null ||
         [...hermesPatchTouchedPaths(patch)].some((file) => parkedPaths.has(file));
       const returning = restore();
       const restored = yield* reapply(
@@ -1045,10 +1046,13 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         detail: describeParkedHermesEdits(outcome.parkedLocalChanges),
       });
     }
-    if (outcome.reapplied.length === 0) {
+    if (!missing.patches.some(({ id }) => outcome.reapplied.includes(id))) {
       return yield* new HermesPatchError({
         reason: "commandFailed",
-        detail: "git refused to apply the patches. The checkout was left unchanged.",
+        detail:
+          missing.remedy === "updateHermes"
+            ? "Hermes was updated, but the missing patches do not fit it. See Settings → Hermes."
+            : "git refused to apply the patches. The checkout was left unchanged.",
       });
     }
     // Only the gateway can have changed since the patches went on.

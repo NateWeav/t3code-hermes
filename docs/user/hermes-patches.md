@@ -36,10 +36,12 @@ Hermes can lose its patches without T3 Code being involved, for example when `he
 a terminal and cannot put them back. T3 Code then says so in your Hermes chats, on every app, and
 names what is limited. **Apply patches** puts them all back and restarts the gateway once it has
 finished its current work. If the patches need a newer Hermes, the button is **Update Hermes**
-instead. T3 Code never changes the checkout on its own, and never touches files you have edited.
+instead. T3 Code never changes the checkout on its own, and keeps your own edits: a patch that clashes
+with them is left out.
 
 If T3 Code cannot write to the checkout, because a folder is read-only or the disk is full, it puts
-every file back as it was and says what stopped it. Fix that, then try again.
+every file back as it was and says what stopped it. Fix that, then try again. If a file could not be put
+back, the message names the folder that holds the originals: copy its contents into the checkout first.
 
 It leaves out patches you removed, and two that only some setups want (**Central SSH execution**
 and **Session reset policy**) unless you had applied them. **Don't show again** counts as removing

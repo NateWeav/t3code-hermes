@@ -1001,6 +1001,7 @@
   "896bd79f37306b88": "Atualizar Hermes",
   "8413053afcc411bb": ["Limitado até corrigir: ", ["features"], ". Suas próprias alterações estão nos mesmos arquivos. Faça commit delas ou descarte-as no checkout do Hermes."],
   "0d3138c23b92dcbe": ["Limitado até corrigir: ", ["features"], ". O Hermes é mais recente que estes patches. Uma atualização do T3 Code trará patches compatíveis."],
+  "5432043eed69c437": "Não mostrar novamente",
   "a337ab5418e89af1": "Atualização do Hermes não concluída",
   "26128285c556ee2e": "“Não mostrar novamente” deixa estes patches sem aplicar. Você ainda pode aplicá-los em Configurações → Hermes.",
   "12ebc88b678d7a97": "Ainda não é possível navegar pelas issues deste host.",

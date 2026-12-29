@@ -641,11 +641,15 @@ export const readHermesStashTop = (checkoutRoot: string) =>
     Effect.orElseSucceed(() => null),
   );
 
-/** Every path a stash entry changes, files it holds as untracked included. */
+/** Every path a stash entry changes, files it holds as untracked included. Null when git cannot say. */
 export const readHermesStashPaths = (checkoutRoot: string, stash: string) =>
   runGit(checkoutRoot, ["stash", "show", "--name-only", "--include-untracked", "-z", stash]).pipe(
-    Effect.map((result) => new Set(result.stdout.split("\0").filter((path) => path.length > 0))),
-    Effect.orElseSucceed(() => new Set<string>()),
+    Effect.map((result) =>
+      result.code === 0
+        ? new Set(result.stdout.split("\0").filter((path) => path.length > 0))
+        : null,
+    ),
+    Effect.orElseSucceed(() => null),
   );
 
 const isAncestor = (checkoutRoot: string, ancestor: string, descendant: string) =>

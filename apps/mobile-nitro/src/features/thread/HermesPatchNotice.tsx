@@ -47,7 +47,7 @@ export function HermesPatchNotice(props: {
   const [dismissing, setDismissing] = useState(false);
   const key = `${environmentId}\u0000${hermesPatchAdvisoryKey(instanceId, props.advisory)}`;
   const [hiddenKey, setHiddenKey] = useState(() => (hiddenKeys.has(key) ? key : null));
-  if (hiddenKey === key) return null;
+  if (hiddenKey === key || hiddenKeys.has(key)) return null;
   const fixable = action !== null && canChange;
   const fixDisabled = busy || dismissing || !connected;
   const hideDisabled = busy || dismissing || (fixable && !connected);
@@ -77,11 +77,22 @@ export function HermesPatchNotice(props: {
   const hide = async () => {
     if (fixable) {
       setDismissing(true);
-      await runAtomCommand(appAtomRegistry, serverEnvironment.hermesPatchDismiss, {
-        environmentId,
-        input: { instanceId },
-      });
+      const result = await runAtomCommand(
+        appAtomRegistry,
+        serverEnvironment.hermesPatchDismiss,
+        { environmentId, input: { instanceId } },
+        { reportFailure: false },
+      );
       setDismissing(false);
+      if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+        void showAlert(
+          m(msg("Don't show again")),
+          describeHermesPatchFailure(
+            squashAtomCommandFailure(result),
+            m(msg("The Hermes checkout could not be changed.")),
+          ),
+        );
+      }
       return;
     }
     hiddenKeys.add(key);

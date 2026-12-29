@@ -40,7 +40,7 @@ export function HermesPatchNotice(props: {
     serverEnvironment.hermesPatchRestore.permissionAtom(environmentId),
   );
   const restore = useAtomCommand(serverEnvironment.hermesPatchRestore, { reportFailure: false });
-  const dismiss = useAtomCommand(serverEnvironment.hermesPatchDismiss);
+  const dismiss = useAtomCommand(serverEnvironment.hermesPatchDismiss, { reportFailure: false });
   const connected = useEnvironmentConnected(environmentId);
   const [busy, setBusy] = useState(false);
 
@@ -63,6 +63,19 @@ export function HermesPatchNotice(props: {
     }
   };
 
+  const hideForGood = async () => {
+    const result = await dismiss({ environmentId, input: { instanceId } });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title: gt`Don't show again`,
+      description: describeHermesPatchFailure(
+        squashAtomCommandFailure(result),
+        gt`The Hermes checkout could not be changed.`,
+      ),
+    });
+  };
+
   return (
     <div className="pointer-events-auto mx-auto w-fit max-w-[calc(100%-2rem)] pt-3">
       <Alert variant="warning" role="status" surface="glass" controlAlignment="first-line">
@@ -74,10 +87,7 @@ export function HermesPatchNotice(props: {
             {action !== null && canChange ? <span>{describeHermesPatchDismissal(m)}</span> : null}
             <div className="flex flex-wrap items-center justify-end gap-3">
               {action !== null && canChange ? (
-                <InlineButton
-                  disabled={busy || !connected}
-                  onClick={() => void dismiss({ environmentId, input: { instanceId } })}
-                >
+                <InlineButton disabled={busy || !connected} onClick={() => void hideForGood()}>
                   <T>Don't show again</T>
                 </InlineButton>
               ) : null}

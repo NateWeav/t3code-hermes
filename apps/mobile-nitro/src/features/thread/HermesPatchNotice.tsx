@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   describeHermesPatchAdvisory,
-  describeHermesPatchDismissal,
   describeHermesPatchFailure,
   describeHermesRestoreFollowUp,
   hermesPatchAdvisoryKey,
@@ -38,17 +37,20 @@ export function HermesPatchNotice(props: {
   const { environmentId, instanceId } = props;
   const m = useMessages();
   const theme = useTheme();
-  const { title, message, action } = describeHermesPatchAdvisory(props.advisory, m);
+  const { title, message, action, failureTitle } = describeHermesPatchAdvisory(props.advisory, m);
   const canChange = useAtomValue(
     serverEnvironment.hermesPatchRestore.permissionAtom(environmentId),
   );
   const connected =
     useAtomValue(environmentPresentations.connectionPhaseAtom(environmentId)) === "connected";
   const [busy, setBusy] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
   const key = `${environmentId}\u0000${hermesPatchAdvisoryKey(instanceId, props.advisory)}`;
   const [hiddenKey, setHiddenKey] = useState(() => (hiddenKeys.has(key) ? key : null));
   if (hiddenKey === key) return null;
   const fixable = action !== null && canChange;
+  const fixDisabled = busy || dismissing || !connected;
+  const hideDisabled = busy || dismissing || (fixable && !connected);
 
   const fix = async () => {
     setBusy(true);
@@ -64,7 +66,7 @@ export function HermesPatchNotice(props: {
       if (followUp !== null) void showAlert(m(msg("Restart the Hermes gateway")), followUp);
     } else if (!isAtomCommandInterrupted(result)) {
       void showAlert(
-        m(msg("Hermes patches not applied")),
+        failureTitle,
         describeHermesPatchFailure(
           squashAtomCommandFailure(result),
           m(msg("The Hermes checkout could not be changed.")),
@@ -72,12 +74,14 @@ export function HermesPatchNotice(props: {
       );
     }
   };
-  const hide = () => {
+  const hide = async () => {
     if (fixable) {
-      void runAtomCommand(appAtomRegistry, serverEnvironment.hermesPatchDismiss, {
+      setDismissing(true);
+      await runAtomCommand(appAtomRegistry, serverEnvironment.hermesPatchDismiss, {
         environmentId,
         input: { instanceId },
       });
+      setDismissing(false);
       return;
     }
     hiddenKeys.add(key);
@@ -85,7 +89,15 @@ export function HermesPatchNotice(props: {
   };
 
   return (
-    <View layout={{ gap: 2, paddingLeft: 16, paddingRight: 16, paddingTop: 4 }}>
+    <View
+      layout={{ gap: 2, paddingLeft: 16, paddingRight: 16, paddingTop: 12, borderWidth: 1 }}
+      style={{
+        background: theme.card,
+        borderColor: theme.border,
+        cornerRadius: 20,
+        cornerCurve: "continuous",
+      }}
+    >
       <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
         {title}
       </Text>
@@ -94,31 +106,36 @@ export function HermesPatchNotice(props: {
       </Text>
       {fixable ? (
         <Text fontSize={12} color={theme.muted}>
-          {describeHermesPatchDismissal(m)}
+          {m(
+            // This app has no Patches page yet.
+            msg(
+              "“Don't show again” leaves these patches off. You can still apply them in Settings → Hermes on web or desktop.",
+            ),
+          )}
         </Text>
       ) : null}
       <View layout={{ flexDirection: "row", gap: 20 }}>
         {fixable ? (
           <Pressable
-            disabled={busy || !connected}
+            disabled={fixDisabled}
             onPress={() => void fix()}
             layout={{ minHeight: 44, justifyContent: "center" }}
           >
             <Text
               fontSize={15}
               fontWeight="semibold"
-              color={busy || !connected ? theme.muted : theme.primaryText}
+              color={fixDisabled ? theme.muted : theme.primaryText}
             >
               {busy ? m(msg("Applying…")) : action}
             </Text>
           </Pressable>
         ) : null}
         <Pressable
-          disabled={busy || (fixable && !connected)}
-          onPress={hide}
+          disabled={hideDisabled}
+          onPress={() => void hide()}
           layout={{ minHeight: 44, justifyContent: "center" }}
         >
-          <Text fontSize={15} color={theme.muted}>
+          <Text fontSize={15} color={hideDisabled ? theme.muted : theme.primaryText}>
             {fixable ? m(msg("Don't show again")) : m(msg("Hide for now"))}
           </Text>
         </Pressable>

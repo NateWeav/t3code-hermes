@@ -15,7 +15,8 @@ import type { ServerProviderPatchAdvisory } from "@t3tools/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Alert, ScrollView, View } from "react-native";
+import { Alert, ScrollView, useWindowDimensions, View } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -35,7 +36,7 @@ export function HermesPatchNotice(props: {
   const { environmentId, instanceId } = props;
   const gt = useGT();
   const m = useMessages();
-  const { title, message, action } = describeHermesPatchAdvisory(props.advisory, m);
+  const { title, message, action, failureTitle } = describeHermesPatchAdvisory(props.advisory, m);
   const canChange = useAtomValue(
     serverEnvironment.hermesPatchRestore.permissionAtom(environmentId),
   );
@@ -45,7 +46,10 @@ export function HermesPatchNotice(props: {
   const [busy, setBusy] = useState(false);
   const key = `${environmentId}\u0000${hermesPatchAdvisoryKey(instanceId, props.advisory)}`;
   const [hiddenKey, setHiddenKey] = useState(() => (hiddenKeys.has(key) ? key : null));
-  if (hiddenKey === key) return null;
+  // At the accessibility text sizes the notice and the keyboard leave no room for the chat.
+  const { fontScale } = useWindowDimensions();
+  const keyboardOpen = useKeyboardState((keyboard) => keyboard.isVisible);
+  if (hiddenKey === key || (keyboardOpen && fontScale > 1.5)) return null;
   const fixable = action !== null && canChange;
 
   const fix = async () => {
@@ -57,7 +61,7 @@ export function HermesPatchNotice(props: {
       if (followUp !== null) Alert.alert(gt`Restart the Hermes gateway`, followUp);
     } else if (!isAtomCommandInterrupted(result)) {
       Alert.alert(
-        gt`Hermes patches not applied`,
+        failureTitle,
         describeHermesPatchFailure(
           squashAtomCommandFailure(result),
           gt`The Hermes checkout could not be changed.`,
@@ -75,7 +79,7 @@ export function HermesPatchNotice(props: {
   };
 
   return (
-    <View className="gap-1 px-3 py-2">
+    <View className="mb-2 gap-1 rounded-[20px] border-continuous border border-border bg-card p-3">
       <Text className="text-sm font-t3-semibold text-foreground">{title}</Text>
       {/* Bounded so that large text leaves the title, the buttons and the chat in view. */}
       <ScrollView

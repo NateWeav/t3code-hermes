@@ -4012,6 +4012,8 @@
   "896bd79f37306b88": "Mettre à jour Hermes",
   "8413053afcc411bb": ["Limité en attendant : ", ["features"], ". Vos propres modifications touchent les mêmes fichiers. Validez-les ou annulez-les dans le checkout Hermes."],
   "0d3138c23b92dcbe": ["Limité en attendant : ", ["features"], ". Hermes est plus récent que ces correctifs. Une mise à jour de T3 Code en apportera des compatibles."],
+  "a337ab5418e89af1": "Mise à jour de Hermes non terminée",
+  "26128285c556ee2e": "« Ne plus afficher » laisse ces correctifs de côté. Vous pouvez toujours les appliquer dans Paramètres → Hermes.",
   "1c86b91b1f6bb42f": "« Ne plus afficher » laisse ces correctifs de côté. Vous pouvez toujours les appliquer dans Paramètres → Hermes, sur le web ou l’ordinateur.",
   "12ebc88b678d7a97": "Les tickets de cet hôte ne peuvent pas encore être consultés.",
   "bee6095ec0820dd2": "Non connecté. Ajoutez votre clé d’API personnelle pour lister ses tickets.",

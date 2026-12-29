@@ -35,7 +35,7 @@ export function HermesPatchNotice(props: {
   const gt = useGT();
   const navigate = useNavigate();
   const m = useMessages();
-  const { title, message, action } = describeHermesPatchAdvisory(props.advisory, m);
+  const { title, message, action, failureTitle } = describeHermesPatchAdvisory(props.advisory, m);
   const canChange = useAtomValue(
     serverEnvironment.hermesPatchRestore.permissionAtom(environmentId),
   );
@@ -54,7 +54,7 @@ export function HermesPatchNotice(props: {
     } else if (!isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: gt`Hermes patches not applied`,
+        title: failureTitle,
         description: describeHermesPatchFailure(
           squashAtomCommandFailure(result),
           gt`The Hermes checkout could not be changed.`,

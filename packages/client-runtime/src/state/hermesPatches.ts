@@ -44,12 +44,18 @@ const ADVISORY_TITLES_SHOWN = 3;
 /**
  * The notice shown where someone uses a Hermes that lacks its patches. `action` is the label of the
  * one button that fixes it (`hermesPatchRestore`), or null when nothing in T3 Code can yet; only
- * then is hiding it for now enough, since a fix may still arrive.
+ * then is hiding it for now enough, since a fix may still arrive. `failureTitle` heads the error
+ * when that button fails.
  */
 export function describeHermesPatchAdvisory(
   advisory: ServerProviderPatchAdvisory,
   resolve: M = mSource,
-): { readonly title: string; readonly message: string; readonly action: string | null } {
+): {
+  readonly title: string;
+  readonly message: string;
+  readonly action: string | null;
+  readonly failureTitle: string;
+} {
   const count = advisory.missing.length;
   const shown = advisory.missing.slice(0, ADVISORY_TITLES_SHOWN).join(", ");
   const features =
@@ -57,10 +63,16 @@ export function describeHermesPatchAdvisory(
   const title = resolve(
     msg`Hermes is missing ${plural({ count }, { one: part`${{ count }} T3 Code patch`, other: part`${{ count }} T3 Code patches` })}`,
   );
+  // The update itself may have worked, so this does not say that it failed.
+  const failureTitle =
+    advisory.remedy === "updateHermes"
+      ? resolve(msg("Hermes update not finished"))
+      : resolve(msg("Hermes patches not applied"));
   switch (advisory.remedy) {
     case "apply":
       return {
         title,
+        failureTitle,
         message: resolve(
           msg`Limited until fixed: ${{ features }}. Applying restarts the Hermes gateway once its current work is done.`,
         ),
@@ -69,6 +81,7 @@ export function describeHermesPatchAdvisory(
     case "updateHermes":
       return {
         title,
+        failureTitle,
         message: resolve(
           msg`Limited until fixed: ${{ features }}. This needs a newer Hermes. Updating restarts the Hermes gateway once its current work is done.`,
         ),
@@ -77,6 +90,7 @@ export function describeHermesPatchAdvisory(
     case "localChanges":
       return {
         title,
+        failureTitle,
         message: resolve(
           msg`Limited until fixed: ${{ features }}. Your own edits are in the same files. Commit or discard them in the Hermes checkout.`,
         ),
@@ -85,6 +99,7 @@ export function describeHermesPatchAdvisory(
     case "t3Update":
       return {
         title,
+        failureTitle,
         message: resolve(
           msg`Limited until fixed: ${{ features }}. Hermes has moved past these patches. A T3 Code update will bring ones that fit.`,
         ),
@@ -93,11 +108,14 @@ export function describeHermesPatchAdvisory(
   }
 }
 
-/** Shown beside "Don't show again", which takes one tap and has no undo of its own. */
+/**
+ * Shown beside "Don't show again", which takes one tap and has no undo of its own. For clients that
+ * have the Patches page.
+ */
 export const describeHermesPatchDismissal = (resolve: M = mSource): string =>
   resolve(
     msg(
-      "“Don't show again” leaves these patches off. You can still apply them in Settings → Hermes on web or desktop.",
+      "“Don't show again” leaves these patches off. You can still apply them in Settings → Hermes.",
     ),
   );
 

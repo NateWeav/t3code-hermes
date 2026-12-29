@@ -2027,13 +2027,18 @@ export const Composer = memo(function Composer(props: {
         </View>
       )}
       {advisory ? (
-        <Text
-          fontSize={12}
-          color={advisory.broken ? theme.danger : theme.foreground}
-          layout={{ paddingLeft: 16, paddingRight: 16 }}
+        <View
+          layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 8, paddingBottom: 8 }}
+          style={{
+            background: advisory.broken ? theme.dangerBackground : theme.card,
+            cornerRadius: 20,
+            cornerCurve: "continuous",
+          }}
         >
-          {advisory.message}
-        </Text>
+          <Text fontSize={12} color={advisory.broken ? theme.danger : theme.foreground}>
+            {advisory.message}
+          </Text>
+        </View>
       ) : null}
       {local.provider?.status === "ready" && local.provider.patchAdvisory ? (
         <HermesPatchNotice

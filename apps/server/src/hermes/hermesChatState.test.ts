@@ -9,6 +9,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   HERMES_CHAT_MESSAGE_TEXT_MAX,
   cleanHermesGatewayUserText,
+  makeHermesChatReader,
   readHermesChatChannels,
   readHermesChatConversations,
   readHermesChatTranscript,
@@ -330,5 +331,43 @@ describe("readHermesChatChannels", () => {
         ).toBeNull();
       },
     );
+  });
+});
+
+describe("makeHermesChatReader", () => {
+  it("queries an unchanged store once, and a write to its log again", () => {
+    withStateDb(seedRotatedThread, (dbPath) => {
+      const writer = new NodeSqlite.DatabaseSync(dbPath);
+      try {
+        writer.exec("PRAGMA journal_mode = WAL");
+        const touch = (at: number) =>
+          writer
+            .prepare("UPDATE sessions SET last_activity_at = ? WHERE session_key = ?")
+            .run(at, THREAD);
+        touch(1_500);
+        // Last written an hour before the reads below: old enough to trust.
+        for (const file of [dbPath, `${dbPath}-wal`]) NodeFS.utimesSync(file, 10_000, 10_000);
+        const reader = makeHermesChatReader();
+        const nowMs = 13_600_000;
+        const read = (sinceSeconds = 0) => ({
+          channels: reader.channels(dbPath, { sinceSeconds, nowMs }),
+          conversation: reader.conversation(dbPath, THREAD, nowMs),
+        });
+
+        const first = read();
+        expect(first.channels?.map((row) => row.lastActivityAt)).toEqual([1_500]);
+        expect(read().conversation).toBe(first.conversation);
+        // The window moves on although the store did not.
+        expect(read(2_000).channels).toEqual([]);
+
+        touch(1_600);
+        NodeFS.utimesSync(`${dbPath}-wal`, 10_001, 10_001);
+        const moved = read();
+        expect(moved.channels?.map((row) => row.lastActivityAt)).toEqual([1_600]);
+        expect(moved.conversation?.lastActivityAt).toBe(1_600);
+      } finally {
+        writer.close();
+      }
+    });
   });
 });

@@ -44,6 +44,7 @@ import type * as RpcSession from "../rpc/session.ts";
 import { createReviewEnvironmentAtoms } from "./review.ts";
 import { createPreviewEnvironmentAtoms } from "./preview.ts";
 import type { QueryPersistence } from "./queryPersistence.ts";
+import { createServerEnvironmentAtoms } from "./server.ts";
 import { createTerminalEnvironmentAtoms } from "./terminal.ts";
 import {
   atomCommandFailureMessage,
@@ -266,6 +267,48 @@ it.effect("keeps complete review metadata visible while a refresh is held", () =
       expect(value?.sources[0]!.files).toHaveLength(2);
     }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
     expect((yield* readEnvironmentQuery(registry, atom)).sources[0]!.diffHash).toBe("2");
+  }),
+);
+
+it.effect.each([
+  // The end of the restart costs one read of every patch, however long the restart took.
+  { server: "current", patchReads: 2 },
+  // A server without the status method is asked for the patches each time instead.
+  { server: "older", patchReads: 4 },
+])("watches a Hermes gateway restart on a $server server", ({ server, patchReads }) =>
+  Effect.gen(function* () {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+    let polls = 0;
+    let reads = 0;
+    const rpcSession = {
+      client: {
+        [WS_METHODS.hermesPatchList]: () =>
+          Effect.sync(() => {
+            reads += 1;
+            return { gateway: { state: polls < 3 ? "restarting" : "upToDate", canRestart: true } };
+          }),
+        [WS_METHODS.hermesGatewayRestartStatus]: () =>
+          Effect.suspend(() => {
+            polls += 1;
+            if (server === "older") {
+              return Effect.die(`Unknown request tag: ${WS_METHODS.hermesGatewayRestartStatus}`);
+            }
+            // Any other failure says nothing about the restart, so it reads no patches.
+            return polls === 1 ? Effect.die("lost") : Effect.succeed({ restarting: polls < 3 });
+          }),
+      },
+    } as unknown as RpcSession.RpcSession;
+    const harness = yield* makeEnvironmentQueryHarness(Effect.void, { rpcSession });
+    const atom = createServerEnvironmentAtoms<never, never>(harness.runtime as never, {
+      initialConfigValueAtom: () => Atom.make(null),
+    }).hermesPatches({ environmentId: QUERY_ENVIRONMENT.environmentId, input: {} });
+    const registry = yield* mountEnvironmentQuery(atom);
+    expect((yield* readEnvironmentQuery(registry, atom)).gateway?.state).toBe("restarting");
+
+    yield* Effect.promise(() => vi.advanceTimersByTimeAsync(20_000));
+    expect((yield* readEnvironmentQuery(registry, atom)).gateway?.state).toBe("upToDate");
+    expect({ polls, reads }).toEqual({ polls: 3, reads: patchReads });
   }),
 );
 

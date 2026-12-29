@@ -174,6 +174,7 @@ export const RPC_REQUIRED_SCOPES = {
   // Seen state is shared by every device, so clearing it operates the thread.
   [WS_METHODS.hermesChatMarkSeen]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesPatchList]: AuthOrchestrationReadScope,
+  [WS_METHODS.hermesGatewayRestartStatus]: AuthOrchestrationReadScope,
   // Patching rewrites the Hermes install itself, like a provider update.
   [WS_METHODS.hermesPatchApply]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesPatchRevert]: AuthOrchestrationOperateScope,

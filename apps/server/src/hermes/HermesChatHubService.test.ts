@@ -602,6 +602,25 @@ describe("HermesChatHubService", () => {
     }).pipe(Effect.provide(layer), Effect.ensuring(Effect.sync(() => hermes.cleanup())));
   });
 
+  it.live("answers for a thread nothing can link without opening Hermes's store", () => {
+    // No state.db here: opening it would read as unavailable.
+    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-hermes-hubs-"));
+    const { layer } = makeLayer(home);
+    return Effect.gen(function* () {
+      const service = yield* HermesChatHubService.HermesChatHubService;
+      expect((yield* service.threadConversations({ threadId: HUB_THREAD })).availability).toBe(
+        "unavailable",
+      );
+      expect(yield* service.threadConversations({ threadId: OTHER_THREAD })).toEqual({
+        availability: "ready",
+        conversations: [],
+      });
+    }).pipe(
+      Effect.provide(layer),
+      Effect.ensuring(Effect.sync(() => NodeFS.rmSync(home, { recursive: true, force: true }))),
+    );
+  });
+
   it.live("reports hermes-off and lists nothing when Hermes is disabled", () => {
     const hermes = makeHermesHome();
     const { layer } = makeLayer(hermes.home, { hermesEnabled: false });

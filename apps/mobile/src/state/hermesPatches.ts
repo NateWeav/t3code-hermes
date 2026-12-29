@@ -9,13 +9,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesPatchId } from "@t3tools/contracts/hermesPatches";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 import { useAtomCommand } from "./use-atom-command";
-
-const GATEWAY_RESTART_POLL_MS = 2_000;
 
 /** The record minus one environment's entry. */
 const without = <V>(
@@ -63,14 +61,6 @@ export function useHermesPatches(environmentId: EnvironmentId | null) {
   });
   const [requestingRestart, setRequestingRestart] = useState(false);
   const restarting = query.data?.gateway?.state === "restarting";
-
-  // The restart runs on the server after the request returns; re-read until it is done.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- interval timer that re-reads gateway status while the server restarts it
-  useEffect(() => {
-    if (!restarting) return;
-    const timer = setInterval(refresh, GATEWAY_RESTART_POLL_MS);
-    return () => clearInterval(timer);
-  }, [restarting, refresh]);
 
   /** Resolves to null once the restart started, or the reason it did not. */
   const restartGateway = async (): Promise<string | null> => {

@@ -5,6 +5,7 @@
  */
 import {
   HermesPatchError,
+  type HermesGatewayRestartStatus,
   type HermesPatchChangeInput,
   type HermesGatewayStatus,
   type HermesPatchesAvailability,
@@ -104,6 +105,8 @@ export class HermesPatchService extends Context.Service<
      * `restarting` until the command finishes.
      */
     readonly restartGateway: Effect.Effect<HermesPatchesSnapshot, HermesPatchError>;
+    /** Whether that command is still running, without reading the checkout. */
+    readonly gatewayRestartStatus: Effect.Effect<HermesGatewayRestartStatus>;
     /** Waits for the restart `restartGateway` started, if one is running. */
     readonly awaitGatewayRestart: Effect.Effect<void>;
   }
@@ -898,6 +901,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),
     restartGateway,
+    gatewayRestartStatus: Effect.map(Ref.get(restartRef), ({ running }) => ({
+      restarting: running,
+    })),
     awaitGatewayRestart: Ref.get(restartRef).pipe(
       Effect.flatMap(({ fiber }) => (fiber === null ? Effect.void : Fiber.await(fiber))),
       Effect.asVoid,

@@ -7,6 +7,7 @@ import {
   withI18nMessage,
 } from "../errors/translatable.ts";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { HermesPatchesSnapshot } from "@t3tools/contracts/hermesPatches";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
@@ -258,6 +259,8 @@ export function mergeIncrementalDiagnosticsBuckets<
   }
   return merged;
 }
+
+const HERMES_GATEWAY_RESTART_POLL = Duration.seconds(2);
 
 /** A server older than Wrapped rejects the method with this defect (effect RpcServer). */
 export function isUnknownRequestTag(cause: Cause.Cause<unknown>): boolean {
@@ -1379,6 +1382,44 @@ export function createServerEnvironmentAtoms<R, E>(
       };
     }).pipe(Atom.withEquality(sameData)),
   );
+  let hermesGatewayAnswers = 0;
+  /**
+   * Polls a Hermes gateway restart, with a new number each time the server says none is running. A
+   * server too old to say counts too: its patches are then the only way to find out.
+   */
+  const hermesGatewayRestartEnded = createEnvironmentQueryAtomFamily(runtime, {
+    label: "environment-data:server:hermes-gateway-restart-ended",
+    idleTtlMs: 0,
+    execute: (
+      input: EnvironmentRpcInput<typeof WS_METHODS.hermesGatewayRestartStatus>,
+      emit: (answer: number) => Effect.Effect<void>,
+    ) =>
+      Effect.sleep(HERMES_GATEWAY_RESTART_POLL).pipe(
+        Effect.andThen(Effect.exit(request(WS_METHODS.hermesGatewayRestartStatus, input))),
+        Effect.flatMap((status) =>
+          (Exit.isSuccess(status) ? !status.value.restarting : isUnknownRequestTag(status.cause))
+            ? emit((hermesGatewayAnswers += 1))
+            : Effect.void,
+        ),
+        Effect.forever,
+      ),
+  });
+  /** Changes once a restart the patches snapshot shows has ended, so only then is it read again. */
+  const hermesPatchesOutdated = (
+    environmentId: EnvironmentId,
+    patches: Atom.Atom<AsyncResult.AsyncResult<HermesPatchesSnapshot, unknown>>,
+  ) => {
+    let ended = 0;
+    return Atom.make((get) => {
+      const result = get(patches);
+      const snapshot = Option.getOrNull(AsyncResult.value(result));
+      if (!result.waiting && snapshot?.gateway?.state === "restarting") {
+        const answer = get(hermesGatewayRestartEnded({ environmentId, input: {} }));
+        ended = Option.getOrElse(AsyncResult.value(answer), () => ended);
+      }
+      return ended;
+    });
+  };
   const mcpGatewayInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const settings = get(settingsValueAtom(environmentId));
@@ -2056,12 +2097,15 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.hermesRunSourceSet,
     }),
     /**
-     * Hermes patches. A query, re-read on demand: the checkout can change
-     * under T3 Code (an update, a terminal), and reading it is cheap.
+     * Hermes patches. A query, re-read on demand: the checkout can change under T3 Code (an update,
+     * a terminal). A read checks every patch with git, so a gateway restart is watched separately
+     * and re-reads this once it ends.
      */
-    hermesPatches: createEnvironmentRpcQueryAtomFamily(runtime, {
+    hermesPatches: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:server:hermes-patches",
-      tag: WS_METHODS.hermesPatchList,
+      refreshTrigger: ({ environmentId }, patches) => hermesPatchesOutdated(environmentId, patches),
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.hermesPatchList>) =>
+        request(WS_METHODS.hermesPatchList, input),
     }),
     hermesPatchApply: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:hermes-patch-apply",

@@ -148,6 +148,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.hermesPatchRevert]: "server",
   [WS_METHODS.hermesPatchUpdateHermes]: "server",
   [WS_METHODS.hermesGatewayRestart]: "server",
+  [WS_METHODS.hermesGatewayRestartStatus]: "server",
   [WS_METHODS.hindsightListBanks]: "server",
   [WS_METHODS.hindsightBrowse]: "server",
   [WS_METHODS.hindsightRecall]: "server",

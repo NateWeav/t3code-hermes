@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -28,6 +29,7 @@ import {
   buildInitialHermesProviderSnapshot,
   checkHermesProviderStatus,
   enrichHermesSnapshot,
+  shouldRefreshHermesProviderOnInterval,
 } from "../HermesProvider.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
@@ -198,8 +200,11 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
+      refreshOnInterval: shouldRefreshHermesProviderOnInterval,
       initialSnapshot: (settings) =>
-        buildInitialHermesProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
+        buildInitialHermesProviderSnapshot(settings.provider, processEnv).pipe(
+          Effect.map(stampIdentity),
+        ),
       checkProvider,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(
@@ -241,6 +246,16 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       ),
     );
 
+    // The interval leaves a working Hermes alone, so a session that cannot start looks again. One
+    // send retries its start several times: one check covers them all.
+    const checkAfterFailedStart = snapshot.getSnapshot.pipe(
+      Effect.flatMap((current) =>
+        shouldRefreshHermesProviderOnInterval(current) ? Effect.void : snapshot.refresh,
+      ),
+      Semaphore.makeUnsafe(1).withPermitsIfAvailable(1),
+      Effect.ignoreCause({ log: true }),
+    );
+
     return {
       instanceId,
       driverKind: DRIVER_KIND,
@@ -249,7 +264,13 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       accentColor,
       enabled,
       snapshot,
-      orchestrationAdapter,
+      orchestrationAdapter: {
+        ...orchestrationAdapter,
+        openSession: (sessionInput) =>
+          orchestrationAdapter
+            .openSession(sessionInput)
+            .pipe(Effect.tapError(() => checkAfterFailedStart.pipe(Effect.forkIn(providerScope)))),
+      },
       textGeneration,
     } satisfies ProviderInstance;
   }),

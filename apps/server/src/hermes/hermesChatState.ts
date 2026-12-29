@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Stats the store synchronously, beside its synchronous reads.
 // Hermes's state.db is read with node:sqlite's synchronous read-only API, like the run readers.
 /**
  * Readers for Hermes gateway conversations. A conversation is every session stamped with its
@@ -5,6 +6,7 @@
  * and defensive: a missing, locked, or older store reads as null. Verified against Hermes Agent
  * 0.21.0 (state schema 32).
  */
+import * as NodeFS from "node:fs";
 import type * as NodeSqlite from "node:sqlite";
 
 import { withStateDb } from "./hermesRunState.ts";
@@ -423,4 +425,73 @@ export function readHermesChatChannels(
       ];
     });
   });
+}
+
+/** A write this recent can share its mtime with the next one. */
+const SETTLED_AFTER_MS = 1_000;
+
+/**
+ * Identifies what `state.db` holds: a commit changes the file or its write-ahead log. Null while
+ * the last write is too recent to tell from another one.
+ */
+function hermesStateVersion(dbPath: string, nowMs: number): string | null {
+  const parts: string[] = [];
+  for (const file of [dbPath, `${dbPath}-wal`]) {
+    try {
+      const { ino, size, mtimeMs } = NodeFS.statSync(file);
+      if (nowMs - mtimeMs < SETTLED_AFTER_MS) return null;
+      parts.push(`${ino}:${size}:${mtimeMs}`);
+    } catch {
+      parts.push("missing");
+    }
+  }
+  return parts.join("|");
+}
+
+/**
+ * `readHermesChatChannels` and a conversation's details for callers that poll: an unchanged store
+ * is not queried again.
+ */
+export function makeHermesChatReader() {
+  let held: {
+    readonly dbPath: string;
+    readonly version: string;
+    channels: readonly HermesChatChannelsRow[] | null;
+    readonly conversations: Map<string, HermesChatConversationRow | null>;
+  } | null = null;
+  // Taken before the query, so a commit during it reads as a change next time.
+  const heldFor = (dbPath: string, nowMs: number) => {
+    const version = hermesStateVersion(dbPath, nowMs);
+    if (version === null) held = null;
+    else if (held?.dbPath !== dbPath || held.version !== version) {
+      held = { dbPath, version, channels: null, conversations: new Map() };
+    }
+    return held;
+  };
+  return {
+    channels(
+      dbPath: string,
+      options: { readonly sinceSeconds: number; readonly nowMs: number },
+    ): readonly HermesChatChannelsRow[] | null {
+      const store = heldFor(dbPath, options.nowMs);
+      if (store !== null && store.channels !== null) {
+        return store.channels.filter((row) => row.lastActivityAt >= options.sinceSeconds);
+      }
+      const rows = readHermesChatChannels(dbPath, options);
+      if (store !== null) store.channels = rows;
+      return rows;
+    },
+    conversation(
+      dbPath: string,
+      sessionKey: string,
+      nowMs: number,
+    ): HermesChatConversationRow | null {
+      const store = heldFor(dbPath, nowMs);
+      const known = store?.conversations.get(sessionKey);
+      if (known !== undefined) return known;
+      const detail = readHermesChatTranscript(dbPath, sessionKey, 0);
+      if (detail !== null) store?.conversations.set(sessionKey, detail.conversation);
+      return detail?.conversation ?? null;
+    },
+  };
 }

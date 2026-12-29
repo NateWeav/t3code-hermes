@@ -506,6 +506,8 @@ import {
 } from "./hermesKanban.ts";
 import {
   HermesGatewayRestartInput,
+  HermesGatewayRestartStatus,
+  HermesGatewayRestartStatusInput,
   HermesPatchChangeInput,
   HermesPatchError,
   HermesPatchesSnapshot,
@@ -824,6 +826,7 @@ export const WS_METHODS = {
   hermesPatchRevert: "hermes.patchRevert",
   hermesPatchUpdateHermes: "hermes.patchUpdateHermes",
   hermesGatewayRestart: "hermes.gatewayRestart",
+  hermesGatewayRestartStatus: "hermes.gatewayRestartStatus",
   hindsightListBanks: "hindsight.listBanks",
   hindsightBrowse: "hindsight.browse",
   hindsightRecall: "hindsight.recall",
@@ -1682,6 +1685,12 @@ const WsHermesGatewayRestartRpc = Rpc.make(WS_METHODS.hermesGatewayRestart, {
   payload: HermesGatewayRestartInput,
   success: HermesPatchesSnapshot,
   error: Schema.Union([EnvironmentAuthorizationError, HermesPatchError]),
+});
+
+const WsHermesGatewayRestartStatusRpc = Rpc.make(WS_METHODS.hermesGatewayRestartStatus, {
+  payload: HermesGatewayRestartStatusInput,
+  success: HermesGatewayRestartStatus,
+  error: EnvironmentAuthorizationError,
 });
 
 const WsHindsightListBanksRpc = Rpc.make(WS_METHODS.hindsightListBanks, {
@@ -3248,6 +3257,7 @@ export const HermesWsRpcGroup = RpcGroup.make(
   WsHermesPatchRevertRpc,
   WsHermesPatchUpdateHermesRpc,
   WsHermesGatewayRestartRpc,
+  WsHermesGatewayRestartStatusRpc,
   WsHindsightListBanksRpc,
   WsHindsightBrowseRpc,
   WsHindsightRecallRpc,

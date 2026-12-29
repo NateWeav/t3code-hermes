@@ -93,30 +93,41 @@ const HERMES_BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
   },
 ];
 
+/** Reads none of Hermes's files, so its models carry no reasoning selector. */
+const disabledHermesSnapshot = (
+  hermesSettings: HermesSettings,
+  checkedAt: string,
+): ServerProviderDraft =>
+  buildServerProvider({
+    presentation: HERMES_PRESENTATION,
+    enabled: false,
+    checkedAt,
+    models: providerModelsFromSettings(
+      HERMES_BUILT_IN_MODELS,
+      hermesSettings.customModels,
+      EMPTY_CAPABILITIES,
+    ),
+    probe: {
+      installed: false,
+      version: null,
+      status: "warning",
+      auth: { status: "unknown" },
+      message: "Hermes is disabled in T3 Code settings.",
+    },
+  });
+
 export const buildInitialHermesProviderSnapshot = Effect.fn(
   "HermesProvider.buildInitialHermesProviderSnapshot",
-)(function* (hermesSettings: HermesSettings): Effect.fn.Return<ServerProviderDraft> {
+)(function* (
+  hermesSettings: HermesSettings,
+  environment: NodeJS.ProcessEnv = process.env,
+): Effect.fn.Return<ServerProviderDraft> {
   const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
+  if (!hermesSettings.enabled) return disabledHermesSnapshot(hermesSettings, checkedAt);
   const models = hermesModelsFromSettings(
     hermesSettings.customModels,
-    readHermesReasoningContext(),
+    readHermesReasoningContext(environment),
   );
-
-  if (!hermesSettings.enabled) {
-    return buildServerProvider({
-      presentation: HERMES_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models,
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Hermes is disabled in T3 Code settings.",
-      },
-    });
-  }
 
   return buildServerProvider({
     presentation: HERMES_PRESENTATION,
@@ -313,28 +324,13 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
   ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom
 > {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
+  if (!hermesSettings.enabled) return disabledHermesSnapshot(hermesSettings, checkedAt);
   // Read Hermes's models.dev cache and `config.yaml` once per probe: every
   // model in this snapshot resolves its reasoning ladder against the same two
   // files, and re-reading them per model would be the only I/O that scales
   // with the model count.
   const reasoningContext = readHermesReasoningContext(environment);
   const fallbackModels = hermesModelsFromSettings(hermesSettings.customModels, reasoningContext);
-
-  if (!hermesSettings.enabled) {
-    return buildServerProvider({
-      presentation: HERMES_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Hermes is disabled in T3 Code settings.",
-      },
-    });
-  }
 
   const discoveryTimeoutMs = resolveProviderProbeTimeoutMs(
     "hermes",
@@ -433,6 +429,12 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
     },
   });
 });
+
+// Each check boots a full `hermes acp` and opens a session, so a working Hermes is left alone. One
+// without models reads as unauthenticated: credentials added in a terminal must still show up.
+export const shouldRefreshHermesProviderOnInterval = (
+  snapshot: Pick<ServerProvider, "status" | "auth">,
+): boolean => snapshot.status !== "ready" || snapshot.auth.status !== "authenticated";
 
 export const enrichHermesSnapshot = (input: {
   readonly snapshot: ServerProvider;

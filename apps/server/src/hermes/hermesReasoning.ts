@@ -161,14 +161,53 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The fields `ModelsDevCache` names: the rest of the payload is megabytes nothing here reads. */
+function trimModelsDevCache(payload: Record<string, unknown>): ModelsDevCache {
+  return Object.fromEntries(
+    Object.entries(payload).flatMap(([providerId, provider]) => {
+      if (!isRecord(provider)) return [];
+      if (!isRecord(provider["models"])) return [[providerId, {}]];
+      const models = Object.entries(provider["models"]).flatMap(([modelId, model]) =>
+        isRecord(model)
+          ? [
+              [
+                modelId,
+                { reasoning: model["reasoning"], reasoning_options: model["reasoning_options"] },
+              ] as const,
+            ]
+          : [],
+      );
+      return [[providerId, { models: Object.fromEntries(models) }]];
+    }),
+  );
+}
+
+const modelsDevCaches = new Map<
+  string,
+  { readonly version: string; readonly cache: ModelsDevCache | null }
+>();
+
 /**
- * Reads and validates the cache Hermes keeps on disk.
- *
- * Mirrors Hermes's own `_validate_registry`: anything that is not a non-empty
- * object is treated as absent, because a `{}` masquerading as a catalogue would
- * turn every model into "does not reason".
+ * Hermes's cache, parsed again only once the file changed: its megabytes block the event loop. Like
+ * Hermes's `_validate_registry`, a `{}` counts as absent, or every model would read as "does not reason".
  */
 export function readModelsDevCache(cacheFile: string): ModelsDevCache | null {
+  let version: string;
+  try {
+    const { ino, size, mtimeMs, ctimeMs } = NodeFS.statSync(cacheFile);
+    version = `${ino}:${size}:${mtimeMs}:${ctimeMs}`;
+  } catch {
+    modelsDevCaches.delete(cacheFile);
+    return null;
+  }
+  const known = modelsDevCaches.get(cacheFile);
+  if (known?.version === version) return known.cache;
+  const cache = parseModelsDevCache(cacheFile);
+  modelsDevCaches.set(cacheFile, { version, cache });
+  return cache;
+}
+
+function parseModelsDevCache(cacheFile: string): ModelsDevCache | null {
   let raw: string;
   try {
     raw = NodeFS.readFileSync(cacheFile, "utf8");
@@ -182,7 +221,7 @@ export function readModelsDevCache(cacheFile: string): ModelsDevCache | null {
     return null;
   }
   if (!isRecord(parsed) || Object.keys(parsed).length === 0) return null;
-  return parsed as ModelsDevCache;
+  return trimModelsDevCache(parsed);
 }
 
 /**

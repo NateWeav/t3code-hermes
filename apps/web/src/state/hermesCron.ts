@@ -121,6 +121,12 @@ export function useHermesCron(targetEnvironmentId?: EnvironmentId | null) {
   };
 
   const jobs = state.view.snapshot?.jobs ?? [];
+  const canSetEnabled = useAtomValue(
+    serverEnvironment.hermesCronSetEnabled.permissionAtom(environmentId),
+  );
+  const canSetMuted = useAtomValue(
+    serverEnvironment.hermesCronSetMuted.permissionAtom(environmentId),
+  );
 
-  return { ...state, jobs, setEnabled, setMuted };
+  return { ...state, jobs, setEnabled, setMuted, canSetEnabled, canSetMuted };
 }

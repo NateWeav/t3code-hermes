@@ -4,7 +4,7 @@
  */
 import {
   type AuthSessionState,
-  AuthEnvironmentMaintainScope,
+  AuthSettingsWriteScope,
   sessionGrantsScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -79,6 +79,8 @@ export interface HindsightPage extends Omit<HindsightPageState, "selectedBank"> 
   readonly isStatsPending: boolean;
   readonly isPending: boolean;
   readonly failure: Cause.Cause<unknown> | null;
+  /** What this session may change; each flag follows its own command. */
+  readonly allowed: { readonly retain: boolean; readonly reflect: boolean };
 }
 
 export function createHindsightStore(
@@ -141,6 +143,10 @@ export function createHindsightStore(
           : banksResult._tag === "Failure"
             ? banksResult.cause
             : null,
+      allowed: {
+        retain: get(server.hindsightRetain.permissionAtom(environmentId)),
+        reflect: get(server.hindsightReflect.permissionAtom(environmentId)),
+      },
     };
   }).pipe(Atom.withLabel("hindsight:page"));
 
@@ -286,6 +292,8 @@ export interface HindsightMachine extends HindsightHandoffMachine {
   /** Its connection is being read again; until then its server may be stale. */
   readonly refreshing: boolean;
   readonly writable: boolean;
+  /** Whether this session may apply the wiring again, which saving settings does not cover. */
+  readonly canApply: boolean;
   readonly state: HindsightAgentMemoryState | null;
   readonly summary: HindsightAgentMemorySummary;
   readonly unsupported: boolean;
@@ -294,7 +302,11 @@ export interface HindsightMachine extends HindsightHandoffMachine {
 export function createHindsightMachinesStore(
   registry: AtomRegistry.AtomRegistry,
   server: ServerAtoms<
-    "settingsValueAtom" | "hindsightBanks" | "hindsightAgentMemory" | "updateSettings"
+    | "settingsValueAtom"
+    | "hindsightBanks"
+    | "hindsightAgentMemory"
+    | "applyHindsightAgentMemory"
+    | "updateSettings"
   >,
   sessionStateAtom: (
     environmentId: EnvironmentId,
@@ -322,7 +334,8 @@ export function createHindsightMachinesStore(
         writable:
           sessionResult._tag !== "Failure" &&
           session?.authenticated === true &&
-          sessionGrantsScope(session, AuthEnvironmentMaintainScope),
+          sessionGrantsScope(session, AuthSettingsWriteScope),
+        canApply: get(server.applyHindsightAgentMemory.permissionAtom(environmentId)),
         enabled: saved.agentMemory,
         refreshing: banksResult.waiting,
         hasServer: connection === undefined ? null : connection !== null,

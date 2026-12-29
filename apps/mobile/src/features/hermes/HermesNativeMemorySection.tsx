@@ -50,7 +50,7 @@ export function HermesNativeMemorySection({
           loading={memory.snapshot === null && memory.error === null}
           readOnly={memory.snapshot?.availability !== "ready" || memory.error !== null}
           pending={memory.pendingTarget === target}
-          mutationPending={memory.pendingTarget !== null}
+          mutationPending={memory.pendingTarget !== null || !memory.allowed.mutate}
           mutate={memory.mutate}
         />
       ))}

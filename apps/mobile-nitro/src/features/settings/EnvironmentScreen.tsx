@@ -108,7 +108,7 @@ export function EnvironmentScreen() {
       {presentation.serverConfig !== null && !outdated ? (
         <ProvidersSection environmentId={environmentId} />
       ) : null}
-      {presentation.serverConfig !== null && !outdated && allowed ? (
+      {presentation.serverConfig !== null && !outdated && connected ? (
         <HindsightSettingsSection
           environmentId={environmentId}
           draft={memoryDraft}

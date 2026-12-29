@@ -10,6 +10,7 @@ import {
   describeHindsightSettings,
   type HindsightSettingsPatch,
 } from "@t3tools/client-runtime/state/hindsight-stores";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
@@ -17,7 +18,7 @@ import { type Dispatch, type SetStateAction, useState } from "react";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment } from "../../state/server.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { ActionRow, FieldRow, TextBlock, ToggleRow } from "./controls.tsx";
 
@@ -53,11 +54,12 @@ export function HindsightSettingsSection(props: {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [keyRemoved, setKeyRemoved] = useState(false);
+  const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   if (saved === undefined) return null;
 
   const view = describeHindsightSettings(saved, banks);
   const { summary, savedUrl, savedBank } = view;
-  const locked = !saved.enabled || saving;
+  const locked = !saved.enabled || saving || !canWrite;
   const url = draft.url?.trim() ?? savedUrl;
   const bank = draft.bank?.trim() ?? savedBank;
   const apiKey = draft.apiKey.trim();
@@ -106,7 +108,7 @@ export function HindsightSettingsSection(props: {
           summary.detail === null ? summary.label : `${summary.label} · ${summary.detail}`
         }
         value={saved.enabled}
-        disabled={saving}
+        disabled={saving || !canWrite}
         onChange={(enabled) => void save({ enabled })}
       />
       <FieldRow

@@ -35,7 +35,7 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
   const theme = useTheme();
   const m = useMessages();
   const { page, error, store } = useHermesPatches(environmentId);
-  const { snapshot } = page;
+  const { snapshot, allowed } = page;
   const message = (content: ReactNode) => (
     <>
       <NavigationBar itemStyle="standard" />
@@ -97,7 +97,11 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
               busyTitle="Applying…"
               busy={page.applyingAll}
               spinner
-              disabled={page.busy || !patches.some((patch) => patch.state === "notApplied")}
+              disabled={
+                page.busy ||
+                !allowed.apply ||
+                !patches.some((patch) => patch.state === "notApplied")
+              }
               onPress={() => run("Patch not applied", store.applyAll())}
             />
           </GroupedSection>
@@ -110,7 +114,7 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
               busyTitle={HERMES_UPDATE_PENDING_LABEL}
               busy={page.updating}
               spinner
-              disabled={page.busy}
+              disabled={page.busy || !allowed.updateHermes}
               onPress={update}
             />
           </GroupedSection>
@@ -130,7 +134,7 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
                 <Button
                   compact
                   label={page.requestingRestart ? "Restarting…" : "Restart gateway"}
-                  disabled={page.requestingRestart || page.busy}
+                  disabled={page.requestingRestart || page.busy || !allowed.restartGateway}
                   onPress={() => run("Gateway not restarted", store.restartGateway())}
                 />
               ) : null}
@@ -167,18 +171,23 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
                   <Button
                     compact
                     label={changing ? "Applying…" : "Apply"}
-                    disabled={page.busy}
+                    disabled={page.busy || !allowed.apply}
                     onPress={() => run("Patch not applied", store.change(patch.id, "apply"))}
                   />
                 ) : patch.state === "applied" ? (
                   <Button
                     compact
                     label={changing ? "Removing…" : "Remove"}
-                    disabled={page.busy}
+                    disabled={page.busy || !allowed.remove}
                     onPress={() => run("Patch not removed", store.change(patch.id, "remove"))}
                   />
                 ) : patch.reason === "hermesTooOld" && snapshot.canUpdateHermes === true ? (
-                  <Button compact label={updateLabel} disabled={page.busy} onPress={update} />
+                  <Button
+                    compact
+                    label={updateLabel}
+                    disabled={page.busy || !allowed.updateHermes}
+                    onPress={update}
+                  />
                 ) : null}
               </View>
             </HermesCard>

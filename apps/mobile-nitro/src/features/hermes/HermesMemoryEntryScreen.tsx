@@ -41,7 +41,7 @@ export function HermesMemoryEntryScreen() {
         confirm={{
           label: m(msg("Save")),
           busyLabel: saving ? m(msg("Saving…")) : undefined,
-          disabled: !draft.canSave,
+          disabled: !draft.canSave || !page.allowed.mutate,
           onPress: () => void save(),
         }}
       />

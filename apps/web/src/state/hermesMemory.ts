@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { mSource } from "gt-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesMemoryMutateInput } from "@t3tools/contracts/hermesMemory";
@@ -31,5 +32,8 @@ export function useHermesMemory(environmentId: EnvironmentId | null) {
     return null;
   };
 
-  return { ...query, mutate };
+  const canMutate = useAtomValue(
+    serverEnvironment.hermesMemoryMutate.permissionAtom(environmentId),
+  );
+  return { ...query, mutate, canMutate };
 }

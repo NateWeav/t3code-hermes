@@ -229,6 +229,16 @@ export function useHermesPatches(environmentId: EnvironmentId | null) {
   const query = useEnvironmentQuery(environmentId === null ? null : patchesQuery(environmentId));
   const actions = useHermesPatchActions();
   const work = useAtomValue(environmentId === null ? IDLE_WORK_ATOM : patchWorkAtom(environmentId));
+  const allowed = {
+    apply: useAtomValue(serverEnvironment.hermesPatchApply.permissionAtom(environmentId)),
+    remove: useAtomValue(serverEnvironment.hermesPatchRevert.permissionAtom(environmentId)),
+    updateHermes: useAtomValue(
+      serverEnvironment.hermesPatchUpdateHermes.permissionAtom(environmentId),
+    ),
+    restartGateway: useAtomValue(
+      serverEnvironment.hermesGatewayRestart.permissionAtom(environmentId),
+    ),
+  };
 
   const change = async (patchId: HermesPatchId, direction: "apply" | "remove") => {
     if (environmentId === null) return;
@@ -254,6 +264,7 @@ export function useHermesPatches(environmentId: EnvironmentId | null) {
 
   return {
     environmentId,
+    allowed,
     snapshot: query.data,
     isPending: query.isPending && query.data === null,
     error: query.data === null ? query.error : null,

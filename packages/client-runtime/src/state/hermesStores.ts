@@ -66,6 +66,9 @@ export function hermesEnvironmentOptions(
 const NO_JOBS: ReadonlyArray<HermesCronJob> = [];
 const NO_JOB_IDS: ReadonlySet<HermesCronJobId> = new Set();
 
+/** What this session may change; each flag follows its own command. */
+type Allowed<Action extends string> = { readonly [K in Action]: boolean };
+
 export interface HermesCronPage {
   readonly jobs: ReadonlyArray<HermesCronJob>;
   readonly runHistoryUnavailable: boolean;
@@ -74,6 +77,7 @@ export interface HermesCronPage {
   /** Why the tasks could not be read, while there is no earlier answer to show. */
   readonly failure: Cause.Cause<unknown> | null;
   readonly emptyState: HermesCronEmptyState | null;
+  readonly allowed: Allowed<"setEnabled" | "setMuted">;
 }
 
 export function createHermesCronStore(
@@ -93,6 +97,10 @@ export function createHermesCronStore(
       isPending: result.waiting && snapshot === null,
       failure: snapshot === null && result._tag === "Failure" ? result.cause : null,
       emptyState: describeHermesCronEmptyState(snapshot),
+      allowed: {
+        setEnabled: get(server.hermesCronSetEnabled.permissionAtom(environmentId)),
+        setMuted: get(server.hermesCronSetMuted.permissionAtom(environmentId)),
+      },
     };
   }).pipe(Atom.withLabel("hermes-cron:page"));
 
@@ -138,6 +146,7 @@ export interface HermesMemoryPage {
   readonly snapshot: HermesMemorySnapshot | null;
   readonly failure: Cause.Cause<unknown> | null;
   readonly pendingTarget: HermesMemoryTarget | null;
+  readonly allowed: Allowed<"mutate">;
 }
 
 export function createHermesMemoryStore(
@@ -155,6 +164,7 @@ export function createHermesMemoryStore(
       snapshot: AsyncResult.getOrElse(result, () => null),
       failure: result._tag === "Failure" ? result.cause : null,
       pendingTarget: get(pendingTargetAtom),
+      allowed: { mutate: get(server.hermesMemoryMutate.permissionAtom(environmentId)) },
     };
   }).pipe(Atom.withLabel("hermes-memory:page"));
 
@@ -217,6 +227,7 @@ export interface HermesPatchesPage extends HermesPatchWork {
   /** The checkout is changing, so nothing else may change it. */
   readonly busy: boolean;
   readonly restarting: boolean;
+  readonly allowed: Allowed<"apply" | "remove" | "updateHermes" | "restartGateway">;
 }
 
 /**
@@ -247,6 +258,12 @@ export function createHermesPatchesStore(
       failure: snapshot === null && result._tag === "Failure" ? result.cause : null,
       busy: work.changingPatchId !== null || work.applyingAll || work.updating,
       restarting: snapshot?.gateway?.state === "restarting",
+      allowed: {
+        apply: get(server.hermesPatchApply.permissionAtom(environmentId)),
+        remove: get(server.hermesPatchRevert.permissionAtom(environmentId)),
+        updateHermes: get(server.hermesPatchUpdateHermes.permissionAtom(environmentId)),
+        restartGateway: get(server.hermesGatewayRestart.permissionAtom(environmentId)),
+      },
     };
   }).pipe(Atom.withLabel("hermes-patches:page"));
 

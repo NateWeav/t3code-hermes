@@ -223,6 +223,7 @@ function HermesTasksScreen({ environmentId }: { readonly environmentId: Environm
         job={item}
         expanded={expandedJobIds.has(item.id)}
         pending={cron.pendingJobIds.has(item.id)}
+        allowed={cron.allowed}
         onToggleExpanded={() => toggleExpanded(item.id)}
         onSetEnabled={(enabled) =>
           runMutation(enabled ? "Resume" : "Pause", () => cron.setEnabled(item.id, enabled))
@@ -304,6 +305,7 @@ function TaskRow(props: {
   readonly job: HermesCronJob;
   readonly expanded: boolean;
   readonly pending: boolean;
+  readonly allowed: ReturnType<typeof useHermesCron>["allowed"];
   readonly onToggleExpanded: () => void;
   readonly onSetEnabled: (enabled: boolean) => void;
   readonly onSetMuted: (muted: boolean) => void;
@@ -340,7 +342,7 @@ function TaskRow(props: {
 
       <View className="flex-row border-t border-border-subtle px-2 py-1">
         <CompactAction
-          disabled={props.pending}
+          disabled={props.pending || !props.allowed.setEnabled}
           label={props.job.enabled ? "Pause" : "Resume"}
           icon={
             props.job.enabled ? (
@@ -352,7 +354,7 @@ function TaskRow(props: {
           onPress={() => props.onSetEnabled(!props.job.enabled)}
         />
         <CompactAction
-          disabled={props.pending}
+          disabled={props.pending || !props.allowed.setMuted}
           label={props.job.muted ? "Unmute" : "Mute"}
           icon={
             props.job.muted ? (
@@ -496,7 +498,11 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
       {snapshot.patches.length === 0 ? null : (
         <ActionButton
           label={patches.applyingAll ? "Applying…" : "Apply all"}
-          disabled={patches.busy || !snapshot.patches.some((patch) => patch.state === "notApplied")}
+          disabled={
+            patches.busy ||
+            !patches.allowed.apply ||
+            !snapshot.patches.some((patch) => patch.state === "notApplied")
+          }
           onPress={() => void applyAll()}
         />
       )}
@@ -505,7 +511,7 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
           <NoticeText text={HERMES_UPDATE_DESCRIPTION} />
           <ActionButton
             label={updateLabel}
-            disabled={patches.busy}
+            disabled={patches.busy || !patches.allowed.updateHermes}
             onPress={() => void updateHermes()}
           />
         </View>
@@ -517,7 +523,9 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
           {gateway.restart ? (
             <ActionButton
               label={patches.requestingRestart ? "Restarting…" : "Restart gateway"}
-              disabled={patches.requestingRestart || patches.busy}
+              disabled={
+                patches.requestingRestart || patches.busy || !patches.allowed.restartGateway
+              }
               onPress={() => void restartGateway()}
             />
           ) : null}
@@ -549,19 +557,19 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
               {patch.state === "notApplied" ? (
                 <ActionButton
                   label={busy ? "Applying…" : "Apply"}
-                  disabled={disabled}
+                  disabled={disabled || !patches.allowed.apply}
                   onPress={() => void change(patch, "apply")}
                 />
               ) : patch.state === "applied" ? (
                 <ActionButton
                   label={busy ? "Removing…" : "Remove"}
-                  disabled={disabled}
+                  disabled={disabled || !patches.allowed.remove}
                   onPress={() => void change(patch, "remove")}
                 />
               ) : patch.reason === "hermesTooOld" && snapshot.canUpdateHermes === true ? (
                 <ActionButton
                   label={updateLabel}
-                  disabled={disabled}
+                  disabled={disabled || !patches.allowed.updateHermes}
                   onPress={() => void updateHermes()}
                 />
               ) : null}
@@ -729,6 +737,7 @@ function HindsightMemoryScreen({
         hindsightAvailable ? (
           <MemoryFooter
             bankAvailable={memory.bank !== null}
+            allowed={memory.allowed}
             hasMore={memory.hasMore}
             memoryCount={memory.memories.length}
             retainOpen={retainOpen}
@@ -923,6 +932,7 @@ function MemoryRow({ memory }: { readonly memory: HindsightMemory }) {
 
 function MemoryFooter(props: {
   readonly bankAvailable: boolean;
+  readonly allowed: ReturnType<typeof useHindsightMemory>["allowed"];
   readonly hasMore: boolean;
   readonly memoryCount: number;
   readonly retainOpen: boolean;
@@ -959,7 +969,9 @@ function MemoryFooter(props: {
           />
           <View className="flex-row gap-2">
             <ActionButton
-              disabled={props.isRetaining || props.retainText.trim().length === 0}
+              disabled={
+                props.isRetaining || props.retainText.trim().length === 0 || !props.allowed.retain
+              }
               label={props.isRetaining ? "Saving…" : "Save note"}
               onPress={props.onRetain}
             />
@@ -969,13 +981,13 @@ function MemoryFooter(props: {
       ) : (
         <View className="flex-row flex-wrap gap-2">
           <ActionButton
-            disabled={!props.bankAvailable}
+            disabled={!props.bankAvailable || !props.allowed.retain}
             label="Retain a note…"
             icon={<IconPlus size={18} color={String(iconColor)} />}
             onPress={props.onOpenRetain}
           />
           <ActionButton
-            disabled={!props.bankAvailable || props.isReflecting}
+            disabled={!props.bankAvailable || props.isReflecting || !props.allowed.reflect}
             label={props.isReflecting ? "Reflecting…" : "Reflect now"}
             icon={<IconBrain size={18} color={String(iconColor)} />}
             onPress={props.onReflect}

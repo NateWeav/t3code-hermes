@@ -141,7 +141,7 @@ function RetainNote({
         placeholder="Something worth remembering…"
         value={text}
       />
-      <Button disabled={isRetaining || text.trim().length === 0} type="submit">
+      <Button disabled={disabled || isRetaining || text.trim().length === 0} type="submit">
         {isRetaining ? "Saving…" : "Save"}
       </Button>
       <Button
@@ -205,7 +205,9 @@ function HindsightMemorySection({
     clearQuery,
     retry,
     retain,
+    canRetain,
     reflect,
+    canReflect,
     dismissReflection,
     enabled,
   } = useHindsightMemory(environmentId);
@@ -380,8 +382,16 @@ function HindsightMemorySection({
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-        <RetainNote disabled={bank === null} isRetaining={isRetaining} onRetain={retain} />
-        <Button disabled={bank === null || isReflecting} onClick={reflect} variant="ghost">
+        <RetainNote
+          disabled={bank === null || !canRetain}
+          isRetaining={isRetaining}
+          onRetain={retain}
+        />
+        <Button
+          disabled={bank === null || isReflecting || !canReflect}
+          onClick={reflect}
+          variant="ghost"
+        >
           <BrainIcon />
           {isReflecting ? "Reflecting…" : "Reflect now"}
         </Button>

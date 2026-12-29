@@ -152,7 +152,7 @@ export function EnvironmentAgentMemorySettings() {
           key={machine.environmentId}
           icon="arrow.clockwise"
           label={`Retry on ${machine.label}`}
-          disabled={page.busy}
+          disabled={page.busy || !machine.canApply}
           loading={machine.state?.applying === true}
           onPress={() => void apply({ environmentId: machine.environmentId, input: {} })}
         />

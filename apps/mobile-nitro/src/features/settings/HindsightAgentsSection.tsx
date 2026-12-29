@@ -151,7 +151,7 @@ export function HindsightAgentsSection(props: {
           busyTitle="Applying…"
           busy={machine.state?.applying === true}
           spinner
-          disabled={page.busy}
+          disabled={page.busy || !machine.canApply}
           onPress={() =>
             void runAtomCommand(
               appAtomRegistry,

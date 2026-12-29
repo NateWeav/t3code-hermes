@@ -9,6 +9,7 @@ import {
   describeHindsightSettings,
   type HindsightSettingsPatch,
 } from "@t3tools/client-runtime/state/hindsight-stores";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { Pressable, View } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
@@ -48,11 +50,12 @@ export function EnvironmentMemorySettings({
   const [saving, setSaving] = useState(false);
   const [keyRemoved, setKeyRemoved] = useState(false);
 
+  const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   if (saved === undefined) return null;
 
   const view = describeHindsightSettings(saved, banksQuery.data);
   const { summary, savedUrl, savedBank, hasSavedKey } = view;
-  const editable = saved.enabled && !saving;
+  const editable = saved.enabled && !saving && canWrite;
 
   const save = async (patch: HindsightSettingsPatch) => {
     setSaving(true);
@@ -94,7 +97,7 @@ export function EnvironmentMemorySettings({
         icon="brain"
         label="Hindsight memory"
         subtitle={summary.detail === null ? summary.label : `${summary.label} · ${summary.detail}`}
-        disabled={saving}
+        disabled={saving || !canWrite}
         value={saved.enabled}
         onValueChange={(enabled) => void save({ enabled })}
       />

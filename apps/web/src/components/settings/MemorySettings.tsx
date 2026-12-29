@@ -9,6 +9,7 @@ import {
   hindsightKeyPatch,
   hindsightKeyRemoved,
 } from "@t3tools/client-runtime/state/hindsight";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HindsightSettings } from "@t3tools/contracts/settings";
 import { useMessages } from "gt-react";
@@ -19,6 +20,7 @@ import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { Button } from "../ui/button";
@@ -71,6 +73,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [keyRemoved, setKeyRemoved] = useState(false);
+  const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const m = useMessages();
 
   const result = banksQuery.data;
@@ -102,7 +105,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
     hermes === null
       ? null
       : `Empty uses Hermes' ${hermes.configPath === null ? "HINDSIGHT_* variables" : hermes.configPath}.`;
-  const disabled = saving || !saved.enabled;
+  const disabled = saving || !saved.enabled || !canWrite;
   const apiKey = apiKeyDraft.trim();
   const keyPatch =
     apiKey === "" ? null : hindsightKeyPatch({ saved, banks: result, apiKey, typedUrl: null });
@@ -121,7 +124,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
         control={
           <Switch
             checked={saved.enabled}
-            disabled={saving}
+            disabled={saving || !canWrite}
             aria-label="Memory"
             onCheckedChange={(checked) => void save({ enabled: Boolean(checked) })}
           />
@@ -168,7 +171,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
             : `Hindsight's API, as seen from this environment's server. ${fromHermes}`
         }
         resetAction={
-          savedUrl.length > 0 ? (
+          savedUrl.length > 0 && canWrite ? (
             <SettingResetButton
               ariaLabel="Reset Hindsight server to default"
               tooltip={hermes === null ? "Clear" : "Use Hermes' config"}
@@ -194,7 +197,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
         title="Default bank"
         description="Preselected in the Memory tab's bank picker."
         resetAction={
-          savedBank.length > 0 ? (
+          savedBank.length > 0 && canWrite ? (
             <SettingResetButton
               ariaLabel="Reset default bank to default"
               tooltip={hermes?.bank ? "Use Hermes' bank" : "Clear"}

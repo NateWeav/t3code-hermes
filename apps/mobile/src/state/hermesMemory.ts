@@ -13,12 +13,13 @@ export function useHermesMemory(environmentId: EnvironmentId) {
   const [store] = useState(() =>
     createHermesMemoryStore(registry, serverEnvironment, environmentId),
   );
-  const { snapshot, failure, pendingTarget } = useAtomValue(store.pageAtom);
+  const { snapshot, failure, pendingTarget, allowed } = useAtomValue(store.pageAtom);
   const resolve = useMessages();
   return {
     snapshot,
     error: failure === null ? null : formatEnvironmentQueryError(failure, resolve),
     pendingTarget,
+    allowed,
     retry: store.refresh,
     mutate: store.mutate,
   };

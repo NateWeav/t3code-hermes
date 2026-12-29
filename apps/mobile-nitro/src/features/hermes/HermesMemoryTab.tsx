@@ -135,7 +135,7 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
             file={snapshot?.files.find((file) => file.target === target) ?? null}
             loading={snapshot === null && files.error === null}
             readOnly={snapshot?.availability !== "ready" || files.error !== null}
-            busy={pendingTarget !== null}
+            disabled={pendingTarget !== null || !files.page.allowed.mutate}
             mutate={files.store.mutate}
           />
         ))}
@@ -223,7 +223,7 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
                 key="retain"
                 icon="plus"
                 title="Retain a note…"
-                disabled={page.bank === null}
+                disabled={page.bank === null || !page.allowed.retain}
                 onPress={() => setNote("")}
               />
             ) : (
@@ -245,7 +245,9 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
                 busyTitle={m(msg("Saving…"))}
                 busy={page.isRetaining}
                 spinner
-                disabled={noteLength === 0 || noteLength > HINDSIGHT_MAX_NOTE_LENGTH}
+                disabled={
+                  noteLength === 0 || noteLength > HINDSIGHT_MAX_NOTE_LENGTH || !page.allowed.retain
+                }
                 onPress={() => void retain()}
               />
             )}
@@ -266,7 +268,7 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
                 busyTitle="Reflecting…"
                 busy={page.isReflecting}
                 spinner
-                disabled={page.bank === null}
+                disabled={page.bank === null || !page.allowed.reflect}
                 onPress={() => void reflect()}
               />
             )}
@@ -283,7 +285,7 @@ function MemoryFileSection(props: {
   readonly file: HermesMemoryFile | null;
   readonly loading: boolean;
   readonly readOnly: boolean;
-  readonly busy: boolean;
+  readonly disabled: boolean;
   readonly mutate: ReturnType<typeof useHermesMemory>["store"]["mutate"];
 }) {
   const theme = useTheme();
@@ -337,7 +339,7 @@ function MemoryFileSection(props: {
           {editable ? (
             <EllipsisMenu
               accessibilityTitle={`Edit or remove ${labels.title.toLowerCase()} entry ${index + 1}`}
-              disabled={props.busy}
+              disabled={props.disabled}
               items={[
                 { id: "edit", title: "Edit", systemImage: "square.and.pencil" },
                 { id: "remove", title: m(msg("Remove")), systemImage: "trash", destructive: true },
@@ -354,7 +356,7 @@ function MemoryFileSection(props: {
         <ActionRow
           icon="plus"
           title="Add entry"
-          disabled={props.busy}
+          disabled={props.disabled}
           onPress={() =>
             navigation.push("HermesMemoryEntry", { environmentId, file, oldText: null })
           }

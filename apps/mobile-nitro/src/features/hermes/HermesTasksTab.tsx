@@ -107,6 +107,8 @@ export function HermesTasksTab({ environmentId, offline }: HermesTabProps) {
               onToggleRun={toggleRun}
               setEnabled={store.setEnabled}
               setMuted={store.setMuted}
+              canSetEnabled={page.allowed.setEnabled}
+              canSetMuted={page.allowed.setMuted}
             />
           );
         })}
@@ -141,6 +143,8 @@ const TaskCard = memo(function TaskCard(props: {
   readonly onToggleRun: (id: string) => void;
   readonly setEnabled: (id: HermesCronJobId, enabled: boolean) => Promise<boolean>;
   readonly setMuted: (id: HermesCronJobId, muted: boolean) => Promise<boolean>;
+  readonly canSetEnabled: boolean;
+  readonly canSetMuted: boolean;
 }) {
   const theme = useTheme();
   const { job, expanded } = props;
@@ -185,7 +189,7 @@ const TaskCard = memo(function TaskCard(props: {
         <TaskAction
           icon={job.enabled ? "pause" : "play"}
           label={job.enabled ? "Pause" : "Resume"}
-          disabled={props.pending}
+          disabled={props.pending || !props.canSetEnabled}
           onPress={() =>
             changeTask(job.enabled ? "Pause" : "Resume", props.setEnabled(job.id, !job.enabled))
           }
@@ -193,7 +197,7 @@ const TaskCard = memo(function TaskCard(props: {
         <TaskAction
           icon={job.muted ? "bell.slash" : "bell"}
           label={job.muted ? "Unmute" : "Mute"}
-          disabled={props.pending}
+          disabled={props.pending || !props.canSetMuted}
           onPress={() =>
             changeTask(job.muted ? "Unmute" : "Mute", props.setMuted(job.id, !job.muted))
           }

@@ -194,7 +194,9 @@ now reports a child that never started as finished itself, and the relay's one t
 that from showing twice. Its `000940c75f` version (`main`, 2026-12-25) is the same change after upstream
 removed the queued fan-outs again (`01d014afb4`): the observer sits beside the `never_started` and `children`
 hooks upstream kept. Its `e0067c59dc` version (`main`, 2026-12-28) also sends the parsed result of
-`web_search`, `search_files` and MCP tools as `rawOutput`, beside the same readable text.
+`web_search`, `search_files` and MCP tools as `rawOutput`, beside the same readable text. Its `eb711742b4`
+version (`main`, 2026-12-29) is the same change beside the edited line upstream now reports when a file tool
+finishes (`64f8aa80f2`, `16455b5238`, `f4adb7ef4a`).
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -302,7 +304,9 @@ elsewhere (`48e5655532`): the subagent `_meta` now passes through that helper to
 upstream gave `delegated_child_context` a keyword-only `delegation_id` that keeps a child's
 execute_code kernels across compression (`9da81b60af`, `41ded8e316`): `subagent_id` is now a
 keyword beside it. Its `28e866ada7` version (`main`, 2026-12-18) is the same change beside upstream's
-restored-prompt deadline stamps in `gateway/session_pending_controls.py` (`ffd59c92cb`).
+restored-prompt deadline stamps in `gateway/session_pending_controls.py` (`ffd59c92cb`). Its `eb711742b4`
+version (`main`, 2026-12-29) is the same change after upstream let an approval end with the call that asked
+for it (`41961e6d5e`): a request that already ended is still never shown.
 
 ## `acp-fast-mode`
 
@@ -348,7 +352,9 @@ channel config lookup upstream's `/model` now reads (`8da8ca8d7a`). Its `0e8e421
 hunk starts below the `def` line, which `acp-model-picker-reuse` renames, so it still reverses with
 that patch installed. Its `e6b00677ca` version (`main`, 2026-12-26) is that same text, still correct
 there. Its `bf905263d8` version (`main`, 2026-12-28) is the same change beside the
-editor MCP wait constant upstream added to `acp_adapter/gateway_server.py` (`851f129ddd`).
+editor MCP wait constant upstream added to `acp_adapter/gateway_server.py` (`851f129ddd`). Its `eb711742b4`
+version (`main`, 2026-12-29) is the same change beside the failed-turn helper upstream added there
+(`73848b5b27`).
 
 Restart the Hermes gateway and the T3 Code server after applying the patch: the gateway runs the
 fast-mode gate and the endpoint opt-in. The patch's `tests/acp_adapter/test_fast_mode.py` drives the real config, gate,
@@ -951,8 +957,10 @@ off.
 
 **Needed by:** the usage-limit notice, its reset time and automatic resume on a Hermes thread, as Claude and
 Codex threads have, and errors that say what failed. The gateway knows why a turn failed (its
-`message.complete` carries the `error_surface` Desktop draws its error card from), but stock `hermes acp`
-answers the prompt with `admitted_turn_failed` and nothing else.
+`message.complete` carries the `error_surface` Desktop draws its error card from), but `hermes acp` before
+`73848b5b27` (`main`, 2026-12-28) answers the prompt with `admitted_turn_failed` and nothing else. Newer
+Hermes sends that `error_surface` as `data.error_surface`, without the HTTP status, without the reset time
+once a tool has run, and not for a reply recovered from its stored receipt.
 
 The patch adds the reason to that error as `data.hermes.failure`: `kind` (Hermes's own failure code, such as
 `rate_limit`, `billing`, `auth`, `timeout` or `context_overflow`), `httpStatus`, `resetsAt` (UTC ISO 8601)
@@ -974,7 +982,9 @@ CLIProxyAPI answers 503 `auth_unavailable`, with no reset time, once every accou
 503 as an overloaded provider and spends its longer outage retries on it (`agent.auto_recovery_cycles`). T3
 Code reports that failure as a usage limit when the proxy's text names `usage_limit_reached`.
 
-Verified against hermes-agent `e6b00677ca` (`main`, 2026-12-26), alone and after the other patches. Restart
+Verified against hermes-agent `e6b00677ca` (`main`, 2026-12-26), alone and after the other patches. Its
+`eb711742b4` version (`main`, 2026-12-29) adds `data.hermes.failure` beside upstream's `data.error_surface`,
+with secrets masked the way upstream masks that field. Restart
 the Hermes gateway and the T3 Code server after applying or removing it: the gateway works out the reason,
 and the `hermes acp` processes T3 Code already started keep their old code. The patch's
 `tests/acp_adapter/test_gateway_turn_failure.py` drives a real gateway daemon and `hermes acp` process

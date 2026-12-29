@@ -79,7 +79,7 @@
     "c9413684bf",
     "d63b2cd12e"
   ],
-  "tests/acp_adapter/test_gateway_turn_failure.py": ["af0f87da7c"],
+  "tests/acp_adapter/test_gateway_turn_failure.py": ["1b4aa50aa2", "af0f87da7c"],
   "tests/acp_adapter/test_gateway_unprompted_turn.py": ["b77130cf77"],
   "tests/gateway/fixtures/acp_background_process_peer.py": ["940b10286a", "9bf83d6c69"],
   "tests/gateway/test_acp_background_process.py": ["05a3f5d0f9"],

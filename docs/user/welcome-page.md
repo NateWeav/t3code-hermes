@@ -33,12 +33,21 @@ Select **Set up** to scan the QR code for iOS or Android, then sign in to T3 Con
 
 ## Projects and conversation import
 
-T3 Code scans directories used by Claude Code, Codex, and Pi (turn on Pi under **Add more agents** to include Pi sessions).
+T3 Code scans directories used by Claude Code, Codex, Pi, and Hermes (turn on Pi or Hermes under **Add more agents** to include their sessions).
 
 - Git repositories active in the last 30 days with at least three conversations are pre-selected (excluding already-added projects). Use **Review all** to customize the selection.
 - Your home directory, the system temporary directory, and `Downloads` are never offered on their own. Add one as a project first, for example `t3 project add ~`, and it appears in **Review all** with its conversations.
 - Codex chats kept in its scratch folder count toward their Codex project.
 - Conversations active in the last 30 days are imported so you can continue them in T3 Code.
+
+### Hermes sessions
+
+Conversations you started in Hermes's terminal or desktop app are imported into the project of the folder Hermes recorded for them, from the Hermes home of every Hermes provider that is turned on.
+
+- Hermes records the folder since version 0.16.0. Older sessions have none, so they are not offered: T3 Code does not guess a project. Sessions run on a remote terminal backend, such as Docker or SSH, have none either.
+- Continuing an imported thread continues the same Hermes session on Hermes 1.1.0 or newer. Older versions cannot reopen a terminal session from another app, so T3 Code starts a new Hermes session and hands it the imported messages.
+- Chats from Discord, Telegram, and other messaging platforms are not imported. Read them in [Hermes conversations](./hermes-conversations.md).
+- Archived sessions, subagents, and one-off `hermes -z` or `hermes chat -q` runs are left out.
 
 ### Import limits
 

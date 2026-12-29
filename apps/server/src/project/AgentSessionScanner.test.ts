@@ -25,6 +25,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
+import { HERMES_STATE_DDL } from "../hermes/hermesRunFixtures.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -143,7 +144,7 @@ const layerScannerTest = (input: ScannerTestInput) =>
 const runScan = (input: ScannerTestInput) =>
   Effect.gen(function* () {
     const scanner = yield* AgentSessionScanner.AgentSessionScanner;
-    return yield* scanner.scan;
+    return yield* scanner.scan({});
   }).pipe(Effect.provide(layerScannerTest(input)));
 
 const runRecentThreadOutcomes = (input: ScannerTestInput & { readonly workspaceRoot: string }) =>
@@ -194,6 +195,38 @@ const writeCompressedTranscript = Effect.fn("AgentSessionScanner.test.writeCompr
     yield* fileSystem.utimes(input.filePath, seconds, seconds);
   },
 );
+
+const HERMES = ProviderInstanceId.make("hermes");
+
+const hermesInstance = (home: string) => ({
+  driver: ProviderDriverKind.make("hermes"),
+  enabled: true,
+  environment: [{ name: "HERMES_HOME", value: home, sensitive: false }],
+  config: {},
+});
+
+/** Writes rows the way Hermes does, leaving its WAL connection open like a running gateway. */
+const openHermesHome = Effect.fn("AgentSessionScanner.test.openHermesHome")(function* () {
+  const home = yield* makeTempDir("t3code-scanner-hermes-");
+  const db = yield* Effect.acquireRelease(
+    Effect.sync(() => new NodeSqlite.DatabaseSync(`${home}/state.db`)),
+    (database) => Effect.sync(() => database.close()),
+  );
+  db.exec(`PRAGMA journal_mode = WAL; ${HERMES_STATE_DDL}
+    CREATE TABLE state_meta (key TEXT PRIMARY KEY, value TEXT);`);
+  const insert = (table: string, row: Record<string, string | number | null>) => {
+    const names = Object.keys(row);
+    db.prepare(
+      `INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+    ).run(...Object.values(row));
+  };
+  return {
+    home,
+    session: (row: Record<string, string | number | null>) => insert("sessions", row),
+    message: (row: Record<string, string | number | null>) => insert("messages", row),
+    meta: (row: Record<string, string>) => insert("state_meta", row),
+  };
+});
 
 const claudeSessionLine = (cwd: string) =>
   `${JSON.stringify({ type: "user", cwd, sessionId: "s1" })}\n${JSON.stringify({ type: "assistant" })}\n`;
@@ -1339,6 +1372,223 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
+    it.effect("imports Hermes conversations from the folder Hermes recorded", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const emptyHome = yield* makeTempDir("t3code-scanner-empty-");
+        const workspace = yield* makeTempDir("t3code-scanner-workspace-");
+        const hermes = yield* openHermesHome();
+        const startedAt = nowMs / 1000 - 3600;
+        const local = { source: "local", cwd: workspace, started_at: startedAt };
+        const say = (session: string, role: string, content: string, rest = {}) =>
+          hermes.message({
+            session_id: session,
+            role,
+            content,
+            timestamp: startedAt + 60,
+            ...rest,
+          });
+
+        hermes.session({
+          ...local,
+          id: "root",
+          created_source: "cli",
+          title: "Parser rewrite",
+          end_reason: "compression",
+          ended_at: startedAt + 100,
+        });
+        say(
+          "root",
+          "user",
+          '[IMPORTANT: The user has invoked the "plan" skill, indicating they want it. The full skill content is loaded below.]\n\nLong body\n\nThe user has provided the following instruction alongside the skill invocation: Rewrite it',
+        );
+        say("root", "assistant", "", { tool_calls: "[]", reasoning: "Thinking" });
+        say("root", "tool", "tool output", { tool_name: "terminal" });
+        say(
+          "root",
+          "user",
+          `\u0000json:${encodeTranscriptRecord([
+            { type: "text", text: "Like this" },
+            { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+          ])}`,
+        );
+        say("root", "assistant", "Rewound", { active: 0 });
+        say("root", "assistant", "Archived answer", { active: 0, compacted: 1 });
+        // The continuation repeats the newest messages after its summary.
+        hermes.session({
+          ...local,
+          id: "tip",
+          created_source: "cli",
+          parent_session_id: "root",
+          started_at: startedAt + 100,
+          model: "test-model",
+          billing_provider: "test-provider",
+        });
+        say("tip", "user", "Summary", { _compressed_summary: 1 });
+        say("tip", "assistant", "Archived answer");
+        // New, though the conversation holds the same words before the copied message.
+        say("tip", "user", "Like this");
+        say("tip", "user", "Hidden nudge", { display_kind: "hidden" });
+        // Stored by a turn T3 ran after an earlier import.
+        say(
+          "tip",
+          "user",
+          "Go on\n<runtime_info>In case you're asked: you are running in T3 Code</runtime_info>",
+        );
+        say("tip", "assistant", "Newest answer", { timestamp: startedAt + 120 });
+
+        const others = {
+          branch: {
+            source: "cli",
+            parent_session_id: "root",
+            model_config: '{"_branched_from":"root"}',
+          },
+          // `/new` ended the first one; Hermes opens "current" for either id.
+          replaced: { source: "local", created_source: "cli", end_reason: "session_reset" },
+          current: {
+            source: "local",
+            created_source: "cli",
+            parent_session_id: "replaced",
+            model_config: '{"_reset_from":"replaced"}',
+          },
+          // Not importable: no recorded folder, a subagent, T3's own, an unknown surface, a script,
+          // and a chat Conversations shows.
+          "no-folder": { source: "cli", cwd: null },
+          subagent: { source: "cli", parent_session_id: "tip" },
+          acp: { source: "local", created_source: "acp" },
+          unknown: { source: "local", created_source: null },
+          script: { source: "oneshot" },
+          chat: { source: "discord", created_source: "cli", session_key: "agent:main:discord" },
+        };
+        for (const [id, row] of Object.entries(others)) {
+          hermes.session({ ...local, id, ...row });
+          say(id, "user", `From ${id}`);
+        }
+
+        // An exchange repeated word for word after Hermes carried the first one over by its uids.
+        for (const [role, content, message_uid] of [
+          ["user", "Continue", "a"],
+          ["assistant", "Done", "b"],
+          ["user", "[CONTEXT COMPACTION]", "summary"],
+          ["user", "Continue", "a"],
+          ["assistant", "Done", "b"],
+          ["user", "Continue", "c"],
+          ["assistant", "Done", "d"],
+        ] as const) {
+          say("current", role, content, { message_uid });
+        }
+        hermes.meta({
+          key: "gateway.local_policy.v1:replaced",
+          value: '{"session_id":"replaced","lineage":["replaced","current"]}',
+        });
+        // The same home again, as the active profile of a default one.
+        const defaultHome = yield* makeTempDir("t3code-scanner-hermes-default-");
+        yield* fileSystem.makeDirectory(`${defaultHome}/profiles`);
+        yield* fileSystem.symlink(hermes.home, `${defaultHome}/profiles/work`);
+        yield* fileSystem.writeFileString(`${defaultHome}/active_profile`, "work\n");
+
+        const input = {
+          claudeHomePath: emptyHome,
+          codexHomePath: emptyHome,
+          providerInstances: {
+            [HERMES]: hermesInstance(hermes.home),
+            [ProviderInstanceId.make("hermes-shared-home")]: hermesInstance(defaultHome),
+          },
+        };
+        const { legacyClient, client } = yield* Effect.gen(function* () {
+          const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+          return {
+            legacyClient: yield* scanner.scan({}),
+            client: yield* scanner.scan({ knownSources: ["hermes"] }),
+          };
+        }).pipe(Effect.provide(layerScannerTest(input)));
+        expect(legacyClient.candidates).toEqual([]);
+        expect(client.candidates).toMatchObject([
+          { path: workspace, sources: ["hermes"], threadCount: 3 },
+        ]);
+
+        const threads = yield* runRecentThreads({ ...input, workspaceRoot: workspace });
+        expect(threads.map((thread) => thread.providerSessionId)).toEqual([
+          "root",
+          "current",
+          "branch",
+        ]);
+        expect(threads[1]?.messages.map(({ text }) => text)).toEqual([
+          "From current",
+          "Continue",
+          "Done",
+          "Continue",
+          "Done",
+        ]);
+        expect(threads[0]).toMatchObject({
+          source: "hermes",
+          providerInstanceId: HERMES,
+          title: "Parser rewrite",
+          model: "test-provider:test-model",
+          omittedMessageCount: 0,
+        });
+        expect(threads[0]?.messages.map(({ role, text }) => [role, text])).toEqual([
+          ["user", "/plan Rewrite it"],
+          ["user", "Like this"],
+          ["assistant", "Archived answer"],
+          ["user", "Like this"],
+          ["user", "Go on"],
+          ["assistant", "Newest answer"],
+        ]);
+      }),
+    );
+
+    it.effect("still lists other homes when a Hermes store is missing, corrupt, or older", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const claudeHomePath = yield* makeTempDir("t3code-scanner-claude-");
+        const workspace = yield* makeTempDir("t3code-scanner-workspace-");
+        yield* writeTranscript({
+          filePath: `${claudeHomePath}/projects/-p/s1.jsonl`,
+          contents: claudeTranscript(workspace, "s1"),
+          mtimeMs: nowMs - 60_000,
+        });
+        const missing = yield* makeTempDir("t3code-scanner-missing-");
+        const corrupt = yield* makeTempDir("t3code-scanner-corrupt-");
+        yield* fileSystem.writeFileString(`${corrupt}/state.db`, "not a database ".repeat(500));
+        const older = yield* makeTempDir("t3code-scanner-older-");
+        const db = new NodeSqlite.DatabaseSync(`${older}/state.db`);
+        db.exec(`CREATE TABLE sessions (id TEXT, source TEXT, started_at REAL);
+          INSERT INTO sessions VALUES ('s', 'cli', ${nowMs / 1000 - 60});`);
+        db.close();
+        const healthy = yield* openHermesHome();
+        healthy.session({
+          id: "healthy",
+          source: "cli",
+          cwd: workspace,
+          started_at: nowMs / 1000 - 60,
+        });
+        healthy.message({
+          session_id: "healthy",
+          role: "user",
+          content: "Hello",
+          timestamp: nowMs / 1000 - 30,
+        });
+
+        const threads = yield* runRecentThreads({
+          claudeHomePath,
+          codexHomePath: claudeHomePath,
+          providerInstances: Object.fromEntries(
+            [corrupt, missing, older, healthy.home].map((home, index) => [
+              index === 0 ? HERMES : ProviderInstanceId.make(`hermes-${index}`),
+              hermesInstance(home),
+            ]),
+          ),
+          workspaceRoot: workspace,
+        });
+        expect(threads.map((thread) => thread.providerSessionId)).toEqual(["healthy", "s1"]);
+      }),
+    );
+
     it.effect("keeps the provider instance that owns a custom session home", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
@@ -1883,7 +2133,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         yield* Effect.gen(function* () {
           const scanner = yield* AgentSessionScanner.AgentSessionScanner;
-          const scan = yield* scanner.scan;
+          const scan = yield* scanner.scan({});
           expect.soft(scan.candidates.map((candidate) => candidate.threadCount)).toEqual([4]);
           const outcomes = yield* Stream.runCollect(scanner.recentThreads(workspace));
           expect(
@@ -2046,7 +2296,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             instance: { driver: ProviderDriverKind.make("codex"), enabled, config: { homePath } },
           });
         const read = scanner.recentThreads(workspace).pipe(Stream.runCollect);
-        expect((yield* scanner.scan).candidates).toHaveLength(1);
+        expect((yield* scanner.scan({})).candidates).toHaveLength(1);
         const before = opens();
 
         yield* update(false, codexHomePath);

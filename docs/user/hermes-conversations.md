@@ -8,6 +8,9 @@ app.
 It is read-only. You cannot reply from T3 Code, and opening a conversation never starts a Hermes
 turn; to answer, use the platform itself.
 
+Sessions you started in Hermes's own terminal are not listed here. Import them into their project
+from the [Welcome page](./welcome-page.md#hermes-sessions) instead.
+
 ## Open a conversation
 
 From a thread, open the right panel's **Open a surface** list and choose **Hermes conversation**

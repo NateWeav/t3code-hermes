@@ -829,6 +829,34 @@ describe("AcpSessionRuntime", () => {
     ),
   );
 
+  // Hermes before 1.1.0 answers `null` for a session it will not load.
+  it.effect("fails session/load as a method, not a defect, when the result is malformed", () => {
+    const agent = `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method } = JSON.parse(line);
+      const result = method === "initialize"
+        ? { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] }
+        : null;
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+    });`;
+    return Effect.gen(function* () {
+      const runtime = yield* AcpSessionRuntime.AcpSessionRuntime;
+      const error = yield* runtime.start().pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "AcpProtocolParseError", method: "session/load" });
+    }).pipe(
+      Effect.provide(
+        AcpSessionRuntime.layer({
+          spawn: { command: process.execPath, args: ["-e", agent] },
+          cwd: process.cwd(),
+          resumeSessionId: "refused-session-id",
+          clientInfo: { name: "t3-test", version: "0.0.0" },
+        }),
+      ),
+      Effect.scoped,
+      Effect.provide(NodeServices.layer),
+    );
+  });
+
   // regression: #37106 prompt sent before session/load replied
   it.live("does not prompt before session/load replies after replay goes idle", () =>
     Effect.gen(function* () {

@@ -446,6 +446,9 @@ const make = Effect.gen(function* () {
             lastRunOrdinal: null,
             handoffIds: [],
             forkedFrom: null,
+            // An ACP session opened by its native id otherwise gets item ids from before they were
+            // scoped to their session.
+            ...(driver === "hermes" ? { nativeMetadata: { itemIdentityVersion: 2 } } : {}),
             pendingBackgroundTasks: [],
             createdAt,
             updatedAt,

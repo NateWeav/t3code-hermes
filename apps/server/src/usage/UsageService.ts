@@ -1175,13 +1175,21 @@ export const make = Effect.gen(function* () {
     "MUSE_HOME",
   ]);
 
+  const readHostEnv = (name: string) =>
+    hostPlatform === "win32"
+      ? (Object.entries(hostEnvironment).findLast(([key]) => key.toUpperCase() === name)?.[1] ?? "")
+      : (hostEnvironment[name] ?? "");
+
   const persistedSummarySettings = (settings: ServerSettingsValue) => ({
     usageHistoryRetentionDays: settings.usageHistoryRetentionDays,
     usagePriceOverrides: settings.usagePriceOverrides,
     usageModelAliases: settings.usageModelAliases,
-    // Decides which Hermes profiles are read even when no instance configures it. Summaries saved
-    // without this field may count Hermes history the user denied, so they must not match.
-    inheritedHermesHome: hashCacheDiscriminator(hostEnvironment.HERMES_HOME ?? ""),
+    // Decides which Hermes homes and profiles are read when no instance configures it. Summaries
+    // saved without these fields may count denied Hermes history, so they must not match.
+    inheritedHermesHome: hashCacheDiscriminator(readHostEnv("HERMES_HOME")),
+    inheritedHermesUserHome: hashCacheDiscriminator(
+      `${readHostEnv("HOME")}\0${readHostEnv("USERPROFILE")}`,
+    ),
     providerInstances: Object.entries(settings.providerInstances)
       .map(([id, instance]) => {
         const instanceConfig =

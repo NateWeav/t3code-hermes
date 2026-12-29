@@ -10,6 +10,7 @@ import {
 import type { HermesSettings } from "@t3tools/contracts/settings";
 import type { UsageSummary } from "@t3tools/contracts/usage";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageReader,
   ProviderUsageScan,
@@ -166,6 +167,7 @@ const HERMES_DRIVER_KIND = ProviderDriverKind.make("hermes");
 function hasUnresolvedHermesHome(
   environment: ProviderInstanceEnvironment,
   hostEnvironment: NodeJS.ProcessEnv,
+  homeDirectory: string,
   windows: boolean,
 ): boolean {
   const match = (name: string) =>
@@ -183,22 +185,25 @@ function hasUnresolvedHermesHome(
   const hermesHome = match("HERMES_HOME");
   if (hermesHome !== undefined) {
     if (typeof hermesHome.value !== "string") return true;
-    const trimmed = hermesHome.value.trim();
-    if (trimmed !== "" && !isTilde(trimmed)) return false;
+    // mergeProviderInstanceEnvironment expands a leading `~` against HostProcess.HomeDirectory.
+    const expanded = expandHomePath(hermesHome.value, homeDirectory).trim();
+    if (expanded !== "" && !isTilde(expanded)) return false;
   } else {
     const hostHermesHome = readHost("HERMES_HOME");
     if (hostHermesHome !== undefined && hostHermesHome !== "" && !isTilde(hostHermesHome)) {
       return false;
     }
   }
-  const home = match("HOME");
-  if (home !== undefined) {
-    if (typeof home.value !== "string") return true;
-    if (home.value.trim() !== "") return false;
-  } else if (readHost("HOME")) {
+  const homeValue = match("HOME")?.value;
+  if (homeValue !== undefined && typeof homeValue !== "string") return true;
+  const userProfile = match("USERPROFILE");
+  if (windows) {
+    // On Windows Python's Path.home() reads USERPROFILE even when HOME is set.
+    return userProfile !== undefined && typeof userProfile.value !== "string";
+  }
+  if (homeValue !== undefined ? homeValue.trim() !== "" : Boolean(readHost("HOME"))) {
     return false;
   }
-  const userProfile = match("USERPROFILE");
   return userProfile !== undefined && typeof userProfile.value !== "string";
 }
 
@@ -237,6 +242,7 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
         hasUnresolvedHermesHome(
           hermesInstanceEnvironment(rawInstance, homeDirectory),
           hostEnvironment,
+          homeDirectory,
           windows,
         )
       ) {
@@ -260,7 +266,7 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
     for (const [id, instance] of Object.entries(providerInstances)) {
       if (instance.driver !== HERMES_DRIVER_KIND || allowedIds.has(id)) continue;
       const instanceEnvironment = hermesInstanceEnvironment(instance, homeDirectory);
-      if (hasUnresolvedHermesHome(instanceEnvironment, hostEnvironment, windows)) {
+      if (hasUnresolvedHermesHome(instanceEnvironment, hostEnvironment, homeDirectory, windows)) {
         hasUnknownExcludedHome = true;
         continue;
       }

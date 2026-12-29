@@ -916,6 +916,58 @@ describe("UsageService", () => {
         }),
         11,
       );
+      const tildeWithSecretHome = yield* UsageService.make.pipe(
+        Effect.provide(
+          layerService({
+            prefix: "usage-hermes-access-tilde-secret-home",
+            home,
+            settings: {
+              ...settings,
+              providerInstances: {
+                ...settings.providerInstances,
+                [ProviderInstanceId.make("hermes")]: hermes("denied"),
+                [ProviderInstanceId.make("tilde")]: {
+                  driver: ProviderDriverKind.make("hermes"),
+                  config: { homePath: "" },
+                  enabled: true,
+                  usageAccess: "allowed",
+                  environment: [
+                    { name: "HERMES_HOME", value: "~/hermes-own", sensitive: false },
+                    { name: "HOME", value: secretHome, sensitive: false },
+                  ],
+                },
+              },
+            },
+          }),
+        ),
+      );
+      assert.strictEqual(totalOutputTokens(yield* tildeWithSecretHome.readSummary(WINDOW)), 100);
+      yield* writeHermesSession(NodePath.join(home, ".hermes"), "alice-session", 20);
+      const windowsSecretUserProfile = yield* UsageService.make.pipe(
+        Effect.provide(
+          layerService({
+            prefix: "usage-hermes-access-win-userprofile-secret",
+            home,
+            platform: "win32",
+            environment: { HERMES_HOME: undefined, HOME: home },
+            settings: {
+              ...settings,
+              providerInstances: {
+                ...settings.providerInstances,
+                [ProviderInstanceId.make("hermes")]: hermes("denied"),
+                [ProviderInstanceId.make("work")]: {
+                  driver: ProviderDriverKind.make("hermes"),
+                  config: { homePath: "" },
+                  enabled: true,
+                  usageAccess: "allowed",
+                  environment: [{ name: "userprofile", value: secretHome, sensitive: false }],
+                },
+              },
+            },
+          }),
+        ),
+      );
+      assert.strictEqual(totalOutputTokens(yield* windowsSecretUserProfile.readSummary(WINDOW)), 0);
     }).pipe(Effect.scoped),
   );
 

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   describeHermesPatchAdvisory,
+  describeHermesPatchDismissal,
   describeHermesPatchFailure,
   describeHermesRestoreFollowUp,
   hermesPatchAdvisoryKey,
@@ -117,12 +118,7 @@ export function HermesPatchNotice(props: {
       </Text>
       {fixable ? (
         <Text fontSize={12} color={theme.muted}>
-          {m(
-            // This app has no Patches page yet.
-            msg(
-              "“Don't show again” leaves these patches off. You can still apply them in Settings → Hermes on web or desktop.",
-            ),
-          )}
+          {describeHermesPatchDismissal(m)}
         </Text>
       ) : null}
       <View layout={{ flexDirection: "row", gap: 20 }}>

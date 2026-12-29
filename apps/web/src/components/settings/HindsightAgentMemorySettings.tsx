@@ -8,6 +8,7 @@ import {
   describeHindsightAgentMemory,
   describeHindsightKeyWait,
   hindsightSharedPatch,
+  planHindsightKey,
   planHindsightServerHandoff,
   summarizeHindsightMachines,
   summarizeHindsightSharedSettings,
@@ -169,6 +170,7 @@ export function HindsightAgentMemorySettings() {
   // What a machine without a server is handed: the shared override, else the
   // server some other machine already resolved (usually from Hermes).
   const handoff = planHindsightServerHandoff({ url: savedUrl, hasKey: hasSavedKey }, machines);
+  const key = planHindsightKey(writable, machines, null);
   const keyWait = describeHindsightKeyWait(writable, handoff);
   const statusLabel = keyWait ?? overall.label;
   const statusTone = keyWait === null ? overall.tone : "attention";
@@ -211,7 +213,6 @@ export function HindsightAgentMemorySettings() {
   const writeShared = (write: HindsightSharedWrite) =>
     writeAll((machine) => hindsightSharedPatch(machine, handoff, write));
   const setEnabled = (agentMemory: boolean) => writeShared({ kind: "switch", agentMemory });
-  const saveApiKey = (apiKey: string) => writeShared({ kind: "apiKey", apiKey });
   const saveServer = (url: string) => writeShared({ kind: "server", url });
 
   const retry = (environmentId: EnvironmentId) => void apply({ environmentId, input: {} });
@@ -313,14 +314,16 @@ export function HindsightAgentMemorySettings() {
       />
       <SettingsRow
         title="API key"
-        description="Sent as a bearer token by every machine on that server, never to another one. Leave empty for an open instance."
+        description={`Sent as a bearer token by every machine on that server, never to another one. Leave empty for an open instance.${apiKeyDraft === "" ? "" : ` ${key.note}.`}`}
         control={
           <form
             className="flex items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               const next = apiKeyDraft.trim();
-              if (next.length > 0) void saveApiKey(next);
+              if (next.length > 0 && key.server !== null) {
+                void writeShared({ kind: "apiKey", apiKey: next, url: key.server });
+              }
             }}
           >
             <Input
@@ -345,9 +348,7 @@ export function HindsightAgentMemorySettings() {
                 size="sm"
                 variant="outline"
                 disabled={!overall.canToggle || busy}
-                onClick={() =>
-                  void (shared.keysElsewhere ? writeShared({ kind: "clearKeys" }) : saveApiKey(""))
-                }
+                onClick={() => void writeShared({ kind: "clearKeys" })}
               >
                 {shared.keysElsewhere ? "Remove everywhere" : "Remove"}
               </Button>
@@ -355,7 +356,12 @@ export function HindsightAgentMemorySettings() {
               <Button
                 type="submit"
                 size="sm"
-                disabled={!overall.canToggle || busy || apiKeyDraft.trim().length === 0}
+                disabled={
+                  !overall.canToggle ||
+                  busy ||
+                  key.server === null ||
+                  apiKeyDraft.trim().length === 0
+                }
               >
                 Save
               </Button>

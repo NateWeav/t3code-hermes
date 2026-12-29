@@ -105,6 +105,17 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.hermesPatchDismiss]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesKanbanSetBoardProject]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesKanbanSetBoardIcon]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesCronSetEnabled]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesCronSetMuted]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesMemoryMutate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesPatchApply]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesPatchRevert]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesPatchUpdateHermes]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesGatewayRestart]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hindsightRetain]: AuthOrchestrationOperateScope,
+  // Reflecting runs a model and writes what it concludes.
+  [WS_METHODS.hindsightReflect]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hindsightApplyAgentMemory]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,

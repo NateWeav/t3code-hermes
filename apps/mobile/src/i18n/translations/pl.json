@@ -4304,7 +4304,6 @@
   "0d3138c23b92dcbe": ["Do tego czasu ograniczone: ", ["features"], ". Hermes jest nowszy niż te poprawki. Aktualizacja T3 Code przyniesie pasujące."],
   "a337ab5418e89af1": "Aktualizacja Hermesa nieukończona",
   "26128285c556ee2e": "„Nie pokazuj ponownie” pozostawia te poprawki niezastosowane. Nadal możesz je zastosować w Ustawienia → Hermes.",
-  "1c86b91b1f6bb42f": "„Nie pokazuj ponownie” pozostawia te poprawki niezastosowane. Nadal możesz je zastosować w Ustawienia → Hermes w wersji webowej lub na komputerze.",
   "12ebc88b678d7a97": "Zgłoszeń nie można jeszcze przeglądać dla tego hosta.",
   "bee6095ec0820dd2": "Nie połączono. Dodaj swój osobisty klucz API, aby wyświetlić jego zgłoszenia.",
   "6c9e9697e0097edd": "Nie połączono. Dodaj swój token API, aby wyświetlić jego zgłoszenia.",
@@ -8972,5 +8971,7 @@
   "59d84325450a746a": "Zainstalowana wersja nie jest obsługiwana.",
   "4300ea97cdcc40f1": "Zainstalowana wersja ma znane błędy.",
   "503092fc40f40583": "W instalacji brakuje plików.",
-  "fc45acbd69f5f629": "Użyj istniejącego CLI, aby samodzielnie ustawić ścieżkę i folder domowy."
+  "fc45acbd69f5f629": "Użyj istniejącego CLI, aby samodzielnie ustawić ścieżkę i folder domowy.",
+  "f8306d661bbc17eb": "Najpierw wpisz serwer",
+  "dbf163afd6c51189": "Zapisany klucz API dotyczył poprzedniego serwera, więc został usunięty. Wpisz klucz do tego serwera, jeśli go wymaga."
 }

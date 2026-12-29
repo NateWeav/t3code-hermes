@@ -20,6 +20,7 @@ import { BrainIcon, PlugZapIcon, RefreshCwIcon, SettingsIcon, XIcon } from "luci
 import { useState } from "react";
 
 import { useHindsightMemory } from "../../state/hindsight";
+import ChatMarkdown from "../ChatMarkdown";
 import { HermesNativeMemorySection } from "./HermesNativeMemorySection";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -140,7 +141,7 @@ function RetainNote({
         placeholder="Something worth remembering…"
         value={text}
       />
-      <Button disabled={isRetaining || text.trim().length === 0} type="submit">
+      <Button disabled={disabled || isRetaining || text.trim().length === 0} type="submit">
         {isRetaining ? "Saving…" : "Save"}
       </Button>
       <Button
@@ -204,7 +205,9 @@ function HindsightMemorySection({
     clearQuery,
     retry,
     retain,
+    canRetain,
     reflect,
+    canReflect,
     dismissReflection,
     enabled,
   } = useHindsightMemory(environmentId);
@@ -337,7 +340,9 @@ function HindsightMemorySection({
       {reflection === null ? null : (
         <div className="rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
           <div className="flex items-start gap-2">
-            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm">{reflection}</p>
+            <div className="min-w-0 flex-1 text-sm">
+              <ChatMarkdown text={reflection} cwd={undefined} />
+            </div>
             <Button
               aria-label="Dismiss reflection"
               onClick={dismissReflection}
@@ -377,8 +382,16 @@ function HindsightMemorySection({
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-        <RetainNote disabled={bank === null} isRetaining={isRetaining} onRetain={retain} />
-        <Button disabled={bank === null || isReflecting} onClick={reflect} variant="ghost">
+        <RetainNote
+          disabled={bank === null || !canRetain}
+          isRetaining={isRetaining}
+          onRetain={retain}
+        />
+        <Button
+          disabled={bank === null || isReflecting || !canReflect}
+          onClick={reflect}
+          variant="ghost"
+        >
           <BrainIcon />
           {isReflecting ? "Reflecting…" : "Reflect now"}
         </Button>

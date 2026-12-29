@@ -1,18 +1,27 @@
 import { useAtomValue } from "@effect/atom-react";
-import { describeHindsightConnection } from "@t3tools/client-runtime/state/hindsight";
+import {
+  HINDSIGHT_KEY_NEEDS_SERVER,
+  HINDSIGHT_KEY_REMOVED,
+  hindsightKeyPatch,
+  hindsightKeyRemoved,
+} from "@t3tools/client-runtime/state/hindsight";
+import {
+  describeHindsightSettings,
+  type HindsightSettingsPatch,
+} from "@t3tools/client-runtime/state/hindsight-stores";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { HindsightSettings } from "@t3tools/contracts/settings";
+import { useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
-
-type HindsightPatch = { -readonly [K in keyof HindsightSettings]?: HindsightSettings[K] };
 
 const INPUT_CLASS = "min-h-11 rounded-xl bg-subtle px-3 py-2 text-base";
 
@@ -26,6 +35,7 @@ export function EnvironmentMemorySettings({
 }: {
   readonly environmentId: EnvironmentId;
 }) {
+  const m = useMessages();
   const saved = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.integrations
     .hindsight;
   const banksQuery = useEnvironmentQuery(
@@ -38,18 +48,16 @@ export function EnvironmentMemorySettings({
   const [bankDraft, setBankDraft] = useState<string | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [keyRemoved, setKeyRemoved] = useState(false);
 
+  const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   if (saved === undefined) return null;
 
-  const hermes = banksQuery.data?.hermes ?? null;
-  const summary = describeHindsightConnection(banksQuery.data, { enabled: saved.enabled });
-  const savedUrl = saved.baseUrl ?? "";
-  const savedBank = saved.defaultBank ?? "";
-  const hasSavedKey = (saved.apiKey ?? "").length > 0;
-  const usesHermesKey = savedUrl.length === 0 && !hasSavedKey && hermes?.hasApiKey === true;
-  const editable = saved.enabled && !saving;
+  const view = describeHindsightSettings(saved, banksQuery.data);
+  const { summary, savedUrl, savedBank, hasSavedKey } = view;
+  const editable = saved.enabled && !saving && canWrite;
 
-  const save = async (patch: HindsightPatch) => {
+  const save = async (patch: HindsightSettingsPatch) => {
     setSaving(true);
     try {
       const result = await updateSettings({
@@ -57,6 +65,7 @@ export function EnvironmentMemorySettings({
         input: { patch: { integrations: { hindsight: patch } } },
       });
       if (result._tag === "Success") {
+        setKeyRemoved(hindsightKeyRemoved(saved, patch, result.value.integrations.hindsight));
         setUrlDraft(null);
         setBankDraft(null);
         setApiKeyDraft("");
@@ -70,25 +79,33 @@ export function EnvironmentMemorySettings({
     if (draft !== null && draft.trim() !== current) void save({ [field]: draft.trim() });
   };
 
+  const apiKey = apiKeyDraft.trim();
+  const keyPatch =
+    apiKey === ""
+      ? null
+      : hindsightKeyPatch({ saved, banks: banksQuery.data, apiKey, typedUrl: urlDraft });
+  const keyNote =
+    apiKey !== "" && keyPatch === null
+      ? HINDSIGHT_KEY_NEEDS_SERVER
+      : keyRemoved && !hasSavedKey
+        ? HINDSIGHT_KEY_REMOVED
+        : null;
+
   return (
     <SettingsSection title="Memory">
       <SettingsSwitchRow
         icon="brain"
         label="Hindsight memory"
         subtitle={summary.detail === null ? summary.label : `${summary.label} · ${summary.detail}`}
-        disabled={saving}
+        disabled={saving || !canWrite}
         value={saved.enabled}
         onValueChange={(enabled) => void save({ enabled })}
       />
       <View className="gap-3 px-4 pb-4">
-        <Text className="text-sm text-foreground-muted">
-          {hermes === null
-            ? "Hermes has no Hindsight config here. Enter the server this environment should use."
-            : "Empty fields use Hermes' Hindsight config."}
-        </Text>
+        <Text className="text-sm text-foreground-muted">{view.note}</Text>
         <TextInput
           accessibilityLabel="Hindsight server URL"
-          placeholder={hermes?.baseUrl ?? "http://127.0.0.1:8888"}
+          placeholder={view.urlPlaceholder}
           value={urlDraft ?? savedUrl}
           onChangeText={setUrlDraft}
           onEndEditing={() => commit("baseUrl", urlDraft, savedUrl)}
@@ -100,7 +117,7 @@ export function EnvironmentMemorySettings({
         />
         <TextInput
           accessibilityLabel="Default bank"
-          placeholder={hermes?.bank ?? "Default bank"}
+          placeholder={view.bankPlaceholder}
           value={bankDraft ?? savedBank}
           onChangeText={setBankDraft}
           onEndEditing={() => commit("defaultBank", bankDraft, savedBank)}
@@ -112,9 +129,7 @@ export function EnvironmentMemorySettings({
         <View className="flex-row items-center gap-3">
           <TextInput
             accessibilityLabel="Hindsight API key"
-            placeholder={
-              hasSavedKey ? "Saved API key" : usesHermesKey ? "Using Hermes' key" : "API key"
-            }
+            placeholder={view.keyPlaceholder}
             value={apiKeyDraft}
             onChangeText={setApiKeyDraft}
             secureTextEntry
@@ -124,11 +139,13 @@ export function EnvironmentMemorySettings({
             editable={editable}
             className={`${INPUT_CLASS} flex-1`}
           />
-          {apiKeyDraft.trim().length > 0 ? (
+          {apiKey !== "" ? (
             <MemoryButton
               label="Save"
-              disabled={!editable}
-              onPress={() => void save({ apiKey: apiKeyDraft.trim() })}
+              disabled={!editable || keyPatch === null}
+              onPress={() => {
+                if (keyPatch !== null) void save(keyPatch);
+              }}
             />
           ) : hasSavedKey ? (
             <MemoryButton
@@ -138,13 +155,16 @@ export function EnvironmentMemorySettings({
             />
           ) : null}
         </View>
-        {savedUrl.length > 0 || savedBank.length > 0 ? (
+        {keyNote === null ? null : (
+          <Text className="text-sm text-foreground-muted">{m(keyNote)}</Text>
+        )}
+        {view.resetLabel === null ? null : (
           <MemoryButton
-            label={hermes === null ? "Clear server and bank" : "Use Hermes' config"}
+            label={view.resetLabel}
             disabled={!editable}
             onPress={() => void save({ baseUrl: "", defaultBank: "" })}
           />
-        ) : null}
+        )}
       </View>
     </SettingsSection>
   );

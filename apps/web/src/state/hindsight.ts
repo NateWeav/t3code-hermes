@@ -62,7 +62,9 @@ export interface HindsightMemoryActions {
   readonly submitQuery: (query: string) => void;
   readonly clearQuery: () => void;
   readonly retry: () => void;
+  readonly canRetain: boolean;
   readonly retain: (text: string) => Promise<boolean>;
+  readonly canReflect: boolean;
   readonly reflect: () => void;
   readonly dismissReflection: () => void;
 }
@@ -143,6 +145,9 @@ export function useHindsightMemory(
 
   const retainCommand = useAtomCommand(serverEnvironment.hindsightRetain);
   const reflectCommand = useAtomCommand(serverEnvironment.hindsightReflect);
+
+  const canRetain = useAtomValue(serverEnvironment.hindsightRetain.permissionAtom(environmentId));
+  const canReflect = useAtomValue(serverEnvironment.hindsightReflect.permissionAtom(environmentId));
 
   const refreshList = browseQuery.refresh;
   const refreshRecall = recallQuery.refresh;
@@ -253,7 +258,9 @@ export function useHindsightMemory(
     clearQuery,
     retry,
     retain,
+    canRetain,
     reflect,
+    canReflect,
     dismissReflection,
   };
 }

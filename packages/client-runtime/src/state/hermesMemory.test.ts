@@ -1,7 +1,12 @@
 import type { HermesMemoryFile } from "@t3tools/contracts/hermesMemory";
 import { describe, expect, it } from "vite-plus/test";
 
-import { hermesMemoryChars, hermesMemoryDraftUsage } from "./hermesMemory.ts";
+import {
+  describeHermesMemoryChange,
+  hermesMemoryChangeInput,
+  hermesMemoryChars,
+  hermesMemoryDraftUsage,
+} from "./hermesMemory.ts";
 
 const file: HermesMemoryFile = {
   target: "memory",
@@ -33,5 +38,11 @@ describe("Hermes memory draft usage", () => {
   it("does not mutate live entries while previewing an edit", () => {
     expect(hermesMemoryDraftUsage(file, "B", "New")).toBe(7);
     expect(file.entries).toEqual(["🙂", "B"]);
+  });
+  it("saves against the file as it was opened, so the server refuses a stale edit", () => {
+    const change = { action: "edit", file, oldText: "B", content: "C" } as const;
+    const live = { ...file, entries: ["🙂", "changed by Hermes"], revision: "newer" };
+    expect(describeHermesMemoryChange(change, live).stale).toBe(true);
+    expect(hermesMemoryChangeInput(change)).toMatchObject({ revision: "hash", oldText: "B" });
   });
 });

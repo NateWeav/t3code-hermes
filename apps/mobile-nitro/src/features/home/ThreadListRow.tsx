@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -536,6 +537,33 @@ const DONE_STATUS: StatusEntry = {
   color: (theme) => theme.done,
 };
 
+const HUB_ICON = "bubble.left.and.bubble.right";
+
+/** Marks a thread that collects a Hermes hub's conversations. */
+function HermesHubIcon(props: {
+  readonly name: string;
+  readonly color: string;
+  readonly opacity: number;
+}) {
+  return (
+    <View>
+      <Icon name={HUB_ICON} size={11} color={props.color} opacity={props.opacity} />
+      {/* A Nitro View takes no accessibility label, so clear text over the icon carries it. */}
+      <Text
+        fontSize={11}
+        numberOfLines={1}
+        iosRenderer="label"
+        color="#00000000"
+        layout={HUB_LABEL_LAYOUT}
+      >
+        {`Hermes hub: ${props.name}`}
+      </Text>
+    </View>
+  );
+}
+
+const HUB_LABEL_LAYOUT = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
+
 const preloadedTones = new WeakSet<ThreadRowTone>();
 
 /** Draws every symbol a row can show in `tone` once, before a row needs one inside its bind. */
@@ -554,6 +582,7 @@ function preloadRowIcons(theme: Theme, tone: ThreadRowTone) {
     { name: "exclamationmark.triangle", size: 11, color: attention },
     { name: "tray.and.arrow.up", size: 12, color: tone.muted },
     { name: "pin", size: 11, color: tone.muted },
+    { name: HUB_ICON, size: 11, color: tone.muted },
     ...[theme.muted, theme.online, theme.closed, theme.merged].map((color) => ({
       name: "square.3.layers.3d",
       size: 12,
@@ -733,6 +762,8 @@ type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
 /** What a listed card reads and does beyond drawing its thread. */
 interface ThreadCardLive {
+  /** The Hermes hub this thread is pinned for. */
+  readonly hubName: string | null;
   readonly hostPressure: ThreadHostPressureNote | null;
   readonly onOpenPullRequest: (pr: ThreadPrBadge) => void;
   readonly onOpenIssues: (() => void) | undefined;
@@ -838,6 +869,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
   const hostPressure = live?.hostPressure ?? null;
+  const hubName = live?.hubName ?? null;
   const project = context.project;
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const statusColor =
@@ -927,11 +959,14 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        props.hasQueuedMessages || props.pinned || hostPressure !== null ? (
+        props.hasQueuedMessages || hubName !== null || props.pinned || hostPressure !== null ? (
           <>
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
+            {hubName === null ? null : (
+              <HermesHubIcon name={hubName} color={tone.muted} opacity={fadeOpacity} />
+            )}
             {props.pinned ? (
               <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
@@ -1090,6 +1125,9 @@ function defaultThreadCard(
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
+          {live.hubName === null ? null : (
+            <HermesHubIcon name={live.hubName} color={tone.muted} opacity={fadeOpacity} />
+          )}
           {props.pinned ? (
             <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
@@ -1585,6 +1623,9 @@ function ThreadListRowView(props: ThreadRowData) {
     ) : null;
 
   const hostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
+  const hubName = useAtomValue(
+    serverEnvironment.hermesHubNameAtom(thread.environmentId, thread.id),
+  );
   const projectTitle = project?.title ?? "";
   const openThread = () => {
     rememberActiveThreadSearch();
@@ -1625,6 +1666,7 @@ function ThreadListRowView(props: ThreadRowData) {
           });
         };
   const live: ThreadCardLive = {
+    hubName,
     hostPressure,
     onOpenPullRequest: (pr) => {
       if (selectionMode) return;

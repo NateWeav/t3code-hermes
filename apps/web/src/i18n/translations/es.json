@@ -13313,5 +13313,7 @@
   "2da10feda785e931": "Sin sesión iniciada",
   "11935d5dd5e3ca4f": "La versión instalada tiene compatibilidad limitada.",
   "59d84325450a746a": "La versión instalada no es compatible.",
-  "4300ea97cdcc40f1": "Se sabe que la versión instalada no funciona bien."
+  "4300ea97cdcc40f1": "Se sabe que la versión instalada no funciona bien.",
+  "f8306d661bbc17eb": "Introduce primero un servidor",
+  "dbf163afd6c51189": "La clave de API guardada era del servidor anterior, así que se ha eliminado. Introduce la clave de este servidor si la necesita."
 }

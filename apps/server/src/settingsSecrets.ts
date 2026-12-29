@@ -3,6 +3,7 @@ import {
   SimlockDeviceHostConfig,
   X86SimDeviceHostConfig,
 } from "@t3tools/contracts/device";
+import { canonicalHindsightUrl } from "@t3tools/contracts/hindsight";
 import type {
   ProviderInstanceConfig,
   ProviderInstanceId,
@@ -394,6 +395,9 @@ export function withoutRedirectedSecrets(
       ? { ...entry, [secret]: "" }
       : entry;
   };
+  const { hindsight } = next.integrations;
+  const savedHindsight = current.integrations.hindsight;
+  const savedPaperclip = current.integrations.paperclip;
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
   const x86simHosts = new Map(current.x86simDeviceHosts.map((host) => [host.id, host]));
   return {
@@ -436,5 +440,22 @@ export function withoutRedirectedSecrets(
     x86simDeviceHosts: next.x86simDeviceHosts.map((host) =>
       rebound(host, x86simHosts.get(host.id), "token", "hubUrl"),
     ),
+    // Hermes fork: no address means Hermes' own, so clearing it is a move too.
+    integrations: {
+      ...next.integrations,
+      hindsight:
+        canonicalHindsightUrl(hindsight.baseUrl ?? "") !==
+          canonicalHindsightUrl(savedHindsight.baseUrl ?? "") &&
+        kept(hindsight.apiKey, savedHindsight.apiKey)
+          ? { ...hindsight, apiKey: "" }
+          : hindsight,
+      // A key saved before any address was never bound to one, so it stays for the first.
+      paperclip: rebound(
+        next.integrations.paperclip,
+        savedPaperclip.baseUrl ? savedPaperclip : null,
+        "apiKey",
+        "baseUrl",
+      ),
+    },
   };
 }

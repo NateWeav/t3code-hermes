@@ -17,6 +17,8 @@ import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { HindsightAgentsSection } from "./HindsightAgentsSection.tsx";
+import { NO_HINDSIGHT_DRAFT } from "./HindsightSettingsSection.tsx";
 import { CloudEnvironmentRows, ConnectionEnvironmentRow } from "./EnvironmentRows.tsx";
 
 /** apps/mobile's Environments page: this device's environments, then T3 Connect's. */
@@ -27,6 +29,7 @@ export function EnvironmentsScreen() {
   const presentations = [...useAtomValue(environmentPresentations.presentationsAtom).values()];
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const [refreshing, setRefreshing] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState(NO_HINDSIGHT_DRAFT);
   const pinned = presentations.filter((presentation) => presentation.entry.pinned === true);
   const local = presentations.filter(
     (presentation) => presentation.entry.pinned !== true && !hasRelayRoute(presentation.entry),
@@ -90,6 +93,7 @@ export function EnvironmentsScreen() {
         }}
       />
       <ScrollPage
+        lazy
         paddingTop={16}
         paddingBottom={24}
         paddingHorizontal={20}
@@ -159,6 +163,9 @@ export function EnvironmentsScreen() {
           )
         ) : null}
         <CloudEnvironmentRows key="cloud" connected={cloud} onOpenEnvironment={open} />
+        <View key="memory" layout={{ paddingTop: 24 }}>
+          <HindsightAgentsSection draft={memoryDraft} onChangeDraft={setMemoryDraft} />
+        </View>
       </ScrollPage>
     </View>
   );

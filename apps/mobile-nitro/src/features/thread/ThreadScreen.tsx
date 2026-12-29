@@ -1604,6 +1604,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const loadError =
     projection === null && threadError !== null ? threadErrorText(threadError, m) : null;
   const toolCallVisibility = useAtomValue(preferencesAtom, (p) => p.toolCallVisibility);
+  const showSkillRows = useAtomValue(preferencesAtom, (p) => p.showSkillActivityRows);
+  const showMemoryRows = useAtomValue(preferencesAtom, (p) => p.showMemoryActivityRows);
   const foldBackgroundUpdates = useAtomValue(preferencesAtom, (p) => p.foldBackgroundUpdates);
   const openAtLastUserMessage = useAtomValue(
     preferencesAtom,
@@ -1767,6 +1769,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   useEffect(() => {
     const feed = buildThreadFeed(items, {
       ...(projection ? { attempts: projection.attempts, nodes: projection.nodes } : {}),
+      agentActivityRows: { skills: showSkillRows, memory: showMemoryRows },
       cache: feedCache,
       resolve: m,
       locale,
@@ -2135,6 +2138,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     threadKey,
     threadRef,
     toolCallVisibility,
+    showSkillRows,
+    showMemoryRows,
     foldBackgroundUpdates,
     windowsDrivePaths,
     windowsHost,

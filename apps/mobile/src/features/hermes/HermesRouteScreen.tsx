@@ -14,6 +14,7 @@ import {
   describeHermesPatchHint,
   describeHermesPatchNeed,
   HERMES_PATCH_STATE_LABELS,
+  HERMES_PATCH_STATE_TONES,
   HERMES_UPDATE_DESCRIPTION,
   HERMES_UPDATE_LABEL,
   HERMES_UPDATE_PENDING_LABEL,
@@ -31,7 +32,7 @@ import {
 } from "@t3tools/client-runtime/state/hindsight";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HermesCronJob, HermesCronJobId, HermesCronRun } from "@t3tools/contracts/hermesCron";
-import type { HermesPatch, HermesPatchState } from "@t3tools/contracts/hermesPatches";
+import type { HermesPatch } from "@t3tools/contracts/hermesPatches";
 import {
   type HindsightBankId,
   type HindsightBankStats,
@@ -71,7 +72,7 @@ import { type HermesEnvironmentOption, useHermesEnvironmentOptions } from "./her
 import { HermesSettingsButton } from "./HermesSettingsButton";
 import { HermesSkillsTab } from "./HermesSkillsTab";
 import { HermesNativeMemorySection } from "./HermesNativeMemorySection";
-import { HermesRunDelivery } from "./HermesRunDelivery";
+import { HermesRunDelivery, RunOutputMarkdown } from "./HermesRunDelivery";
 
 type HermesTab = "tasks" | "memory" | "patches" | "skills";
 
@@ -222,6 +223,7 @@ function HermesTasksScreen({ environmentId }: { readonly environmentId: Environm
         job={item}
         expanded={expandedJobIds.has(item.id)}
         pending={cron.pendingJobIds.has(item.id)}
+        allowed={cron.allowed}
         onToggleExpanded={() => toggleExpanded(item.id)}
         onSetEnabled={(enabled) =>
           runMutation(enabled ? "Resume" : "Pause", () => cron.setEnabled(item.id, enabled))
@@ -270,7 +272,7 @@ function HermesTasksScreen({ environmentId }: { readonly environmentId: Environm
       keyExtractor={(job) => job.id}
       ListEmptyComponent={empty}
       ListHeaderComponent={
-        cron.view.snapshot?.runHistoryAvailable === false ? (
+        cron.runHistoryUnavailable ? (
           <NoticeText text="Run history is unavailable, so only the latest outcome is shown." />
         ) : null
       }
@@ -303,6 +305,7 @@ function TaskRow(props: {
   readonly job: HermesCronJob;
   readonly expanded: boolean;
   readonly pending: boolean;
+  readonly allowed: ReturnType<typeof useHermesCron>["allowed"];
   readonly onToggleExpanded: () => void;
   readonly onSetEnabled: (enabled: boolean) => void;
   readonly onSetMuted: (muted: boolean) => void;
@@ -324,7 +327,10 @@ function TaskRow(props: {
           <IconChevronRight color={String(mutedColor)} size={18} />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-base font-t3-semibold text-foreground" numberOfLines={1}>
+          <Text
+            className="text-base font-t3-semibold text-foreground"
+            numberOfLines={props.expanded ? undefined : 1}
+          >
             {props.job.name}
           </Text>
           <Text className="text-sm text-foreground-muted" numberOfLines={2}>
@@ -336,7 +342,7 @@ function TaskRow(props: {
 
       <View className="flex-row border-t border-border-subtle px-2 py-1">
         <CompactAction
-          disabled={props.pending}
+          disabled={props.pending || !props.allowed.setEnabled}
           label={props.job.enabled ? "Pause" : "Resume"}
           icon={
             props.job.enabled ? (
@@ -348,7 +354,7 @@ function TaskRow(props: {
           onPress={() => props.onSetEnabled(!props.job.enabled)}
         />
         <CompactAction
-          disabled={props.pending}
+          disabled={props.pending || !props.allowed.setMuted}
           label={props.job.muted ? "Unmute" : "Mute"}
           icon={
             props.job.muted ? (
@@ -434,12 +440,6 @@ function StatusChip(props: { readonly tone: HermesCronStatusTone; readonly label
   );
 }
 
-const PATCH_STATE_TONE: Record<HermesPatchState, HermesCronStatusTone> = {
-  applied: "ok",
-  notApplied: "idle",
-  doesNotApply: "paused",
-};
-
 function HermesPatchesScreen({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const insets = useSafeAreaInsets();
   const iconColor = useUniwindTheme()["--color-icon"];
@@ -498,7 +498,11 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
       {snapshot.patches.length === 0 ? null : (
         <ActionButton
           label={patches.applyingAll ? "Applying…" : "Apply all"}
-          disabled={patches.busy || !snapshot.patches.some((patch) => patch.state === "notApplied")}
+          disabled={
+            patches.busy ||
+            !patches.allowed.apply ||
+            !snapshot.patches.some((patch) => patch.state === "notApplied")
+          }
           onPress={() => void applyAll()}
         />
       )}
@@ -507,7 +511,7 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
           <NoticeText text={HERMES_UPDATE_DESCRIPTION} />
           <ActionButton
             label={updateLabel}
-            disabled={patches.busy}
+            disabled={patches.busy || !patches.allowed.updateHermes}
             onPress={() => void updateHermes()}
           />
         </View>
@@ -519,7 +523,9 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
           {gateway.restart ? (
             <ActionButton
               label={patches.requestingRestart ? "Restarting…" : "Restart gateway"}
-              disabled={patches.requestingRestart || patches.busy}
+              disabled={
+                patches.requestingRestart || patches.busy || !patches.allowed.restartGateway
+              }
               onPress={() => void restartGateway()}
             />
           ) : null}
@@ -538,7 +544,7 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
                   {patch.title}
                 </Text>
                 <StatusChip
-                  tone={PATCH_STATE_TONE[patch.state]}
+                  tone={HERMES_PATCH_STATE_TONES[patch.state]}
                   label={HERMES_PATCH_STATE_LABELS[patch.state]}
                 />
               </View>
@@ -551,19 +557,19 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
               {patch.state === "notApplied" ? (
                 <ActionButton
                   label={busy ? "Applying…" : "Apply"}
-                  disabled={disabled}
+                  disabled={disabled || !patches.allowed.apply}
                   onPress={() => void change(patch, "apply")}
                 />
               ) : patch.state === "applied" ? (
                 <ActionButton
                   label={busy ? "Removing…" : "Remove"}
-                  disabled={disabled}
+                  disabled={disabled || !patches.allowed.remove}
                   onPress={() => void change(patch, "remove")}
                 />
               ) : patch.reason === "hermesTooOld" && snapshot.canUpdateHermes === true ? (
                 <ActionButton
                   label={updateLabel}
-                  disabled={disabled}
+                  disabled={disabled || !patches.allowed.updateHermes}
                   onPress={() => void updateHermes()}
                 />
               ) : null}
@@ -615,21 +621,20 @@ function HindsightMemoryScreen({
   const submitRecall = useCallback(() => memory.submitQuery(draft), [draft, memory]);
   const clearRecall = useCallback(() => {
     setDraft("");
-    memory.clearQuery();
+    memory.submitQuery("");
   }, [memory]);
   const retain = useCallback(async () => {
-    const result = await memory.retain(retainText);
-    if (result === null) {
+    const itemsCount = await memory.retain(retainText);
+    if (itemsCount === null) {
       Alert.alert("Note not saved", "Hindsight did not accept the note.");
       return;
     }
-    Alert.alert("Note saved", describeHindsightRetainResult(result.itemsCount));
+    Alert.alert("Note saved", describeHindsightRetainResult(itemsCount));
     setRetainText("");
     setRetainOpen(false);
   }, [memory, retainText]);
   const reflect = useCallback(async () => {
-    const result = await memory.reflect();
-    if (result === null) {
+    if (!(await memory.reflect())) {
       Alert.alert("Reflection failed", "Hindsight could not complete the reflection.");
       return;
     }
@@ -639,6 +644,11 @@ function HindsightMemoryScreen({
   const hindsightAvailable = unavailable === null && memory.error === null;
 
   const emptyState = describeHindsightEmptyList(memory.submittedQuery);
+  // The search box goes away with a failed recall, so the failure offers the way back to browsing.
+  const clearSearch =
+    memory.submittedQuery === "" ? null : (
+      <ActionButton label="Clear search" onPress={clearRecall} />
+    );
   return (
     // oxlint-disable-next-line t3code/require-registered-list-scroll -- Hermes pins its tabs above this list under a solid header (SettingsHermes), so there is no header scroll edge to register with.
     <LegendList
@@ -702,14 +712,18 @@ function HindsightMemoryScreen({
             description={unavailable.description}
             actionLabel="Try again"
             onAction={memory.retry}
-          />
+          >
+            {clearSearch}
+          </CenteredState>
         ) : memory.error !== null ? (
           <CenteredState
             title="Hindsight is unavailable"
             description={memory.error}
             actionLabel="Try again"
             onAction={memory.retry}
-          />
+          >
+            {clearSearch}
+          </CenteredState>
         ) : memory.isPending ? (
           <CenteredState
             title="Loading Hindsight"
@@ -723,6 +737,7 @@ function HindsightMemoryScreen({
         hindsightAvailable ? (
           <MemoryFooter
             bankAvailable={memory.bank !== null}
+            allowed={memory.allowed}
             hasMore={memory.hasMore}
             memoryCount={memory.memories.length}
             retainOpen={retainOpen}
@@ -832,9 +847,9 @@ function MemoryHeader(props: {
 
       {props.reflection === null ? null : (
         <View className="flex-row items-start gap-2 rounded-[18px] border border-border bg-subtle p-4">
-          <Text className="min-w-0 flex-1 text-sm leading-5 text-foreground">
-            {props.reflection}
-          </Text>
+          <View className="min-w-0 flex-1">
+            <RunOutputMarkdown content={props.reflection} />
+          </View>
           <Pressable
             accessibilityLabel="Dismiss reflection"
             accessibilityRole="button"
@@ -917,6 +932,7 @@ function MemoryRow({ memory }: { readonly memory: HindsightMemory }) {
 
 function MemoryFooter(props: {
   readonly bankAvailable: boolean;
+  readonly allowed: ReturnType<typeof useHindsightMemory>["allowed"];
   readonly hasMore: boolean;
   readonly memoryCount: number;
   readonly retainOpen: boolean;
@@ -953,7 +969,9 @@ function MemoryFooter(props: {
           />
           <View className="flex-row gap-2">
             <ActionButton
-              disabled={props.isRetaining || props.retainText.trim().length === 0}
+              disabled={
+                props.isRetaining || props.retainText.trim().length === 0 || !props.allowed.retain
+              }
               label={props.isRetaining ? "Saving…" : "Save note"}
               onPress={props.onRetain}
             />
@@ -963,13 +981,13 @@ function MemoryFooter(props: {
       ) : (
         <View className="flex-row flex-wrap gap-2">
           <ActionButton
-            disabled={!props.bankAvailable}
+            disabled={!props.bankAvailable || !props.allowed.retain}
             label="Retain a note…"
             icon={<IconPlus size={18} color={String(iconColor)} />}
             onPress={props.onOpenRetain}
           />
           <ActionButton
-            disabled={!props.bankAvailable || props.isReflecting}
+            disabled={!props.bankAvailable || props.isReflecting || !props.allowed.reflect}
             label={props.isReflecting ? "Reflecting…" : "Reflect now"}
             icon={<IconBrain size={18} color={String(iconColor)} />}
             onPress={props.onReflect}

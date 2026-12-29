@@ -65,6 +65,8 @@ function TaskRow({
   targeted,
   onSetEnabled,
   onSetMuted,
+  canSetEnabled,
+  canSetMuted,
 }: {
   readonly job: HermesCronJob;
   readonly environmentId: EnvironmentId;
@@ -72,6 +74,8 @@ function TaskRow({
   readonly targeted: boolean;
   readonly onSetEnabled: (jobId: HermesCronJobId, enabled: boolean) => void;
   readonly onSetMuted: (jobId: HermesCronJobId, muted: boolean) => void;
+  readonly canSetEnabled: boolean;
+  readonly canSetMuted: boolean;
 }) {
   const [expanded, setExpanded] = useState(targeted);
   const toggleExpanded = () => setExpanded((value) => !value);
@@ -92,7 +96,9 @@ function TaskRow({
             className={cn("size-4 shrink-0 text-muted-foreground", expanded && "rotate-90")}
           />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{job.name}</span>
+            <span className={cn("block text-sm font-medium", !expanded && "truncate")}>
+              {job.name}
+            </span>
             <span className="block truncate text-xs text-muted-foreground">
               {describeHermesJobSummary(job)}
             </span>
@@ -105,6 +111,7 @@ function TaskRow({
               <Button
                 aria-label={pauseLabel}
                 aria-pressed={!job.enabled}
+                disabled={!canSetEnabled}
                 onClick={() => onSetEnabled(job.id, !job.enabled)}
                 size="icon"
                 variant="ghost"
@@ -121,6 +128,7 @@ function TaskRow({
               <Button
                 aria-label={muteLabel}
                 aria-pressed={job.muted}
+                disabled={!canSetMuted}
                 onClick={() => onSetMuted(job.id, !job.muted)}
                 size="icon"
                 variant="ghost"
@@ -187,8 +195,8 @@ export function HermesTasksTab({
   onNewTask,
   target = EMPTY_HERMES_SEARCH,
 }: HermesTasksTabProps) {
-  const { jobs, isPending, error, emptyState, view, setEnabled, setMuted } =
-    useHermesCron(environmentId);
+  const cron = useHermesCron(environmentId);
+  const { jobs, isPending, error, emptyState, view } = cron;
 
   return (
     <div className="flex flex-col gap-3">
@@ -232,8 +240,10 @@ export function HermesTasksTab({
                   environmentId={environmentId}
                   targeted={job.id === target.jobId}
                   targetRunId={target.runId}
-                  onSetEnabled={setEnabled}
-                  onSetMuted={setMuted}
+                  onSetEnabled={cron.setEnabled}
+                  onSetMuted={cron.setMuted}
+                  canSetEnabled={cron.canSetEnabled}
+                  canSetMuted={cron.canSetMuted}
                 />
               ))}
           </ul>

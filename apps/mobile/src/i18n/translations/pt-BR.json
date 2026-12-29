@@ -4025,7 +4025,6 @@
   "0d3138c23b92dcbe": ["Limitado até corrigir: ", ["features"], ". O Hermes é mais recente que estes patches. Uma atualização do T3 Code trará patches compatíveis."],
   "a337ab5418e89af1": "Atualização do Hermes não concluída",
   "26128285c556ee2e": "“Não mostrar novamente” deixa estes patches sem aplicar. Você ainda pode aplicá-los em Configurações → Hermes.",
-  "1c86b91b1f6bb42f": "“Não mostrar novamente” deixa estes patches sem aplicar. Você ainda pode aplicá-los em Configurações → Hermes na web ou no desktop.",
   "12ebc88b678d7a97": "Ainda não é possível navegar pelas issues deste host.",
   "bee6095ec0820dd2": "Não conectado. Adicione sua chave de API pessoal para listar as issues.",
   "6c9e9697e0097edd": "Não conectado. Adicione seu token de API para listar as issues.",
@@ -8296,5 +8295,7 @@
   "59d84325450a746a": "A versão instalada não é compatível.",
   "4300ea97cdcc40f1": "A versão instalada tem falhas conhecidas.",
   "503092fc40f40583": "Faltam arquivos na instalação.",
-  "fc45acbd69f5f629": "Use a CLI existente para definir você mesmo o caminho e a pasta inicial."
+  "fc45acbd69f5f629": "Use a CLI existente para definir você mesmo o caminho e a pasta inicial.",
+  "f8306d661bbc17eb": "Digite um servidor primeiro",
+  "dbf163afd6c51189": "A chave de API salva era do servidor anterior, por isso foi removida. Digite a chave deste servidor se ele precisar de uma."
 }

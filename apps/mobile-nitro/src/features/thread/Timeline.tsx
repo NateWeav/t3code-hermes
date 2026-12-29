@@ -1691,7 +1691,7 @@ const WorkRow = memo(function WorkRow(props: {
     !usageLimit &&
     (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
-  const toolIcon = tool?.icon;
+  const toolIcon = tool ? SUMMARY_TOOL_SYMBOL[tool.icon] : undefined;
   const icon = item.type === "reasoning" ? "brain" : (toolIcon ?? ACTIVITY_SYMBOL[row.icon]);
   const tone = usageLimit ? theme.warningForeground : destructive ? theme.closed : undefined;
   // A sign-in notice opens its sheet instead; signed in or turned off, it is an ordinary row again.

@@ -268,6 +268,7 @@ function MemoryFileCard({
               disabled={
                 readOnly ||
                 pending ||
+                stale ||
                 overLimit ||
                 (editor.action !== "remove" &&
                   normalizeHermesMemoryEntry(editor.content).length === 0)
@@ -286,7 +287,7 @@ function MemoryFileCard({
 }
 
 function NativeMemoryContent({ environmentId }: { environmentId: EnvironmentId | null }) {
-  const { data, error, isPending, refresh, mutate } = useHermesMemory(environmentId);
+  const { data, error, isPending, refresh, mutate, canMutate } = useHermesMemory(environmentId);
   const unavailable =
     environmentId === null || data?.availability === "providerDisabled"
       ? "Enable the Hermes provider to view and edit native memory."
@@ -319,7 +320,7 @@ function NativeMemoryContent({ environmentId }: { environmentId: EnvironmentId |
           target={target}
           file={data?.files.find((file) => file.target === target)}
           unavailable={unavailable}
-          editable={data?.availability === "ready" && error === null}
+          editable={data?.availability === "ready" && error === null && canMutate}
           mutate={mutate}
         />
       ))}

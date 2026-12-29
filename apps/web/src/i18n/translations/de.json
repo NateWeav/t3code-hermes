@@ -13561,5 +13561,7 @@
   "2da10feda785e931": "Nicht angemeldet",
   "11935d5dd5e3ca4f": "Die installierte Version wird nur eingeschränkt unterstützt.",
   "59d84325450a746a": "Die installierte Version wird nicht unterstützt.",
-  "4300ea97cdcc40f1": "Die installierte Version ist bekanntermaßen fehlerhaft."
+  "4300ea97cdcc40f1": "Die installierte Version ist bekanntermaßen fehlerhaft.",
+  "f8306d661bbc17eb": "Gib zuerst einen Server ein",
+  "dbf163afd6c51189": "Der gespeicherte API-Schlüssel galt für den vorherigen Server und wurde deshalb entfernt. Gib den Schlüssel für diesen Server ein, falls er einen benötigt."
 }

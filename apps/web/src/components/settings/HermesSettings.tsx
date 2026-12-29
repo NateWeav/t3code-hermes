@@ -213,6 +213,7 @@ function PatchRow({
 
 function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const {
+    allowed,
     snapshot,
     isPending,
     error,
@@ -237,7 +238,10 @@ function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId:
         ready
           ? {
               running: applyingAll,
-              disabled: busy || !snapshot.patches.some((patch) => patch.state === "notApplied"),
+              disabled:
+                busy ||
+                !allowed.apply ||
+                !snapshot.patches.some((patch) => patch.state === "notApplied"),
               onClick: applyAll,
             }
           : null
@@ -283,7 +287,7 @@ function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId:
           title={<NoticeTitle tone="info">Hermes update</NoticeTitle>}
           description={HERMES_UPDATE_DESCRIPTION}
           control={
-            <Button size="sm" disabled={busy} onClick={updateHermes}>
+            <Button size="sm" disabled={busy || !allowed.updateHermes} onClick={updateHermes}>
               {updating ? HERMES_UPDATE_PENDING_LABEL : HERMES_UPDATE_LABEL}
             </Button>
           }
@@ -301,7 +305,7 @@ function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId:
               <Button
                 size="sm"
                 variant="outline"
-                disabled={requestingRestart || busy}
+                disabled={requestingRestart || busy || !allowed.restartGateway}
                 onClick={restartGateway}
               >
                 <RotateCwIcon />
@@ -322,7 +326,14 @@ function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId:
             key={patch.id}
             patch={patch}
             busy={changingPatchId === patch.id}
-            disabled={busy}
+            disabled={
+              busy ||
+              !(patch.state === "notApplied"
+                ? allowed.apply
+                : patch.state === "applied"
+                  ? allowed.remove
+                  : allowed.updateHermes)
+            }
             updating={updating}
             canUpdateHermes={snapshot.canUpdateHermes === true}
             onApply={() => apply(patch.id)}

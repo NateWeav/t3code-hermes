@@ -13267,5 +13267,7 @@
   "2da10feda785e931": "Não conectado",
   "11935d5dd5e3ca4f": "A versão instalada tem suporte limitado.",
   "59d84325450a746a": "A versão instalada não é compatível.",
-  "4300ea97cdcc40f1": "A versão instalada tem falhas conhecidas."
+  "4300ea97cdcc40f1": "A versão instalada tem falhas conhecidas.",
+  "f8306d661bbc17eb": "Digite um servidor primeiro",
+  "dbf163afd6c51189": "A chave de API salva era do servidor anterior, por isso foi removida. Digite a chave deste servidor se ele precisar de uma."
 }

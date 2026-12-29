@@ -15,10 +15,19 @@ import {
 import type { ServerProviderPatchAdvisory } from "@t3tools/contracts/server";
 import { type M, mSource, msg, part, plural } from "gt-i18n";
 
+import type { HermesCronStatusTone } from "./hermesCron.ts";
+
 export const HERMES_PATCH_STATE_LABELS: Record<HermesPatchState, string> = {
   applied: "Applied",
   notApplied: "Not applied",
   doesNotApply: "Doesn't apply",
+};
+
+/** The chip tone of each state, in the scheduled tasks' own tones. */
+export const HERMES_PATCH_STATE_TONES: Record<HermesPatchState, HermesCronStatusTone> = {
+  applied: "ok",
+  notApplied: "idle",
+  doesNotApply: "paused",
 };
 
 /** One line under a patch saying what its state means for the user. */

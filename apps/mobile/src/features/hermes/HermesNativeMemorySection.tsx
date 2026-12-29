@@ -1,9 +1,10 @@
 import {
+  describeHermesMemoryChange,
+  describeHermesMemoryUnavailable,
   describeHermesMemoryUsage,
   HERMES_MEMORY_LABELS,
-  hermesMemoryChars,
-  hermesMemoryDraftUsage,
-  normalizeHermesMemoryEntry,
+  type HermesMemoryChange,
+  hermesMemoryChangeInput,
 } from "@t3tools/client-runtime/state/hermes-memory";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
@@ -17,30 +18,13 @@ import { Pressable, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useHermesMemory } from "../../state/hermesMemory";
 
-type MemoryChange =
-  | {
-      readonly action: "edit";
-      readonly file: HermesMemoryFile;
-      readonly oldText: string | null;
-      readonly content: string;
-    }
-  | { readonly action: "remove"; readonly file: HermesMemoryFile; readonly oldText: string };
-
 export function HermesNativeMemorySection({
   environmentId,
 }: {
   readonly environmentId: EnvironmentId;
 }) {
   const memory = useHermesMemory(environmentId);
-  const disabled = memory.snapshot?.availability === "providerDisabled";
-  const unavailable =
-    memory.error ??
-    memory.snapshot?.detail ??
-    (disabled
-      ? "Enable the Hermes provider in this environment to use its memory."
-      : memory.snapshot?.availability === "unreadable"
-        ? "Hermes memory could not be read in this environment."
-        : null);
+  const unavailable = describeHermesMemoryUnavailable(memory.snapshot, memory.error);
 
   return (
     <View className="mb-5 gap-3">
@@ -66,7 +50,7 @@ export function HermesNativeMemorySection({
           loading={memory.snapshot === null && memory.error === null}
           readOnly={memory.snapshot?.availability !== "ready" || memory.error !== null}
           pending={memory.pendingTarget === target}
-          mutationPending={memory.pendingTarget !== null}
+          mutationPending={memory.pendingTarget !== null || !memory.allowed.mutate}
           mutate={memory.mutate}
         />
       ))}
@@ -85,20 +69,14 @@ function MemoryFileCard(props: {
 }) {
   const { file } = props;
   const labels = HERMES_MEMORY_LABELS[props.target];
-  const [change, setChange] = useState<MemoryChange | null>(null);
+  const [change, setChange] = useState<HermesMemoryChange | null>(null);
   const [error, setError] = useState<string | null>(null);
   const editable = file !== null && file.error === null && !props.readOnly;
-  const draftUsage =
-    change?.action === "edit"
-      ? hermesMemoryDraftUsage(change.file, change.oldText, change.content)
-      : null;
-  const draftLimit = file?.charLimit ?? change?.file.charLimit;
-  const overLimit = draftUsage !== null && draftLimit !== undefined && draftUsage > draftLimit;
+  const draft = change === null ? null : describeHermesMemoryChange(change, file);
 
   const openEditor = (oldText: string | null) => {
     if (!editable || file === null) return;
     setError(null);
-    // Keep the opening snapshot: live updates must not silently authorize a stale edit.
     setChange({ action: "edit", file, oldText, content: oldText ?? "" });
   };
   const openRemoval = (oldText: string) => {
@@ -112,14 +90,7 @@ function MemoryFileCard(props: {
   };
   const submit = async () => {
     if (change === null || !editable || props.mutationPending) return;
-    const base = { target: props.target, revision: change.file.revision };
-    const input: HermesMemoryMutateInput =
-      change.action === "remove"
-        ? { ...base, action: "remove", oldText: change.oldText }
-        : change.oldText === null
-          ? { ...base, action: "add", content: change.content }
-          : { ...base, action: "replace", oldText: change.oldText, content: change.content };
-    const failure = await props.mutate(input);
+    const failure = await props.mutate(hermesMemoryChangeInput(change));
     if (failure !== null) {
       setError(failure);
       return;
@@ -211,19 +182,15 @@ function MemoryFileCard(props: {
                 textAlignVertical="top"
                 value={change.content}
               />
-              <Text className="text-xs text-foreground-muted">
-                {hermesMemoryChars([normalizeHermesMemoryEntry(change.content)]).toLocaleString()}{" "}
-                characters in entry · {draftUsage?.toLocaleString()} of{" "}
-                {draftLimit?.toLocaleString()} after saving
-              </Text>
-              {overLimit ? (
+              <Text className="text-xs text-foreground-muted">{draft?.usage}</Text>
+              {draft?.overLimit ? (
                 <Text accessibilityRole="alert" className="text-sm text-foreground-muted">
                   Over the character limit. Shorten the entry before saving.
                 </Text>
               ) : null}
             </>
           )}
-          {file !== null && file.revision !== change.file.revision ? (
+          {draft?.stale ? (
             <Text accessibilityRole="alert" className="text-sm text-foreground-muted">
               This file changed since you opened it. Copy any draft, then cancel and reopen to use
               the latest version.
@@ -250,13 +217,7 @@ function MemoryFileCard(props: {
                     : "Save entry"
               }
               busy={props.pending}
-              disabled={
-                !editable ||
-                props.mutationPending ||
-                overLimit ||
-                (change.action === "edit" &&
-                  normalizeHermesMemoryEntry(change.content).length === 0)
-              }
+              disabled={!editable || props.mutationPending || draft?.canSave !== true}
               onPress={() => void submit()}
             />
             <MemoryButton label="Cancel" disabled={props.pending} onPress={cancel} />

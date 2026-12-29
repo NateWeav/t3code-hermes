@@ -1,54 +1,26 @@
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { createHermesMemoryStore } from "@t3tools/client-runtime/state/hermes-stores";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { HermesMemoryMutateInput, HermesMemoryTarget } from "@t3tools/contracts/hermesMemory";
-import * as Cause from "effect/Cause";
-import { useCallback, useRef, useState } from "react";
+import { useMessages } from "gt-react-native";
+import { useContext, useState } from "react";
 
-import { useEnvironmentQuery } from "./query";
+import { formatEnvironmentQueryError } from "./query";
 import { serverEnvironment } from "./server";
-import { useAtomCommand } from "./use-atom-command";
 
+/** The Hermes screen keys each tab by its environment, so the store never changes environments. */
 export function useHermesMemory(environmentId: EnvironmentId) {
-  const query = useEnvironmentQuery(serverEnvironment.hermesMemory({ environmentId, input: {} }));
-  const command = useAtomCommand(serverEnvironment.hermesMemoryMutate, { reportFailure: false });
-  const [pendingTarget, setPendingTarget] = useState<HermesMemoryTarget | null>(null);
-  const pending = useRef(false);
-  const { refresh } = query;
-
-  // Return the server error to the editor, which owns its draft and captured revision.
-  const mutate = useCallback(
-    async (input: HermesMemoryMutateInput): Promise<string | null> => {
-      if (pending.current) return "Wait for the current memory change to finish.";
-      pending.current = true;
-      setPendingTarget(input.target);
-      try {
-        const result = await command({ environmentId, input });
-        refresh();
-        if (result._tag === "Success") return null;
-        if (isAtomCommandInterrupted(result)) {
-          return "The request was interrupted. Your draft has been kept.";
-        }
-        const error = Cause.squash(result.cause);
-        return error instanceof Error
-          ? error.message
-          : "The environment could not save this change.";
-      } catch (error) {
-        return error instanceof Error
-          ? error.message
-          : "The environment could not save this change.";
-      } finally {
-        pending.current = false;
-        setPendingTarget(null);
-      }
-    },
-    [command, environmentId, refresh],
+  const registry = useContext(RegistryContext);
+  const [store] = useState(() =>
+    createHermesMemoryStore(registry, serverEnvironment, environmentId),
   );
-
+  const { snapshot, failure, pendingTarget, allowed } = useAtomValue(store.pageAtom);
+  const resolve = useMessages();
   return {
-    snapshot: query.data,
-    error: query.error,
+    snapshot,
+    error: failure === null ? null : formatEnvironmentQueryError(failure, resolve),
     pendingTarget,
-    retry: refresh,
-    mutate,
+    allowed,
+    retry: store.refresh,
+    mutate: store.mutate,
   };
 }

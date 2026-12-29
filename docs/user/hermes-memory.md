@@ -40,6 +40,10 @@ says whether Hindsight is answering and whether the address came from Hermes or 
 settings. Each field you fill in (server URL, default bank, API key) replaces that one value from
 Hermes; clearing it goes back to Hermes'. Changes apply on the next read, with no restart.
 
+An API key belongs to the server you saved it for. Saving a key also saves that server's address, and
+changing or clearing the address removes the key, so enter the new server's key afterwards if it
+needs one.
+
 Only the T3 Code server ever talks to Hindsight, so a loopback or tailnet address keeps working
 from your phone, from app.t3.codes, or through a tunnel, and the API key never leaves the server.
 Hermes' key is only ever sent to Hermes' own Hindsight address, never to one you typed in Settings.
@@ -63,7 +67,9 @@ same server, enter it in the **Hindsight server** field, which writes to all of 
 **API key** there if the server needs one. Every machine must be able to reach that address, so a
 tailnet address works and a loopback one only does on the machine Hindsight runs on. The key goes only to
 machines on that server, and a machine moved to another server drops the key it had, so a key is
-never sent anywhere it was not entered for.
+never sent anywhere it was not entered for. While your machines use different servers, or each uses its
+own `127.0.0.1` address, save one server they can all reach before entering a key, or set the key in
+each environment's Memory settings.
 
 Claude Code and Codex are wired by Hindsight's own installer, which adds hooks and a `hindsight`
 MCP server to `~/.claude` and `~/.codex`; that machine needs Node.js 18 or newer on its `PATH`.

@@ -1,9 +1,12 @@
+import type { HindsightBanksResult } from "@t3tools/contracts/hindsight";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   describeHindsightAgentMemory,
   describeHindsightKeyWait,
+  hindsightKeyPatch,
   hindsightSharedPatch,
+  planHindsightKey,
   planHindsightServerHandoff,
   shouldHandOffHindsightServer,
   summarizeHindsightMachines,
@@ -193,16 +196,71 @@ describe("handing a machine the shared server", () => {
   it("keeps every key with the server it was entered for", () => {
     const handoff = planHindsightServerHandoff({ url: "", hasKey: false }, [keyedSource, bare]);
     const elsewhere = { ...keyedSource, serverUrl: "http://own-host:8888" };
-    const write = { kind: "apiKey", apiKey: "hsk_new" } as const;
+    const { server } = planHindsightKey([keyedSource, bare], [keyedSource, bare], null);
+    expect(server).toBe("https://hs.example");
+    const write = { kind: "apiKey", apiKey: "hsk_new", url: server! } as const;
 
-    expect(hindsightSharedPatch(keyedSource, handoff, write)).toEqual({ apiKey: "hsk_new" });
-    // Handed the server in the same write as its key.
-    expect(hindsightSharedPatch(bare, handoff, write)).toEqual({
-      baseUrl: "https://hs.example",
-      apiKey: "hsk_new",
-    });
+    // The address goes with the key, on a machine that had it and on one handed it now.
+    const paired = { baseUrl: "https://hs.example", apiKey: "hsk_new" };
+    expect(hindsightSharedPatch(keyedSource, handoff, write)).toEqual(paired);
+    expect(hindsightSharedPatch(bare, handoff, write)).toEqual(paired);
     // On another server: its own key stays, and this one never goes there.
     expect(hindsightSharedPatch(elsewhere, handoff, write)).toBeNull();
+    // Moved there by an override its last read does not show yet.
+    expect(
+      hindsightSharedPatch({ ...keyedSource, savedUrl: elsewhere.serverUrl }, handoff, write),
+    ).toBeNull();
+  });
+
+  it("takes no key while machines are on different servers, whatever is in the server field", () => {
+    const [a, b] = ["http://a:8888", "http://b:8888"].map((url) => ({
+      ...bare,
+      hasServer: true,
+      savedUrl: url,
+      serverUrl: url,
+    }));
+    for (const typed of [null, "", "http://b:8888"]) {
+      expect(planHindsightKey([a!, b!], [a!, b!], typed).server).toBeNull();
+    }
+  });
+
+  it("takes no key for a loopback address that several machines would each read as their own", () => {
+    const own = { ...bare, hasServer: true, serverUrl: "http://127.0.0.1:8888" };
+    expect(planHindsightKey([own], [own], null).server).toBe("http://127.0.0.1:8888");
+    expect(planHindsightKey([own, own], [own, own], null).server).toBeNull();
+    expect(planHindsightKey([own, own], [own, own], own.serverUrl).server).toBeNull();
+    // Nor is one machine's loopback handed to a machine without a server.
+    expect(planHindsightKey([bare], [own, bare], null).server).toBeNull();
+  });
+
+  it("sends a key to the machines it can change, not to a read-only one listed first", () => {
+    const readOnly = { ...bare, hasServer: true, serverUrl: "http://a:8888" };
+    const inheriting = { ...bare, hasServer: true, serverUrl: "http://b:8888" };
+    const machines = [readOnly, inheriting];
+    for (const typed of [null, "http://b:8888"]) {
+      expect(planHindsightKey([inheriting], machines, typed).server).toBe("http://b:8888");
+    }
+    const handoff = planHindsightServerHandoff({ url: "", hasKey: false }, machines);
+    expect(
+      hindsightSharedPatch(inheriting, handoff, {
+        kind: "apiKey",
+        apiKey: "hsk_new",
+        url: "http://b:8888",
+      }),
+    ).toEqual({ baseUrl: "http://b:8888", apiKey: "hsk_new" });
+  });
+
+  it("saves one environment's key with the address it was entered for, or not at all", () => {
+    const hermes = { baseUrl: "http://hermes:8888" } as HindsightBanksResult["hermes"];
+    const banks = { hermes } as HindsightBanksResult;
+    const url = (saved: string, typedUrl: string | null, from: HindsightBanksResult | null) =>
+      hindsightKeyPatch({ saved: { baseUrl: saved }, banks: from, apiKey: "k", typedUrl })?.baseUrl;
+    expect(url("http://a", null, banks)).toBe("http://a");
+    expect(url("http://a", " http://b ", banks)).toBe("http://b");
+    // Pinned, so the key stays put when Hermes moves.
+    expect(url("", null, banks)).toBe("http://hermes:8888");
+    expect(url("http://a", "", banks)).toBeUndefined();
+    expect(url("", null, null)).toBeUndefined();
   });
 
   it("drops a machine's key when it moves to another server", () => {
@@ -240,10 +298,17 @@ describe("handing a machine the shared server", () => {
     const handoff = planHindsightServerHandoff({ url: "https://HS.example/", hasKey: true }, []);
     const reported = { ...keyedSource, serverUrl: "https://hs.example" };
     const savedWithCredentials = { ...bare, savedUrl: "https://user:pw@hs.example/" };
-    const write = { kind: "apiKey", apiKey: "" } as const;
+    const write = { kind: "apiKey", apiKey: "hsk_new", url: "https://HS.example/" } as const;
 
-    expect(hindsightSharedPatch(reported, handoff, write)).toEqual({ apiKey: "" });
-    expect(hindsightSharedPatch(savedWithCredentials, handoff, write)).toEqual({ apiKey: "" });
+    expect(hindsightSharedPatch(reported, handoff, write)).toEqual({
+      baseUrl: "https://HS.example/",
+      apiKey: "hsk_new",
+    });
+    // A saved address keeps its own spelling, which can hold credentials.
+    expect(hindsightSharedPatch(savedWithCredentials, handoff, write)).toEqual({
+      baseUrl: "https://user:pw@hs.example/",
+      apiKey: "hsk_new",
+    });
     // A different path is a different server.
     expect(
       hindsightSharedPatch(

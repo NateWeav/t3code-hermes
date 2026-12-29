@@ -4014,7 +4014,6 @@
   "0d3138c23b92dcbe": ["Limité en attendant : ", ["features"], ". Hermes est plus récent que ces correctifs. Une mise à jour de T3 Code en apportera des compatibles."],
   "a337ab5418e89af1": "Mise à jour de Hermes non terminée",
   "26128285c556ee2e": "« Ne plus afficher » laisse ces correctifs de côté. Vous pouvez toujours les appliquer dans Paramètres → Hermes.",
-  "1c86b91b1f6bb42f": "« Ne plus afficher » laisse ces correctifs de côté. Vous pouvez toujours les appliquer dans Paramètres → Hermes, sur le web ou l’ordinateur.",
   "12ebc88b678d7a97": "Les tickets de cet hôte ne peuvent pas encore être consultés.",
   "bee6095ec0820dd2": "Non connecté. Ajoutez votre clé d’API personnelle pour lister ses tickets.",
   "6c9e9697e0097edd": "Non connecté. Ajoutez votre jeton d’API pour lister ses tickets.",
@@ -8352,5 +8351,7 @@
   "59d84325450a746a": "La version installée n’est pas prise en charge.",
   "4300ea97cdcc40f1": "La version installée est connue pour être défectueuse.",
   "503092fc40f40583": "Il manque des fichiers à l’installation.",
-  "fc45acbd69f5f629": "Utilisez la CLI existante pour définir vous-même son chemin et son dossier."
+  "fc45acbd69f5f629": "Utilisez la CLI existante pour définir vous-même son chemin et son dossier.",
+  "f8306d661bbc17eb": "Saisissez d’abord un serveur",
+  "dbf163afd6c51189": "La clé API enregistrée était celle du serveur précédent, elle a donc été supprimée. Saisissez la clé de ce serveur s’il en faut une."
 }

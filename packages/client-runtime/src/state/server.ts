@@ -2078,6 +2078,11 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:hermes-cron-get-run-output",
       tag: WS_METHODS.hermesCronGetRunOutput,
     }),
+    /** The same read for a run opened in place; refresh it to try again. */
+    hermesCronRunOutput: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:hermes-cron-run-output",
+      tag: WS_METHODS.hermesCronGetRunOutput,
+    }),
     hermesCronSetEnabled: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:hermes-cron-set-enabled",
       tag: WS_METHODS.hermesCronSetEnabled,

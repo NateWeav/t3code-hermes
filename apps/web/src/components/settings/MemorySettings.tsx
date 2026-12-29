@@ -2,9 +2,17 @@
  * Where an environment's Hindsight connection comes from. Fields override Hermes's own config one
  * by one; the connection row shows what the server resolved.
  */
-import { describeHindsightConnection } from "@t3tools/client-runtime/state/hindsight";
+import {
+  describeHindsightConnection,
+  HINDSIGHT_KEY_NEEDS_SERVER,
+  HINDSIGHT_KEY_REMOVED,
+  hindsightKeyPatch,
+  hindsightKeyRemoved,
+} from "@t3tools/client-runtime/state/hindsight";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HindsightSettings } from "@t3tools/contracts/settings";
+import { useMessages } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -12,6 +20,7 @@ import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { Button } from "../ui/button";
@@ -63,6 +72,9 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
   });
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [keyRemoved, setKeyRemoved] = useState(false);
+  const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const m = useMessages();
 
   const result = banksQuery.data;
   const hermes = result?.hermes ?? null;
@@ -82,6 +94,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
     });
     if (saveResult._tag === "Success") {
       setApiKeyDraft("");
+      setKeyRemoved(hindsightKeyRemoved(saved, patch, saveResult.value.integrations.hindsight));
       // The server resolves the connection on the next read; ask it now.
       banksQuery.refresh();
     }
@@ -92,7 +105,16 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
     hermes === null
       ? null
       : `Empty uses Hermes' ${hermes.configPath === null ? "HINDSIGHT_* variables" : hermes.configPath}.`;
-  const disabled = saving || !saved.enabled;
+  const disabled = saving || !saved.enabled || !canWrite;
+  const apiKey = apiKeyDraft.trim();
+  const keyPatch =
+    apiKey === "" ? null : hindsightKeyPatch({ saved, banks: result, apiKey, typedUrl: null });
+  const keyNote =
+    apiKey !== "" && keyPatch === null
+      ? HINDSIGHT_KEY_NEEDS_SERVER
+      : keyRemoved && !hasSavedKey
+        ? HINDSIGHT_KEY_REMOVED
+        : null;
 
   return (
     <>
@@ -102,7 +124,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
         control={
           <Switch
             checked={saved.enabled}
-            disabled={saving}
+            disabled={saving || !canWrite}
             aria-label="Memory"
             onCheckedChange={(checked) => void save({ enabled: Boolean(checked) })}
           />
@@ -149,7 +171,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
             : `Hindsight's API, as seen from this environment's server. ${fromHermes}`
         }
         resetAction={
-          savedUrl.length > 0 ? (
+          savedUrl.length > 0 && canWrite ? (
             <SettingResetButton
               ariaLabel="Reset Hindsight server to default"
               tooltip={hermes === null ? "Clear" : "Use Hermes' config"}
@@ -175,7 +197,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
         title="Default bank"
         description="Preselected in the Memory tab's bank picker."
         resetAction={
-          savedBank.length > 0 ? (
+          savedBank.length > 0 && canWrite ? (
             <SettingResetButton
               ariaLabel="Reset default bank to default"
               tooltip={hermes?.bank ? "Use Hermes' bank" : "Clear"}
@@ -199,14 +221,14 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
       />
       <SettingsRow
         title="API key"
-        description="Sent as a bearer token. Hermes' key is only ever sent to Hermes' server."
+        description="Sent as a bearer token, only to the server it was saved for. Hermes' key is only ever sent to Hermes' server."
+        status={keyNote === null ? undefined : <span className="text-xs">{m(keyNote)}</span>}
         control={
           <form
             className="flex items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              const next = apiKeyDraft.trim();
-              if (next.length > 0) void save({ apiKey: next });
+              if (keyPatch !== null) void save(keyPatch);
             }}
           >
             <Input
@@ -236,11 +258,7 @@ function MemorySettingsControls({ environmentId }: { readonly environmentId: Env
                 Remove
               </Button>
             ) : (
-              <Button
-                type="submit"
-                size="sm"
-                disabled={disabled || apiKeyDraft.trim().length === 0}
-              >
+              <Button type="submit" size="sm" disabled={disabled || keyPatch === null}>
                 Save
               </Button>
             )}

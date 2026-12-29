@@ -654,6 +654,25 @@ export function AppearanceScreen() {
           </View>
 
           <GroupedSection
+            key="behind-the-scenes"
+            title="Behind the scenes"
+            footer="Name the skills an agent loads or edits, and what it saves to or recalls from memory, in the work log."
+          >
+            <ToggleRow
+              title="Skill activity"
+              value={preferencesLoaded ? preferences.showSkillActivityRows : null}
+              onChange={(showSkillActivityRows) => void savePreferences({ showSkillActivityRows })}
+            />
+            <ToggleRow
+              title="Memory activity"
+              value={preferencesLoaded ? preferences.showMemoryActivityRows : null}
+              onChange={(showMemoryActivityRows) =>
+                void savePreferences({ showMemoryActivityRows })
+              }
+            />
+          </GroupedSection>
+
+          <GroupedSection
             key="text"
             title={m(msg({ context: "settings section for text size" })`Text`)}
           >

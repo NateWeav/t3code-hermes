@@ -180,9 +180,11 @@ export function describeHermesChatTools(
 }
 
 /** Why there is nothing to show, or null when the read succeeded. */
-export function describeHermesChatAvailability(
-  availability: HermesChatAvailability,
-): { readonly title: string; readonly detail: string } | null {
+export function describeHermesChatAvailability(availability: HermesChatAvailability): {
+  readonly title: string;
+  readonly detail: string;
+  readonly opensHermesSettings?: true;
+} | null {
   switch (availability) {
     case "ready":
       return null;
@@ -190,6 +192,7 @@ export function describeHermesChatAvailability(
       return {
         title: "Hermes is off",
         detail: "Turn on the Hermes provider in Settings to see its gateway conversations.",
+        opensHermesSettings: true,
       };
     case "unavailable":
       return {

@@ -155,8 +155,10 @@ npx t3-hermes@nightly service install
 ## Enable the Hermes provider
 
 **The driver ships disabled.** It does not probe for a Hermes binary until you turn it on. From any
-connected client, open **Settings → Providers**, enable **Hermes**, and set **Binary path** if
-`hermes` is not on the host's login-shell `PATH`. On a host with no client yet, write
+connected client, open **Settings → Providers** and turn on **Hermes**, which is always listed. If
+Hermes is missing or has no credentials, its page gives the command to run next
+([guide](./docs/user/providers-hermes.md)). Set **Command** if `hermes` is not on the host's
+login-shell `PATH` or in the folder its installer uses. On a host with no client yet, write
 `~/.t3-hermes/userdata/settings.json` instead. The server picks up edits without a restart:
 
 ```json
@@ -174,8 +176,8 @@ A working setup shows the Hermes version and a populated model list on the provi
 probe result is cached in `~/.t3-hermes/caches/hermes.json`.
 
 Models are discovered over ACP from Hermes's own configuration, so whatever providers you have
-credentials for in `~/.hermes/.env` are what appear in the picker. Until the first ACP handshake
-completes, the snapshot shows a single placeholder slug; that is expected.
+credentials for are what appear in the picker. Until the first ACP handshake completes, the snapshot
+shows a single placeholder slug; a finished check without credentials lists no models.
 
 ## Hindsight memory (optional)
 
@@ -204,9 +206,10 @@ up Hermes's own Hindsight config with no setup. To point it elsewhere or switch 
   request escape hatch and only logs a warning if Hermes rejects it. Approval enforcement is done
   by the adapter's own permission gate, so behaviour is correct either way.
 - **`auth.status` is inferred, not introspected.** Hermes authenticates from its own
-  `~/.hermes/.env`, which T3 Code never reads. A completed ACP handshake that returned a non-empty
-  model list is reported as `authenticated`, since Hermes only lists models whose upstream it
-  resolved credentials for. A handshake that reports no models is `unauthenticated`.
+  `~/.hermes/.env`, which T3 Code never reads. A handshake whose
+  `authMethods` offer nothing but `hermes-setup` is `unauthenticated` when it lists no models, or
+  only the one `config.yaml` names: Hermes lists that model even without credentials. Anything else
+  is `authenticated`, with a warning when it lists no models.
 - **Task, skill, and memory authoring stays in chat.** Tasks can be paused, resumed, and muted but
   not created or edited; asking Hermes in natural language is the better interface. Skills are
   read-only. Hindsight memories can be recalled, retained, and reflected on, but not edited or

@@ -169,9 +169,11 @@ export function hermesKanbanMilestoneView(
   };
 }
 
-export function describeHermesKanbanAvailability(
-  availability: HermesKanbanAvailability,
-): { readonly title: string; readonly detail: string } | null {
+export function describeHermesKanbanAvailability(availability: HermesKanbanAvailability): {
+  readonly title: string;
+  readonly detail: string;
+  readonly opensHermesSettings?: true;
+} | null {
   switch (availability) {
     case "ready":
       return null;
@@ -179,6 +181,7 @@ export function describeHermesKanbanAvailability(
       return {
         title: "Hermes is off",
         detail: "Turn on the Hermes provider in Settings to see its Kanban boards.",
+        opensHermesSettings: true,
       };
     case "unavailable":
       return {

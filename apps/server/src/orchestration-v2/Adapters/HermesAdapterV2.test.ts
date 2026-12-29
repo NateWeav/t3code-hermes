@@ -2632,6 +2632,97 @@ describe("Hermes rollback", () => {
       assert.equal(prompts.at(-1), "/title again");
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
+
+  it.effect("replaces the session when Hermes does not confirm the undo", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-undo-" });
+      const threadId = ThreadId.make("hermes-v2-unconfirmed-undo");
+      const policy = runtimePolicy("approval-required");
+      const modelSelection = { instanceId, model: "hermes-4" };
+      const sessionId = "hermes-session";
+      const prompts: Array<string> = [];
+      const adapter = yield* makeHermesAdapterV2({
+        instanceId,
+        settings: hermesSettings("hermes"),
+        environment: { HERMES_HOME: home },
+        childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+        selfInvocation: yield* resolveSelfInvocation(),
+        makeRuntime: (runtimeInput) =>
+          makeFakeAcpRuntime({
+            sessionId,
+            onPrompt: (payload, _options, controller) =>
+              Effect.gen(function* () {
+                const text = promptText(payload);
+                prompts.push(text);
+                if (text.startsWith("/undo")) {
+                  yield* controller.emitSessionUpdate(
+                    {
+                      sessionUpdate: "agent_message_chunk",
+                      content: { type: "text", text: "No user message to undo." },
+                    },
+                    sessionId,
+                  );
+                  return { stopReason: "end_turn" as const };
+                }
+                return {
+                  stopReason: "end_turn" as const,
+                  usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                };
+              }),
+          }).pipe(Effect.map((fake) => fake.attach(runtimeInput))),
+      });
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("hermes-v2-session-unconfirmed-undo"),
+        modelSelection,
+        runtimePolicy: policy,
+      });
+      const providerThread = yield* session.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy: policy,
+      });
+      const runTurn = (ordinal: number) =>
+        Effect.gen(function* () {
+          yield* session.startTurn(
+            turnInput({
+              threadId,
+              providerThread,
+              runtimePolicy: policy,
+              now: yield* DateTime.now,
+              model: modelSelection.model,
+              ordinal,
+            }),
+          );
+          const events = yield* session.events.pipe(
+            Stream.takeUntil((event) => event.type === "turn.terminal"),
+            Stream.runCollect,
+          );
+          return Array.from(events).findLast((event) => event.type === "provider_turn.updated")
+            ?.providerTurn;
+        });
+      const kept = yield* runTurn(1);
+      const undone = yield* runTurn(2);
+      assert.isDefined(kept);
+      assert.isDefined(undone);
+
+      const rolledBack = yield* session.rollbackThread({
+        providerThread,
+        providerThreadTurns: [kept, undone],
+        target: {
+          type: "provider_turn",
+          checkpointId: CheckpointId.make("checkpoint-hermes-unconfirmed-undo"),
+          appRunOrdinal: 1,
+          providerTurn: kept,
+        },
+      });
+      assert.equal(prompts.at(-1), "/undo 1");
+      // No native session left, so the next turn opens one and gets the kept turns as a handoff.
+      assert.isNull(rolledBack.providerThread.nativeThreadRef);
+      assert.equal(rolledBack.providerThread.status, "not_loaded");
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
 });
 
 describe("Hermes reopened sessions", () => {

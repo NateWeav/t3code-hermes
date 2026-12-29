@@ -30,6 +30,7 @@ import {
   isProviderUpdateActive,
 } from "@t3tools/client-runtime/provider-update";
 import { providerPageStatus } from "@t3tools/client-runtime/provider-page-text";
+import { providerTerminalSetup } from "@t3tools/client-runtime/provider-terminal-setup";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProviderSecretSetting } from "@t3tools/client-runtime/provider-secret-forms";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -80,6 +81,7 @@ import { ProviderModelsRow } from "./ProviderModelsRow.tsx";
 import { showReason } from "./ProblemRow.tsx";
 import { ProviderProgramSection, ProviderVersionSection } from "./ProviderProgram.tsx";
 import { ProviderStatusDot } from "./ProviderStatusDot.tsx";
+import { ProviderTerminalSetupSection } from "./ProviderTerminalSetupSection.tsx";
 import { ProviderAccount, ProviderSignInKeySection } from "./ProvidersScreen.tsx";
 import { ProviderUsageAccess } from "./ProviderUsageAccess.tsx";
 import { useProviderInstanceEditor } from "./useProviderInstanceEditor.ts";
@@ -290,6 +292,12 @@ function ProviderDetail(props: {
   const canRemove = !row.isDefault || row.explicitInstance !== undefined;
 
   const status = providerPageStatus(provider, enablement, instance.config, m);
+  const terminalSetup = providerTerminalSetup(
+    provider,
+    instance.config,
+    environment.serverConfig.environment.platform.os,
+    m,
+  );
   const restartNotice =
     provider && enablement.enabled && !isProviderUpdateActive(provider)
       ? getProviderRestartNotice(provider)
@@ -368,6 +376,14 @@ function ProviderDetail(props: {
         locked={locked}
       />
     ) : null,
+    terminalSetup === null ? null : (
+      <ProviderTerminalSetupSection
+        key="terminal-setup"
+        environment={environment}
+        instanceId={instanceId}
+        setup={terminalSetup}
+      />
+    ),
     !locked && provider && canManageProviderAccount(provider) ? (
       <ProviderAccount
         key="account"

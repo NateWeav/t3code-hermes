@@ -4,7 +4,7 @@ Hermes can run work on a schedule — a morning digest, a watchdog that checks d
 summary of open pull requests. Those tasks run on the machine Hermes lives on, whether or not you
 have T3 Code open. The Hermes panel is where you see them.
 
-The clock button in the web and desktop sidebar footer opens the panel. It appears only on
+The Hermes button in the web and desktop sidebar footer opens the panel. It appears only on
 environments that have Hermes set up. A small dot on the button means a task finished or failed
 since you last looked.
 

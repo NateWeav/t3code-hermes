@@ -70,6 +70,18 @@ export const providerClients = makeProviderClientRegistry([
     label: "Hermes",
     badgeLabel: "Early Access",
     settingsSchema: HermesSettings,
+    // From the README's "Hermes CLI" install and `acp_adapter/auth.py`'s terminal sign-in, which
+    // runs `hermes model`.
+    terminalSetup: {
+      binary: "hermes",
+      install: {
+        posix: "curl -fsSL https://hermesagent.com/install.sh | bash",
+        // The README's command, wrapped so it also runs from cmd and Git Bash.
+        windows: 'powershell -c "iex (irm https://hermesagent.com/install.ps1)"',
+      },
+      signInArgs: "model",
+      documentationUrl: "https://hermesagent.com/docs/getting-started/installation",
+    },
   },
   openCodeClient,
   copilotClient,

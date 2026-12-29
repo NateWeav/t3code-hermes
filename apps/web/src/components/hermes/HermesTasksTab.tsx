@@ -27,6 +27,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 import { HermesRunRow } from "./HermesRunRow";
+import { HermesSettingsButton } from "./HermesSettingsButton";
 import { EMPTY_HERMES_SEARCH, type HermesSearch } from "./hermesNavigation";
 
 export interface HermesTasksTabProps {
@@ -206,6 +207,9 @@ export function HermesTasksTab({
             <EmptyTitle>{emptyState.title}</EmptyTitle>
             <EmptyDescription>{emptyState.description}</EmptyDescription>
           </EmptyHeader>
+          {emptyState.opensHermesSettings && environmentId !== null ? (
+            <HermesSettingsButton environmentId={environmentId} />
+          ) : null}
         </Empty>
       ) : (
         <>

@@ -13,6 +13,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import { HermesSettingsButton } from "../hermes/HermesSettingsButton";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
@@ -85,7 +86,11 @@ function HermesRunsControls({ environmentId }: { readonly environmentId: Environ
     return (
       <>
         {intro}
-        <SettingsRow title="Hermes is off" description="Turn on Hermes in Providers first." />
+        <SettingsRow
+          title="Hermes is off"
+          description="Turn on Hermes in Providers first."
+          control={<HermesSettingsButton environmentId={environmentId} />}
+        />
       </>
     );
   }

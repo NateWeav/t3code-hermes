@@ -7,6 +7,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { useThreadTitle } from "../state/threadTitles";
+import { hermesSettingsLink } from "./hermes/HermesSettingsButton";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -2437,7 +2438,8 @@ export default function ChatView(props: ChatViewProps) {
   const pullRequestsSurfaceAvailable =
     isServerThread && supportsThreadPullRequests && visiblePullRequestCount > 0;
   const paperclipSurfaceAvailable = isServerThread && settings.integrations.paperclip.enabled;
-  const hermesChatSurfaceAvailable = useHermesEnvironmentEnabled(environmentId) && isServerThread;
+  const hermesEnabled = useHermesEnvironmentEnabled(environmentId);
+  const hermesChatSurfaceAvailable = hermesEnabled && isServerThread;
   const hermesKanbanSurfaceAvailable = hermesChatSurfaceAvailable;
   const linkedItemsSurfaceAvailable =
     pullRequestsSurfaceAvailable ||
@@ -5115,6 +5117,9 @@ export default function ChatView(props: ChatViewProps) {
           paperclipAvailable={paperclipSurfaceAvailable}
           hermesChatAvailable={hermesChatSurfaceAvailable}
           hermesKanbanAvailable={hermesKanbanSurfaceAvailable}
+          onSetUpHermes={
+            hermesEnabled ? undefined : () => void navigate(hermesSettingsLink(environmentId))
+          }
           deviceAvailable={activeThreadRef !== null}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}

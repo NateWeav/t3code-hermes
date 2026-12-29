@@ -1,6 +1,6 @@
 # Browse what Hermes has learned
 
-Hermes saves reusable procedures as skills and improves them as it works. Open the clock button in
+Hermes saves reusable procedures as skills and improves them as it works. Select the Hermes button in
 web or desktop's sidebar, then **Skills**. On mobile, open **Settings → Hermes → Skills** and choose
 the environment that runs Hermes.
 

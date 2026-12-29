@@ -43,6 +43,7 @@ const writeFakeHermesAcpBinary = Effect.fn("writeFakeHermesAcpBinary")(function*
     readonly description: string;
     readonly input?: { readonly hint: string };
   }>;
+  readonly authMethodIds?: ReadonlyArray<string>;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -51,6 +52,7 @@ const writeFakeHermesAcpBinary = Effect.fn("writeFakeHermesAcpBinary")(function*
   const script = `#!/usr/bin/env node
 const models = ${encodeJsonString(options.availableModels)};
 const commands = ${encodeJsonString(options.availableCommands ?? null)};
+const authMethods = ${encodeJsonString(options.authMethodIds?.map((id) => ({ id, name: id })) ?? [])};
 if (process.argv[2] !== "acp") setInterval(() => {}, 60_000);
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let buffer = "";
@@ -71,6 +73,7 @@ if (process.argv[2] === "acp") process.stdin.on("data", (chunk) => {
           protocolVersion: 1,
           agentCapabilities: { loadSession: true },
           agentInfo: { name: "hermes-agent", version: "0.22.6" },
+          authMethods,
         },
       });
     } else if (request.method === "authenticate") {
@@ -175,7 +178,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 
         expect(snapshot.installed).toBe(true);
         expect(snapshot.status).toBe("error");
-        expect(snapshot.models.map((model) => model.slug)).toEqual(["hermes-4"]);
+        expect(snapshot.models).toEqual([]);
         expect(snapshot.message).toContain("ACP startup failed");
         expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(true);
         expect(snapshot.message).not.toContain(secretStderr);
@@ -287,13 +290,42 @@ it.live("offers fast mode only on the models Hermes marked for it", () =>
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.live("reports unauthenticated when the handshake works but no models are configured", () =>
+// Hermes always offers `hermes-setup`, and lists the model its config names without credentials.
+it.live.each([
+  { label: "no models", models: [], authMethodIds: ["hermes-setup"], signedIn: false },
+  { label: "no models or methods", models: [], authMethodIds: [], signedIn: false },
+  {
+    label: "only the configured model",
+    models: ["auto:anthropic/claude-opus-4.6"],
+    authMethodIds: ["hermes-setup"],
+    signedIn: false,
+  },
+  {
+    label: "a configured model with credentials",
+    models: ["custom:local:qwen"],
+    authMethodIds: ["custom", "hermes-setup"],
+    signedIn: true,
+  },
+  {
+    label: "credentials whose model list is unavailable",
+    models: [],
+    authMethodIds: ["openai-codex", "hermes-setup"],
+    signedIn: true,
+  },
+  {
+    label: "another provider's models",
+    models: ["auto:anthropic/claude-opus-4.6", "openrouter:openai/gpt-5"],
+    authMethodIds: ["hermes-setup"],
+    signedIn: true,
+  },
+])("tells whether Hermes has credentials from $label", ({ models, authMethodIds, signedIn }) =>
   Effect.gen(function* () {
     const snapshot = yield* Effect.scoped(
       Effect.gen(function* () {
         const hermesPath = yield* writeFakeHermesAcpBinary({
           prefix: "t3code-hermes-noauth-",
-          availableModels: [],
+          availableModels: models.map((modelId) => ({ modelId, name: modelId })),
+          authMethodIds,
         });
         return yield* checkHermesProviderStatus(
           decodeHermesSettings({ enabled: true, binaryPath: hermesPath }),
@@ -301,13 +333,13 @@ it.live("reports unauthenticated when the handshake works but no models are conf
       }),
     );
 
-    expect(snapshot.status).toBe("ready");
-    expect(snapshot.reportsContextWindow).toBe(true);
-    expect(snapshot.auth.status).toBe("unauthenticated");
-    expect(snapshot.message).toContain("no models");
+    expect(snapshot.installed).toBe(true);
+    expect(snapshot.status).toBe(!signedIn ? "error" : models.length > 0 ? "ready" : "warning");
+    expect(snapshot.auth.status).toBe(signedIn ? "authenticated" : "unauthenticated");
+    expect(snapshot.models).toHaveLength(signedIn ? models.length : 0);
+    if (!signedIn) expect(snapshot.message).toContain("hermes model");
     // Credentials added in a terminal have to show up without a manual refresh.
-    expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(true);
-    expect(snapshot.models.map((model) => model.slug)).toEqual(["hermes-4"]);
+    expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(!signedIn || models.length === 0);
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
@@ -520,7 +552,7 @@ it.effect.each(["initialize", "session/new"])(
       expect(snapshot.status).toBe("warning");
       expect(snapshot.auth.status).toBe("unknown");
       expect(snapshot.message).toContain(`during ${stage}`);
-      expect(snapshot.models.map((model) => model.slug)).toEqual(["hermes-4"]);
+      expect(snapshot.models).toEqual([]);
       expect(yield* fake.child.isRunning).toBe(false);
       expect(fake.isGatewayRunning()).toBe(stage === "session/new");
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

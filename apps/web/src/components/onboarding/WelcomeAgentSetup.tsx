@@ -13,7 +13,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { plaintextStorageQuestion } from "@t3tools/client-runtime/provider-sign-in";
 import { vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
+import {
+  isVendorCliInstallDriver,
+  vendorCliInstallCommand,
+} from "@t3tools/shared/vendorCliInstall";
 import type * as Atom from "effect/reactivity/Atom";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -36,7 +40,7 @@ import {
   type AgentSetupStep,
   type WelcomeSetupStep,
 } from "../../onboarding/welcomeSetup.logic";
-import { isFirstClassAgentDriver, welcomeAgentState } from "../../onboarding/welcomePage.logic";
+import { welcomeAgentState } from "../../onboarding/welcomePage.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -959,7 +963,11 @@ function StepBody({
           <>
             {title}
             <StepText>
-              <T>This server cannot install it for you. Install it in a terminal here.</T>
+              {setsUpInTerminal(provider) ? (
+                <T>Run its installer in a terminal here. It asks you to sign in at the end.</T>
+              ) : (
+                <T>This server cannot install it for you. Install it in a terminal here.</T>
+              )}
             </StepText>
             <StepActions>
               <Button size="xs" disabled={!terminalAvailable} onClick={onOpenTerminal}>
@@ -973,7 +981,7 @@ function StepBody({
       const startError = setup.installErrors.get(instanceId) ?? null;
       const failed = startError !== null || install?.phase === "failed";
       const installerNote = vendorInstallerNote(provider, install);
-      const command = isFirstClassAgentDriver(provider.driver)
+      const command = isVendorCliInstallDriver(provider.driver)
         ? vendorCliInstallCommand(provider.driver, platform)
         : null;
       return (

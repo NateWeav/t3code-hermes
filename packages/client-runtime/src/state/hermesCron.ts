@@ -135,6 +135,8 @@ export function describeHermesJobSummary(job: HermesCronJob): string {
 export interface HermesCronEmptyState {
   readonly title: string;
   readonly description: string;
+  /** Hermes's own page in Settings is the next step. */
+  readonly opensHermesSettings?: true;
 }
 
 /**
@@ -155,6 +157,7 @@ export function describeHermesCronEmptyState(
       return {
         title: "Hermes is not enabled here",
         description: "Turn on the Hermes provider in Settings to see its scheduled tasks.",
+        opensHermesSettings: true,
       };
     case "unreadable":
       return {

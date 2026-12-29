@@ -22,6 +22,8 @@ import {
 } from "@t3tools/contracts/settings";
 
 import * as DateTime from "effect/DateTime";
+import * as Hex from "effect/encoding/Hex";
+import { sha256 } from "@noble/hashes/sha2";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
@@ -367,9 +369,8 @@ const hubRowKey = (
   `${hubIdentity(environmentId, source)}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
 
 // Source ids are environment-local, so only a remote endpoint names the same hub across environments.
-function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
+function sharedHubAddress(endpoint: string | undefined): string | undefined {
   // The server supplies canonical endpoints; native URL polyfills can misparse IPv6 hosts.
-  const endpoint = source.endpoint;
   const host = endpoint?.match(/^https?:\/\/(\[[\da-f:.]+\]|[^:/?#@]+)(?::\d+)?(?:\/|$)/)?.[1];
   const local =
     !host ||
@@ -377,7 +378,11 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
     isWildcardHost(host) ||
     // Each machine resolves these to itself too; shared host classification leaves them out.
     /\.localhost\.*$|^\[::ffff:(?:127\.|7f[\da-f]{2}:)/i.test(host);
-  return endpoint && !local ? endpoint : `${environmentId}:${source.id}`;
+  return local ? undefined : endpoint;
+}
+
+function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
+  return sharedHubAddress(source.endpoint) ?? `${environmentId}:${source.id}`;
 }
 
 export interface LimitAccount {
@@ -1202,13 +1207,29 @@ export function withUsageLimitsCommands(
   });
 }
 
+/** Matches hub routes without sending a provider's raw base path to clients. */
+export function usageHubEndpointFingerprint(endpoint: string): string {
+  return Hex.encode(sha256(new TextEncoder().encode(endpoint)));
+}
+
 /** The hubs an instance sends its requests through: those whose address is its endpoint. */
 export function instanceHubs(
   provider: ServerProvider,
   sources: UsageLimitSourceSnapshots,
+  otherEnvironmentSources: UsageLimitSourceSnapshots = [],
 ): UsageLimitSourceSnapshots {
   const endpoint = provider.auth.endpoint;
-  return endpoint === undefined ? [] : sources.filter((source) => source.origin === endpoint);
+  if (endpoint === undefined) return [];
+  const fingerprint = provider.auth.hubEndpointFingerprint;
+  const matchesEndpoint = (source: UsageLimitSourceSnapshot) =>
+    source.origin === endpoint &&
+    (fingerprint === undefined ||
+      usageHubEndpointFingerprint(source.endpoint ?? source.origin) === fingerprint);
+  const local = sources.filter(matchesEndpoint);
+  if (local.length > 0 || !sharedHubAddress(endpoint)) return local;
+  const peers = otherEnvironmentSources.filter(matchesEndpoint);
+  // With an origin-only provider snapshot, multiple hub paths are ambiguous.
+  return new Set(peers.map((source) => source.endpoint ?? source.origin)).size > 1 ? [] : peers;
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */

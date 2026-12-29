@@ -33,6 +33,7 @@ export function resolveThreadDetailsLimits(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  otherEnvironmentSources: UsageLimitSourceSnapshots = [],
 ): ThreadDetailsLimits | null {
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   if (!provider) return null;
@@ -48,8 +49,7 @@ export function resolveThreadDetailsLimits(
     (fallbackOwn && fallbackWindows !== fallbackOwn.windows
       ? { ...fallbackOwn, windows: fallbackWindows! }
       : fallbackOwn);
-  const hubs = instanceHubs(provider, sources);
-  // Fork: Hermes has no limits or hub endpoint of its own; pool the hub accounts of the model's provider.
+  // Hermes has no hub endpoint of its own; pool the local sources for the model's provider.
   if (provider.auth.endpoint === undefined && (!own || own.unavailable?.reason === "unsupported")) {
     const pooled = collectThreadUsageLimits({
       environmentId: CARD_ENVIRONMENT,
@@ -61,10 +61,10 @@ export function resolveThreadDetailsLimits(
     });
     if (pooled && pooled.windows.length > 0) return { kind: "pool", windows: pooled.windows };
   }
-  if (!own) return null;
-  if (limitsNotice(own) === null || hubs.length === 0) return { kind: "instance", limits: own };
-  // An instance sent to a hub reads no limits of its own; its hub pools the accounts it spends.
-  return hubPool(provider.driver, model, providers, hubs, now) ?? { kind: "instance", limits: own };
+  const native = own ? ({ kind: "instance", limits: own } as const) : null;
+  if (own && limitsNotice(own) === null) return native;
+  const hubs = instanceHubs(provider, sources, otherEnvironmentSources);
+  return hubPool(provider.driver, model, providers, hubs, now) ?? native;
 }
 
 function resolveThreadHttpQuotas(
@@ -190,6 +190,7 @@ export function resolveThreadUsageGroups(input: {
   readonly subagents: readonly UsageSubagent[];
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
+  readonly otherEnvironmentSources?: UsageLimitSourceSnapshots;
   readonly now: number;
 }): readonly ThreadUsageGroup[] {
   const { providers, sources, now } = input;
@@ -227,6 +228,7 @@ export function resolveThreadUsageGroups(input: {
       providers,
       sources,
       now,
+      input.otherEnvironmentSources,
     );
     const quotas = resolveThreadHttpQuotas(target.instanceId, sources);
     if (index > 0 && limits === null && quotas.length === 0) continue;

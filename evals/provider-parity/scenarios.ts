@@ -125,7 +125,10 @@ export const PARITY_SCENARIOS: ReadonlyArray<ParityScenario> = [
   {
     name: "claude_auto_mode",
     facet: "approvals",
-    hermes: twin("The prompt names Claude's Write tool; Hermes runs Auto as its dont_ask mode."),
+    hermes: twin(
+      "The prompt names Claude's Write tool. Hermes uses write_file in dont_ask mode under Auto.",
+      "hermes_auto_mode",
+    ),
   },
   {
     name: "claude_auto_mode_blocked",

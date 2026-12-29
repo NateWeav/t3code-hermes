@@ -534,6 +534,147 @@ describe("HermesChatHubService", () => {
     }).pipe(Effect.provide(layer), Effect.ensuring(Effect.sync(() => hermes.cleanup())));
   });
 
+  it.live(
+    "keeps detached links-file conversations out after restart while picking up new lines per home",
+    () => {
+      const homeA = makeHermesHome();
+      const homeB = makeHermesHome();
+      const baseDir = NodeFS.realpathSync(
+        NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-hermes-tail-offset-")),
+      );
+      const KEY_A1 = "agent:main:discord:thread:111:a1";
+      const KEY_A2 = "agent:main:discord:thread:111:a2";
+      const KEY_B1 = "agent:main:discord:thread:111:b1";
+      const hubs = [hubSettings({ autoLink: false })];
+      const first = makeLayer(homeA.home, { hubs, baseDir });
+      return Effect.gen(function* () {
+        const service = yield* HermesChatHubService.HermesChatHubService;
+        const startedAt = (yield* nowSeconds) - 600;
+        homeA.conversation(KEY_A1, { channelIds: ["111"], startedAt, lastActivityAt: startedAt });
+        homeA.conversation(KEY_A2, {
+          channelIds: ["111"],
+          startedAt,
+          lastActivityAt: startedAt + 10,
+        });
+        homeB.conversation(KEY_B1, { channelIds: ["111"], startedAt, lastActivityAt: startedAt });
+
+        // Home A links KEY_A1 via t3-hub-links.jsonl, then the user detaches it.
+        homeA.appendLink({ sessionKey: KEY_A1, hub: "gaming" });
+        yield* service.sync;
+        expect((yield* service.links).links.map((entry) => entry.sessionKey)).toEqual([KEY_A1]);
+
+        yield* service.unlink({ sessionKey: KEY_A1, threadId: HUB_THREAD });
+        yield* service.sync;
+        expect((yield* service.links).links).toEqual([]);
+        expect(first.cardEvents().map((item) => [item.id, item.outcome])).toEqual([
+          [`${HUB_THREAD}:hermes-chat:${KEY_A1}`, "updated"],
+          [`${HUB_THREAD}:hermes-chat:${KEY_A1}`, "cancelled"],
+        ]);
+
+        // Restart on home A with no new lines: historical line must not re-attach KEY_A1.
+        const restartedA = makeLayer(homeA.home, {
+          hubs,
+          baseDir,
+          existingItems: first.itemEvents(),
+        });
+        const serviceA2 = yield* HermesChatHubService.HermesChatHubService.pipe(
+          Effect.provide(restartedA.layer, { local: true }),
+        );
+        yield* serviceA2.sync;
+        expect((yield* serviceA2.links).links).toEqual([]);
+        expect(restartedA.cardEvents()).toEqual([]);
+
+        // Switch to home B: its links file starts at offset 0 without disturbing home A's offset.
+        homeB.appendLink({ sessionKey: KEY_B1, hub: "gaming" });
+        const startedB = makeLayer(homeB.home, {
+          hubs,
+          baseDir,
+          existingItems: first.itemEvents(),
+        });
+        const serviceB = yield* HermesChatHubService.HermesChatHubService.pipe(
+          Effect.provide(startedB.layer, { local: true }),
+        );
+        yield* serviceB.sync;
+        expect((yield* serviceB.links).links.map((entry) => entry.sessionKey)).toEqual([KEY_B1]);
+
+        // While server is down, home A receives a new link (KEY_A2) and an explicit re-link of KEY_A1.
+        homeA.appendLink({ sessionKey: KEY_A2, hub: "gaming" });
+        homeA.appendLink({ sessionKey: KEY_A1, hub: "gaming" });
+        const restartedA3 = makeLayer(homeA.home, {
+          hubs,
+          baseDir,
+          existingItems: [...first.itemEvents(), ...startedB.itemEvents()],
+        });
+        const serviceA3 = yield* HermesChatHubService.HermesChatHubService.pipe(
+          Effect.provide(restartedA3.layer, { local: true }),
+        );
+        yield* serviceA3.sync;
+        expect((yield* serviceA3.links).links.map((entry) => entry.sessionKey).sort()).toEqual([
+          KEY_A1,
+          KEY_A2,
+          KEY_B1,
+        ]);
+        expect(
+          restartedA3
+            .cardEvents()
+            .map((item) => [item.id, item.outcome])
+            .sort(([a], [b]) => a!.localeCompare(b!)),
+        ).toEqual([
+          [`${HUB_THREAD}:hermes-chat:${KEY_A1}`, "updated"],
+          [`${HUB_THREAD}:hermes-chat:${KEY_A2}`, "updated"],
+        ]);
+
+        // Rotate home B's links file while down to a larger replacement exceeding its old offset.
+        const KEY_B2 = "agent:main:discord:thread:111:b2";
+        const KEY_B3 = "agent:main:discord:thread:111:b3";
+        homeB.conversation(KEY_B2, {
+          channelIds: ["111"],
+          startedAt,
+          lastActivityAt: startedAt + 20,
+        });
+        homeB.conversation(KEY_B3, {
+          channelIds: ["111"],
+          startedAt,
+          lastActivityAt: startedAt + 30,
+        });
+        NodeFS.writeFileSync(
+          NodePath.join(homeB.home, "t3-hub-links.jsonl"),
+          `${JSON.stringify({ sessionKey: KEY_B2, hub: "gaming" })}\n` +
+            `${JSON.stringify({ sessionKey: KEY_B3, hub: "gaming" })}\n`,
+        );
+        const restartedB2 = makeLayer(homeB.home, {
+          hubs,
+          baseDir,
+          existingItems: [
+            ...first.itemEvents(),
+            ...startedB.itemEvents(),
+            ...restartedA3.itemEvents(),
+          ],
+        });
+        const serviceB2 = yield* HermesChatHubService.HermesChatHubService.pipe(
+          Effect.provide(restartedB2.layer, { local: true }),
+        );
+        yield* serviceB2.sync;
+        expect((yield* serviceB2.links).links.map((entry) => entry.sessionKey).sort()).toEqual([
+          KEY_A1,
+          KEY_A2,
+          KEY_B1,
+          KEY_B2,
+          KEY_B3,
+        ]);
+      }).pipe(
+        Effect.provide(first.layer),
+        Effect.ensuring(
+          Effect.sync(() => {
+            homeA.cleanup();
+            homeB.cleanup();
+            NodeFS.rmSync(baseDir, { recursive: true, force: true });
+          }),
+        ),
+      );
+    },
+  );
+
   it.live("names a card by its Discord thread rather than Hermes's placeholder title", () => {
     const hermes = makeHermesHome();
     const KEY = "agent:main:discord:thread:111:b";

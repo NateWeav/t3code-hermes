@@ -84,6 +84,7 @@ const sessionId = process.env.T3_ACP_SESSION_ID ?? "mock-session-1";
 let currentModeId = antigravityProfile ? (process.env.T3_ACP_INITIAL_MODE ?? "default") : "ask";
 let currentModelId = antigravityProfile ? "gemini-test-low" : "default";
 let currentAntigravityThoughtLevel = "high";
+let currentHermesReasoning = "medium";
 let authenticated = !requiresAuthentication;
 let promptCount = 0;
 let redirectableTurnActive = false;
@@ -155,6 +156,18 @@ function configOptions(): ReadonlyArray<AcpSchema.SessionConfigOption> {
   }
 
   return [
+    ...(process.env.T3_ACP_HERMES_REASONING === "1"
+      ? [
+          {
+            configId: "reasoning_effort",
+            name: "Reasoning effort",
+            category: "thought_level",
+            type: "select" as const,
+            currentValue: currentHermesReasoning,
+            options: ["low", "medium", "high"].map((value) => ({ value, name: value })),
+          },
+        ]
+      : []),
     {
       configId: "mode",
       name: "Mode",
@@ -588,6 +601,9 @@ const program = Effect.gen(function* () {
       }
       if (request.configId === "thought_level" && typeof request.value === "string") {
         currentAntigravityThoughtLevel = request.value;
+      }
+      if (request.configId === "reasoning_effort" && typeof request.value === "string") {
+        currentHermesReasoning = request.value;
       }
       return {
         configOptions: configOptions(),

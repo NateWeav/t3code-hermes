@@ -8258,6 +8258,8 @@
   "f0aac9d87b0a1a38": "Registry-ID",
   "0f76020eb2fe072e": ["Bei ", ["provider"], " anmelden"],
   "6c7fd3af77114a3a": [["provider"], " hat noch keinen Modellanbieter. Führe dies in einem Terminal aus, um einen auszuwählen und dich anzumelden."],
+  "719fd8a661e0e66c": ["Ein ", ["provider"], "-Modell auswählen"],
+  "421979edd92af7e3": [["provider"], " ist angemeldet, listet aber keine Modelle auf. Führe dies in einem Terminal aus, um eines auszuwählen."],
   "babcd67ab9473f54": "Details",
   "912790f27bfcf28f": "Name",
   "b4f559305d53abfa": "Bezeichnung",

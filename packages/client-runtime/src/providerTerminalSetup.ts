@@ -78,14 +78,32 @@ export function providerTerminalSetup(
       documentationUrl,
     };
   }
-  if (provider.auth.status !== "unauthenticated") return null;
+  const command = `${quoteProviderBinary(binary, setup.binary, platform)} ${setup.signInArgs}`;
+  if (provider.auth.status === "unauthenticated") {
+    return {
+      kind: "signIn",
+      title: resolve(msg`Sign in to ${{ provider: name }}`),
+      description: resolve(
+        msg`${{ provider: name }} has no model provider yet. Run this in a terminal to choose one and sign in.`,
+      ),
+      command,
+      documentationUrl,
+    };
+  }
+  if (
+    provider.auth.status !== "authenticated" ||
+    provider.status !== "warning" ||
+    provider.models.some((model) => !model.isCustom)
+  ) {
+    return null;
+  }
   return {
     kind: "signIn",
-    title: resolve(msg`Sign in to ${{ provider: name }}`),
+    title: resolve(msg`Choose a ${{ provider: name }} model`),
     description: resolve(
-      msg`${{ provider: name }} has no model provider yet. Run this in a terminal to choose one and sign in.`,
+      msg`${{ provider: name }} is signed in but lists no models. Run this in a terminal to choose one.`,
     ),
-    command: `${quoteProviderBinary(binary, setup.binary, platform)} ${setup.signInArgs}`,
+    command,
     documentationUrl,
   };
 }

@@ -8069,6 +8069,8 @@
   "f0aac9d87b0a1a38": "ID du registre",
   "0f76020eb2fe072e": ["Se connecter à ", ["provider"]],
   "6c7fd3af77114a3a": [["provider"], " n'a pas encore de fournisseur de modèles. Exécutez ceci dans un terminal pour en choisir un et vous connecter."],
+  "719fd8a661e0e66c": ["Choisir un modèle ", ["provider"]],
+  "421979edd92af7e3": [["provider"], " est connecté, mais ne propose aucun modèle. Exécutez ceci dans un terminal pour en choisir un."],
   "babcd67ab9473f54": "Détails",
   "912790f27bfcf28f": "Nom",
   "b4f559305d53abfa": "Libellé",

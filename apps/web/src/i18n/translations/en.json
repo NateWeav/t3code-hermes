@@ -7486,6 +7486,8 @@
   "f0aac9d87b0a1a38": "Registry ID",
   "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
   "6c7fd3af77114a3a": [["provider"], " has no model provider yet. Run this in a terminal to choose one and sign in."],
+  "719fd8a661e0e66c": ["Choose a ", ["provider"], " model"],
+  "421979edd92af7e3": [["provider"], " is signed in but lists no models. Run this in a terminal to choose one."],
   "babcd67ab9473f54": "Details",
   "912790f27bfcf28f": "Name",
   "b4f559305d53abfa": "Label",

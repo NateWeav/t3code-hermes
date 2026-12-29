@@ -100,6 +100,9 @@ describe("resolveOnboardingProviderLoginCommand", () => {
     const command = (provider: ServerProvider) =>
       resolveOnboardingProviderLoginCommand(provider, settings, "linux");
     expect(command(hermes)).toBe("~/'my tools/hermes' model");
-    expect(command({ ...hermes, auth: { status: "authenticated" } })).toBeNull();
+    const signedIn: ServerProvider = { ...hermes, auth: { status: "authenticated" } };
+    expect(command(signedIn)).toBeNull();
+    // Signed in without a model to use, which the same command settles.
+    expect(command({ ...signedIn, status: "warning" })).toBe("~/'my tools/hermes' model");
   });
 });

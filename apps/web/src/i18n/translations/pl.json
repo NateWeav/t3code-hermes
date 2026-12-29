@@ -8672,6 +8672,8 @@
   "f0aac9d87b0a1a38": "Identyfikator w rejestrze",
   "0f76020eb2fe072e": ["Zaloguj się do ", ["provider"]],
   "6c7fd3af77114a3a": [["provider"], " nie ma jeszcze dostawcy modeli. Uruchom to w terminalu, aby wybrać dostawcę i się zalogować."],
+  "719fd8a661e0e66c": ["Wybierz model ", ["provider"]],
+  "421979edd92af7e3": [["provider"], " jest zalogowany, ale nie podaje żadnych modeli. Uruchom to w terminalu, aby wybrać model."],
   "babcd67ab9473f54": "Szczegóły",
   "912790f27bfcf28f": "Nazwa",
   "b4f559305d53abfa": "Etykieta",

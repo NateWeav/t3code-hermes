@@ -7978,6 +7978,8 @@
   "f0aac9d87b0a1a38": "ID do registro",
   "0f76020eb2fe072e": ["Entrar no ", ["provider"]],
   "6c7fd3af77114a3a": [["provider"], " ainda não tem um provedor de modelos. Execute isto em um terminal para escolher um e entrar."],
+  "719fd8a661e0e66c": ["Escolha um modelo do ", ["provider"]],
+  "421979edd92af7e3": [["provider"], " está conectado, mas não lista nenhum modelo. Execute isto em um terminal para escolher um."],
   "babcd67ab9473f54": "Detalhes",
   "912790f27bfcf28f": "Nome",
   "b4f559305d53abfa": "Rótulo",

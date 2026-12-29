@@ -7273,6 +7273,8 @@
   "d8f78e87d83ce2d9": ["Install ", ["provider"]],
   "308b095b44663ddf": ["Run ", ["provider"], "'s installer in a terminal. It takes a few minutes and ends by asking you to choose a model provider and sign in."],
   "6c7fd3af77114a3a": [["provider"], " has no model provider yet. Run this in a terminal to choose one and sign in."],
+  "719fd8a661e0e66c": ["Choose a ", ["provider"], " model"],
+  "421979edd92af7e3": [["provider"], " is signed in but lists no models. Run this in a terminal to choose one."],
   "8eacea665a81477b": "Not set up",
   "fe670bac1732e300": ["This session can view providers but can't change their settings on: ", ["environments"]],
   "3a5b4b9346aff588": "The MCP gateway is off, so you can't sign in here and agents don't use these sign-ins.",

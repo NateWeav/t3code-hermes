@@ -7765,6 +7765,8 @@
   "d8f78e87d83ce2d9": ["Instalar ", ["provider"]],
   "308b095b44663ddf": ["Ejecuta el instalador de ", ["provider"], " en una terminal. Tarda unos minutos y al final te pide que elijas un proveedor de modelos e inicies sesión."],
   "6c7fd3af77114a3a": [["provider"], " aún no tiene un proveedor de modelos. Ejecuta esto en una terminal para elegir uno e iniciar sesión."],
+  "719fd8a661e0e66c": ["Elige un modelo de ", ["provider"]],
+  "421979edd92af7e3": [["provider"], " tiene la sesión iniciada, pero no muestra ningún modelo. Ejecuta esto en una terminal para elegir uno."],
   "8eacea665a81477b": "Sin configurar",
   "fe670bac1732e300": ["Esta sesión puede ver los proveedores, pero no cambiar sus ajustes en: ", ["environments"]],
   "3a5b4b9346aff588": "La pasarela MCP está desactivada: no puedes iniciar sesión aquí y los agentes no usan estos inicios de sesión.",

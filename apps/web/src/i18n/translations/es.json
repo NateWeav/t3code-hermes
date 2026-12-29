@@ -8017,6 +8017,8 @@
   "f0aac9d87b0a1a38": "ID del registro",
   "0f76020eb2fe072e": ["Iniciar sesión en ", ["provider"]],
   "6c7fd3af77114a3a": [["provider"], " aún no tiene un proveedor de modelos. Ejecuta esto en una terminal para elegir uno e iniciar sesión."],
+  "719fd8a661e0e66c": ["Elige un modelo de ", ["provider"]],
+  "421979edd92af7e3": [["provider"], " tiene la sesión iniciada, pero no muestra ningún modelo. Ejecuta esto en una terminal para elegir uno."],
   "babcd67ab9473f54": "Detalles",
   "912790f27bfcf28f": "Nombre",
   "b4f559305d53abfa": "Etiqueta",

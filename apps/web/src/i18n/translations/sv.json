@@ -7758,6 +7758,8 @@
   "f0aac9d87b0a1a38": "Register-ID",
   "0f76020eb2fe072e": ["Logga in på ", ["provider"]],
   "6c7fd3af77114a3a": [["provider"], " har ingen modelleverantör än. Kör detta i en terminal för att välja en och logga in."],
+  "719fd8a661e0e66c": ["Välj en ", ["provider"], "-modell"],
+  "421979edd92af7e3": [["provider"], " är inloggad men listar inga modeller. Kör detta i en terminal för att välja en."],
   "babcd67ab9473f54": "Detaljer",
   "912790f27bfcf28f": "Namn",
   "b4f559305d53abfa": "Etikett",

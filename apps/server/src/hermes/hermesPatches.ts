@@ -641,9 +641,20 @@ export const readHermesStashTop = (checkoutRoot: string) =>
     Effect.orElseSucceed(() => null),
   );
 
-/** Every path a stash entry changes, files it holds as untracked included. Null when git cannot say. */
+/**
+ * Every path a stash entry changes, both ends of a rename and files it holds as untracked included.
+ * Null when git cannot say.
+ */
 export const readHermesStashPaths = (checkoutRoot: string, stash: string) =>
-  runGit(checkoutRoot, ["stash", "show", "--name-only", "--include-untracked", "-z", stash]).pipe(
+  runGit(checkoutRoot, [
+    "stash",
+    "show",
+    "--name-only",
+    "--no-renames",
+    "--include-untracked",
+    "-z",
+    stash,
+  ]).pipe(
     Effect.map((result) =>
       result.code === 0
         ? new Set(result.stdout.split("\0").filter((path) => path.length > 0))

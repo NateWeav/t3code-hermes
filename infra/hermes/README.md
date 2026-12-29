@@ -752,7 +752,9 @@ names a `model` or `provider` its tasks would not run on (`2870a0229a`, `f7c3428
 task alone. Where `model` is not offered (a managed pin, another backend, a profile route), upstream's check
 replaces the patch's own, so a conflicting name now refuses the whole call instead of its task. Upstream's
 `tests/tools/test_delegation_backends.py` expects the per-task rule on the default backend. Its snapshot is
-re-baselined on upstream's prompt text for GPT models (`dde78e1f27`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
+re-baselined on upstream's prompt text for GPT models (`dde78e1f27`). Its `92c0b28d45` version (`main`,
+2026-12-29) is the same change, with the snapshot re-baselined on upstream's `browser_exec` text for a
+conversation's own tab (`2abbd42ce0`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
 `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.

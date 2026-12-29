@@ -91,6 +91,7 @@ import {
   type EnvironmentRpcInput,
 } from "../rpc/client.ts";
 import { emptyHermesCronView, foldHermesCronView } from "./hermesCron.ts";
+import { isProviderUpdateActive } from "../providerUpdate.ts";
 import { describeHermesUpdateProgress } from "./hermesPatches.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
@@ -1420,7 +1421,7 @@ export function createServerEnvironmentAtoms<R, E>(
   ) => {
     let ended = 0;
     let updateEnded = 0;
-    let wasUpdating = false;
+    let updating: ReadonlyArray<string> = [];
     return Atom.make((get) => {
       const result = get(patches);
       const snapshot = Option.getOrNull(AsyncResult.value(result));
@@ -1428,9 +1429,17 @@ export function createServerEnvironmentAtoms<R, E>(
         const answer = get(hermesGatewayRestartEnded({ environmentId, input: {} }));
         ended = Option.getOrElse(AsyncResult.value(answer), () => ended);
       }
-      const updating = get(hermesUpdateProgressAtom(environmentId)) !== null;
-      if (wasUpdating && !updating) updateEnded += 1;
-      wasUpdating = updating;
+      const providers = get(providersValueAtom(environmentId));
+      if (providers !== null) {
+        const active = new Set<string>(
+          providers
+            .filter((provider) => provider.driver === "hermes" && isProviderUpdateActive(provider))
+            .map((provider) => provider.instanceId),
+        );
+        // Siblings sharing an installation finish in the same provider snapshot.
+        if (updating.some((id) => !active.has(id))) updateEnded += 1;
+        updating = [...active];
+      }
       return `${ended}:${updateEnded}`;
     });
   };

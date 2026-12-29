@@ -281,23 +281,28 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     );
 
-  /** The enabled Hermes's checkout, or why there is none. */
-  const locateCheckout = (instanceId?: ProviderInstanceId) =>
-    provide(
-      Effect.gen(function* () {
-        const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => null));
-        const instance =
-          settings === null ? null : resolveEnabledHermesInstance(settings, instanceId);
-        if (instance === null) return { availability: "providerDisabled" } as const;
-        const env = yield* withVendorCliInstallPath(
-          yield* mergeProviderInstanceEnvironment(instance.environment),
-        );
-        const binary = instance.settings.binaryPath || "hermes";
-        const located = yield* locateHermesCheckout(binary, env);
-        if (located.availability !== "ready") return located;
-        return { ...located, binary, env, hermesHome: resolveHermesHome(env) } as const;
-      }),
+  const resolveInstance = Effect.fnUntraced(function* (instanceId?: ProviderInstanceId) {
+    const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => null));
+    const instance = settings === null ? null : resolveEnabledHermesInstance(settings, instanceId);
+    if (instance === null) return null;
+    const env = yield* withVendorCliInstallPath(
+      yield* mergeProviderInstanceEnvironment(instance.environment),
     );
+    return {
+      binary: instance.settings.binaryPath || "hermes",
+      env,
+      hermesHome: resolveHermesHome(env),
+    };
+  });
+
+  /** The enabled Hermes's checkout, or why there is none. */
+  const locateCheckout = Effect.fnUntraced(function* (instanceId?: ProviderInstanceId) {
+    const instance = yield* resolveInstance(instanceId);
+    if (instance === null) return { availability: "providerDisabled" } as const;
+    const located = yield* provide(locateHermesCheckout(instance.binary, instance.env));
+    if (located.availability !== "ready") return located;
+    return { ...located, ...instance } as const;
+  });
   type Checkout = Extract<
     Effect.Success<ReturnType<typeof locateCheckout>>,
     { availability: "ready" }
@@ -1178,17 +1183,14 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         // wait for that restart before the caller releases the update lock.
         Effect.tapError(() => (restart === null ? Effect.void : Fiber.await(restart))),
       );
-      if ("skippedUpdate" in result) {
-        return {
-          ...result,
-          gatewayRestarted: Effect.succeed({
-            gateway: result.snapshot.gateway,
-            gatewayRestartFailure: result.snapshot.gatewayRestartFailure,
-          }),
-        } satisfies HermesInstallUpdate;
-      }
-      // After a failed update the old gateway keeps serving: the code on disk may not run.
-      if (!result.updateFailed && result.snapshot.gateway?.state === "outdated") {
+      // A queued restore may only need to apply patches now. Take over a queued restart
+      // under this lock too, but leave a dismissed or already satisfied notice alone.
+      const gateway = result.snapshot.gateway;
+      if (
+        !result.updateFailed &&
+        (!("skippedUpdate" in result) || result.reapplied.length > 0) &&
+        (gateway?.state === "outdated" || gateway?.state === "restarting")
+      ) {
         yield* restartOnce;
       }
       return {
@@ -1256,23 +1258,13 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       if (outcome.reapplied.includes(id)) yield* changePatchConfig(checkout, id, "forward");
     }
     yield* PubSub.publish(changesPubSub, undefined);
-    yield* restartOutdatedGateway(checkout, outcome.snapshot.gateway);
     if (!patches.some(({ id }) => outcome.reapplied.includes(id))) {
       return yield* new HermesPatchError({
         reason: "commandFailed",
         detail: "git refused to apply the patches. The checkout was left unchanged.",
       });
     }
-    // Only the gateway can have changed since the patches went on.
-    const gateway = yield* readGatewayStatus(checkout);
-    return {
-      ...outcome,
-      snapshot: {
-        ...outcome.snapshot,
-        gateway: gateway.status,
-        gatewayRestartFailure: gateway.failure,
-      },
-    };
+    return outcome;
   });
 
   const runRestore = Effect.fn("HermesPatchService.runRestore")(function* (
@@ -1283,7 +1275,10 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     yield* refuseWhileUpdating(checkout);
     if (missing.remedy === "updateHermes") return { needsUpdate: true } as const;
     if (missing.remedy !== "apply") return yield* wrongRestoreState(missing.remedy);
-    return (yield* applyMissing(checkout, missing.patches)).snapshot;
+    const { snapshot } = yield* applyMissing(checkout, missing.patches);
+    yield* restartOutdatedGateway(checkout, snapshot.gateway);
+    const gateway = yield* readGatewayStatus(checkout);
+    return { ...snapshot, gateway: gateway.status, gatewayRestartFailure: gateway.failure };
   }, holdingUpdateLock);
 
   // An update takes minutes, so closing the app that asked ends the wait and not the work.
@@ -1372,9 +1367,11 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),
     restartGateway,
-    gatewayRestartStatus: Effect.map(Ref.get(restartRef), (restarts) => ({
-      restarting: [...restarts.values()].some((restart) => restart.running),
-    })),
+    gatewayRestartStatus: Effect.gen(function* () {
+      const instance = yield* resolveInstance();
+      const restart = instance && (yield* Ref.get(restartRef)).get(instance.hermesHome);
+      return { restarting: restart?.running === true };
+    }),
     awaitGatewayRestart: Ref.get(restartRef).pipe(
       Effect.flatMap((restarts) =>
         Effect.forEach(

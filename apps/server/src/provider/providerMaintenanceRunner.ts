@@ -902,7 +902,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                             fromPatches?.restoreMissing,
                           );
                           // A session opened while its gateway goes away fails, so turns wait.
-                          if (hermes.update !== null && !hermes.update.skippedUpdate) {
+                          if (hermes.update !== null) {
                             yield* hermes.update.gatewayRestarted.pipe(
                               Effect.timeoutOption(GATEWAY_RESTART_HOLD),
                             );
@@ -929,11 +929,6 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                   Effect.andThen(managedUpdate!.run(setRunningMessage)),
                   Effect.as(MANAGED_UPDATE_SUCCEEDED),
                 );
-            if (hermes.update?.skippedUpdate) {
-              const { gatewayRestarted: _, skippedUpdate: __, ...update } = hermes.update;
-              fromPatches?.onUpdated(update);
-              return yield* finish(previousUpdateState);
-            }
             if (drainedOut) return yield* finish(previousUpdateState);
             // Waits on past `GATEWAY_RESTART_HOLD`, to keep the update lock: no patch change may
             // rewrite the code a new gateway is loading. `hermes gateway restart` ends on its own.
@@ -942,6 +937,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             if (hermesUpdate !== null && gateway !== null) {
               const { gatewayRestarted: _, skippedUpdate: __, ...update } = hermesUpdate;
               fromPatches?.onUpdated({ ...update, snapshot: { ...update.snapshot, ...gateway } });
+              if (hermesUpdate.skippedUpdate) return yield* finish(previousUpdateState);
             }
             const finishedAt = yield* nowIso;
             if (postDrainFailure !== null) {

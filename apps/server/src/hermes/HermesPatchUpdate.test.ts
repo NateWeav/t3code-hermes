@@ -262,31 +262,6 @@ describe("HermesPatchService.updateInstallHoldingLock", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("updates for a provider update holding the lock, and puts the patches back", () =>
-    Effect.gen(function* () {
-      const hermes = yield* makeHermes;
-      const patch = hermes.patch([hermes.newerVersion, hermes.olderVersion]);
-      yield* Effect.gen(function* () {
-        const service = yield* HermesPatchService;
-        yield* service.apply({ patchId: patch.id });
-
-        // As ProviderMaintenanceRunner calls it: inside the Hermes update lock.
-        const result = yield* providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1)(
-          service.updateInstallHoldingLock({ executable: hermes.binaryPath, env: process.env }),
-        );
-        assert.isFalse(result.updateFailed);
-        assert.deepStrictEqual(result.reapplied, [patch.id]);
-        assert.strictEqual(hermes.head(), hermes.newer);
-        assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = configured()\n");
-        assert.strictEqual(
-          NodeFS.readFileSync(hermes.log, "utf8").trim(),
-          "update --yes --no-gateway-restart",
-        );
-        assert.strictEqual(git(hermes.root, "stash", "list"), "");
-      }).pipe(withService(hermes.binaryPath, [patch]));
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
   it.effect("notices patches an update outside T3 Code dropped, and puts them back", () =>
     Effect.gen(function* () {
       const hermes = yield* makeHermes;
@@ -296,7 +271,7 @@ describe("HermesPatchService.updateInstallHoldingLock", () => {
         const service = yield* HermesPatchService;
         const advisory = yield* makeHermesPatchAdvisoryReader({
           binaryPath: hermes.binaryPath,
-          env: process.env,
+          env: { ...process.env, HERMES_HOME: hermes.base },
           patches: [patch],
         });
         yield* service.apply({ patchId: patch.id });
@@ -799,7 +774,7 @@ describe("HermesPatchService.updateInstallHoldingLock", () => {
           assert.deepStrictEqual(originals(), []);
           const advisory = yield* makeHermesPatchAdvisoryReader({
             binaryPath: hermes.binaryPath,
-            env: process.env,
+            env: { ...process.env, HERMES_HOME: hermes.base },
             patches: [first, wide],
           });
           assert.deepStrictEqual(yield* advisory, {

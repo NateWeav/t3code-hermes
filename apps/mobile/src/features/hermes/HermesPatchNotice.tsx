@@ -44,6 +44,7 @@ export function HermesPatchNotice(props: {
   const dismiss = useAtomCommand(serverEnvironment.hermesPatchDismiss, { reportFailure: false });
   const connected = useAtomValue(environmentConnectedAtom(environmentId));
   const [busy, setBusy] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
   const key = `${environmentId}\u0000${hermesPatchAdvisoryKey(instanceId, props.advisory)}`;
   const [hiddenKey, setHiddenKey] = useState(() => (hiddenKeys.has(key) ? key : null));
   // At the accessibility text sizes the notice and the keyboard leave no room for the chat.
@@ -71,7 +72,9 @@ export function HermesPatchNotice(props: {
   };
   const hide = async () => {
     if (fixable) {
+      setDismissing(true);
       const result = await dismiss({ environmentId, input: { instanceId } });
+      setDismissing(false);
       if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
         Alert.alert(
           gt`Don't show again`,
@@ -109,14 +112,15 @@ export function HermesPatchNotice(props: {
             tone="primary"
             label={busy ? gt`Applying…` : action}
             loading={busy}
-            disabled={!connected}
+            disabled={dismissing || !connected}
             onPress={() => void fix()}
           />
         ) : null}
         <Button
           size="compact"
           tone="text"
-          label={fixable ? gt`Don't show again` : gt`Hide for now`}
+          loading={dismissing}
+          label={dismissing ? gt`Saving…` : fixable ? gt`Don't show again` : gt`Hide for now`}
           disabled={busy || (fixable && !connected)}
           onPress={() => void hide()}
         />

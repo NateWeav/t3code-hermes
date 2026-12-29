@@ -426,19 +426,19 @@ function ProviderDetail(props: {
             locked={locked}
           />
         ) : null}
-        {terminalSetup === null ? null : (
-          <ProviderTerminalSetupSection
-            environment={environment}
-            instanceId={instanceId}
-            setup={terminalSetup}
-          />
-        )}
         {!locked && provider && canManageProviderAccount(provider) ? (
           <ProviderAccount environment={environment} provider={provider} signInKey={signInKey} />
         ) : signInKey === null ? null : (
           <SettingsSection title={gt`Account`} footer={signInKey.footer}>
             {signInKey.row}
           </SettingsSection>
+        )}
+        {terminalSetup === null ? null : (
+          <ProviderTerminalSetupSection
+            environment={environment}
+            instanceId={instanceId}
+            setup={terminalSetup}
+          />
         )}
         <ProviderUsageAccess
           instance={instance}

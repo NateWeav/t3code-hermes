@@ -41,6 +41,7 @@ export interface PtyProcess {
 
 export interface PtySpawnInput {
   shell: string;
+  term?: string;
   args?: string[];
   cwd: string;
   cols: number;

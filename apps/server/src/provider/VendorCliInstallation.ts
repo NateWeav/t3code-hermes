@@ -84,6 +84,7 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   claudeAgent: "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
+  hermes: "Hermes",
 };
 const SCRIPT_TIMEOUT = "15 minutes";
 const VERSION_TIMEOUT = "30 seconds";
@@ -160,6 +161,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     claudeAgent: yield* SubscriptionRef.make(idle("claudeAgent")),
     codex: yield* SubscriptionRef.make(idle("codex")),
     antigravity: yield* SubscriptionRef.make(idle("antigravity")),
+    hermes: yield* SubscriptionRef.make(idle("hermes")),
   } satisfies Record<VendorCliInstallDriver, SubscriptionRef.SubscriptionRef<ProviderInstallState>>;
   // The one install running per driver. While it runs, its operation is the driver's state.
   const running = new Map<
@@ -182,6 +184,52 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       ...(cause === undefined ? {} : { cause }),
     });
 
+  // The Hermes installer can stash changes and reset a checkout, even in non-interactive mode.
+  // A failed version probe is never permission to repair or replace an existing installation.
+  const guardHermesInstall = Effect.fn("VendorCliInstallation.guardHermesInstall")(function* (
+    env: NodeJS.ProcessEnv,
+  ) {
+    const windows = platform === "win32";
+    const root =
+      env.HERMES_HOME ||
+      (windows
+        ? path.join(env.LOCALAPPDATA || "", "hermes")
+        : path.join(env.HOME || "", ".hermes"));
+    const bin = windows ? path.join(root, "bin") : path.join(env.HOME || "", ".local", "bin");
+    const manual = () =>
+      failure(
+        "hermes",
+        "install",
+        "Check the existing Hermes installation and config folder, or install manually.",
+      );
+    if (
+      !path.isAbsolute(root) ||
+      !path.isAbsolute(bin) ||
+      env.HERMES_INSTALL_DIR ||
+      env.HERMES_REPO_URL ||
+      env.HERMES_RUNTIME_DIR
+    )
+      return yield* manual();
+    const entries = (dir: string) =>
+      fileSystem
+        .readDirectory(dir)
+        .pipe(
+          Effect.catch((error) =>
+            error.reason._tag === "NotFound" ? Effect.succeed([]) : Effect.fail(manual()),
+          ),
+        );
+    const existing = yield* resolveCommandPath("hermes", { env }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    if (
+      existing ||
+      (yield* entries(root)).some((name) => /^(hermes-agent|config\.yaml|\.env)$/i.test(name)) ||
+      (yield* entries(bin)).some((name) => /^hermes(-acp)?(\.(exe|cmd|bat))?$/i.test(name))
+    )
+      return yield* manual();
+  });
+
   /** Default check: the CLI resolves by name on the instance's PATH and prints a version. */
   const probeBinary = Effect.fn("VendorCliInstallation.probeBinary")(function* (
     driver: VendorCliInstallDriver,
@@ -195,7 +243,11 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       Effect.provideService(Path.Path, path),
     );
     if (executablePath === null) return yield* missing();
-    const spawn = yield* resolveSpawnCommand(executablePath, ["--version"], { env });
+    const spawn = yield* resolveSpawnCommand(
+      executablePath,
+      driver === "hermes" ? ["acp", "--version"] : ["--version"],
+      { env },
+    );
     const output = yield* Effect.gen(function* () {
       const child = yield* spawner.spawn(
         ChildProcess.make(spawn.command, spawn.args, {
@@ -384,6 +436,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
         const run = Effect.gen(function* () {
           const existing = yield* verify.pipe(Effect.option);
           if (Option.isSome(existing)) return yield* succeed(existing.value);
+          if (driver === "hermes") yield* guardHermesInstall(input.env);
           yield* update({ phase: "downloading", message: `Running the ${name} installer.` });
           const script = yield* runScript(driver, input.env).pipe(Effect.result);
           const scriptFailure =

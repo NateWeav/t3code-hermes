@@ -361,7 +361,7 @@ const make = Effect.fn("NodePtyAdapter.make")(function* () {
             cols: input.cols,
             rows: input.rows,
             env,
-            name: "xterm-256color",
+            name: input.term ?? "xterm-256color",
           });
           return { nativeProcess, process: new NodePtyProcess(nativeProcess, platform) };
         },

@@ -376,14 +376,6 @@ function ProviderDetail(props: {
         locked={locked}
       />
     ) : null,
-    terminalSetup === null ? null : (
-      <ProviderTerminalSetupSection
-        key="terminal-setup"
-        environment={environment}
-        instanceId={instanceId}
-        setup={terminalSetup}
-      />
-    ),
     !locked && provider && canManageProviderAccount(provider) ? (
       <ProviderAccount
         key="account"
@@ -394,6 +386,14 @@ function ProviderDetail(props: {
       />
     ) : signInKey === null ? null : (
       <ProviderSignInKeySection key="account" signInKey={signInKey} />
+    ),
+    terminalSetup === null ? null : (
+      <ProviderTerminalSetupSection
+        key="terminal-setup"
+        environment={environment}
+        instanceId={instanceId}
+        setup={terminalSetup}
+      />
     ),
     <ProviderUsageAccess
       key="usage-access"

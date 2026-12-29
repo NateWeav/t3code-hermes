@@ -1,6 +1,6 @@
 /**
  * The vendors' own install scripts for the CLIs T3 Code can set up on first run. The server runs
- * these and the clients show them, so both read this one table. None needs Node or sudo.
+ * these and the clients show them, so both read this one table. Hermes can request system dependencies.
  */
 const VENDOR_CLI_INSTALL_COMMANDS = {
   claudeAgent: {
@@ -18,6 +18,13 @@ const VENDOR_CLI_INSTALL_COMMANDS = {
     binary: "agy",
     posix: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
     windows: "irm https://antigravity.google/cli/install.ps1 | iex",
+  },
+  hermes: {
+    binary: "hermes",
+    posix:
+      'script=$(curl -fsSL https://hermesagent.com/install.sh) && bash -c "$script" -- --non-interactive --skip-browser --skip-computer-use',
+    windows:
+      "& ([scriptblock]::Create((irm https://hermesagent.com/install.ps1))) -NonInteractive -SkipBrowser -SkipComputerUse",
   },
 } as const;
 
@@ -52,48 +59,38 @@ const environmentReader = (input: InstallHost) => (name: string) =>
   )?.trim() || undefined;
 
 /**
- * Hermes's own installer, which the user runs in a terminal, publishes `hermes` here. On Windows a
- * second account's own home has no CLI, so the default home follows it.
- */
-function hermesInstallDirectories(input: InstallHost): ReadonlyArray<string> {
-  const read = environmentReader(input);
-  if (input.platform !== "win32") return [`${read("HOME") ?? input.home}/.local/bin`];
-  const localAppData =
-    read("LOCALAPPDATA") ?? `${read("USERPROFILE") ?? input.home}\\AppData\\Local`;
-  const hermesHome = read("HERMES_HOME");
-  return [
-    ...(hermesHome === undefined ? [] : [`${hermesHome}\\bin`]),
-    `${localAppData}\\hermes\\bin`,
-  ];
-}
-
-/**
  * Where each script puts its CLI, given the env the script runs with. None of them changes the
  * PATH of a process that is already running, so the server appends these to the PATH it gives
  * providers.
  */
-function vendorCliInstallDirectory(driver: VendorCliInstallDriver, input: InstallHost): string {
+function vendorCliInstallDirectoriesFor(
+  driver: VendorCliInstallDriver,
+  input: InstallHost,
+): ReadonlyArray<string> {
   const windows = input.platform === "win32";
   const read = environmentReader(input);
-  if (!windows) return `${read("HOME") ?? input.home}/.local/bin`;
+  if (!windows) return [`${read("HOME") ?? input.home}/.local/bin`];
   const profile = read("USERPROFILE") ?? input.home;
   const localAppData = read("LOCALAPPDATA") ?? `${profile}\\AppData\\Local`;
   switch (driver) {
     case "claudeAgent":
-      return `${profile}\\.local\\bin`;
+      return [`${profile}\\.local\\bin`];
     case "codex":
-      return `${localAppData}\\Programs\\OpenAI\\Codex\\bin`;
+      return [`${localAppData}\\Programs\\OpenAI\\Codex\\bin`];
     case "antigravity":
-      return `${localAppData}\\agy\\bin`;
+      return [`${localAppData}\\agy\\bin`];
+    case "hermes": {
+      // A second account can still use the default Windows installation.
+      const hermesHome = read("HERMES_HOME");
+      return [
+        ...(hermesHome === undefined ? [] : [`${hermesHome}\\bin`]),
+        `${localAppData}\\hermes\\bin`,
+      ];
+    }
   }
 }
 
 export function vendorCliInstallDirectories(input: InstallHost): ReadonlyArray<string> {
   const drivers = Object.keys(VENDOR_CLI_INSTALL_COMMANDS).filter(isVendorCliInstallDriver);
-  return [
-    ...new Set([
-      ...drivers.map((driver) => vendorCliInstallDirectory(driver, input)),
-      ...hermesInstallDirectories(input),
-    ]),
-  ];
+  return [...new Set(drivers.flatMap((driver) => vendorCliInstallDirectoriesFor(driver, input)))];
 }

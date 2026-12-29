@@ -240,7 +240,7 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
                 {setup === "install"
-                  ? setsUpInTerminal(status)
+                  ? setsUpInTerminal(status) && !status.setup?.canInstall
                     ? gt`Install it in a terminal and sign in. It takes a few minutes.`
                     : gt`Install it and sign in. It takes about a minute.`
                   : gt`Sign in to use it here.`}

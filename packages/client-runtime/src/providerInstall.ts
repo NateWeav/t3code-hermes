@@ -55,6 +55,7 @@ const VENDORS: Readonly<Record<string, string>> = {
   antigravity: "Google",
   claudeAgent: "Anthropic",
   codex: "OpenAI",
+  hermes: "Nous Research",
 };
 
 /**
@@ -201,6 +202,7 @@ export function providerRuntimeState(
   // CLI, so they cannot reinstall it.
   const canReplace =
     installation?.installedVersion != null &&
+    provider.driver !== "hermes" &&
     provider.driver !== "claudeAgent" &&
     provider.driver !== "codex";
   const offered =

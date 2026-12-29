@@ -51,6 +51,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
   ProviderAuthCredentialsForm,
   ProviderAuthPlaintextChoice,
+  ProviderSignInTerminal,
 } from "../settings/ProviderAuthenticationSection";
 import { readProviderAuthCallbackMode } from "../settings/providerSignInRouting";
 import { Button, InlineButton } from "../ui/button";
@@ -1038,6 +1039,23 @@ function StepBody({
     case "terminalSignIn": {
       const title = <StepTitle done={done}>{gt`Sign in to ${{ agent: name }}`}</StepTitle>;
       if (!current) return title;
+      if (auth?.interaction?.type === "terminal" && flowId)
+        return (
+          <>
+            {title}
+            <ProviderSignInTerminal
+              key={flowId}
+              environmentId={environmentId}
+              instanceId={instanceId}
+              flowId={flowId}
+              interaction={auth.interaction}
+              readOnly={!canSetUp}
+              setError={setError}
+            />
+            {errorLine}
+            {otherWays}
+          </>
+        );
       return (
         <>
           {title}

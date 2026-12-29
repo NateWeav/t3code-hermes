@@ -1108,7 +1108,7 @@ function ProviderInstanceEntry({
     driverOption?.terminalSetup && platform
       ? providerTerminalSetup(liveProvider, instance.config, platform, m)
       : undefined;
-  const account: ComponentProps<typeof ProviderInstanceDetail>["account"] = ({
+  const nativeAccount: ComponentProps<typeof ProviderInstanceDetail>["account"] = ({
     signInKey,
     keyRow,
   }) =>
@@ -1121,15 +1121,6 @@ function ProviderInstanceEntry({
         provider={liveProvider}
         enabled={enabled}
         readOnly={readOnly}
-      />
-    ) : terminalSetup !== undefined ? (
-      <ProviderTerminalSetupSection
-        key={`${environmentId}:${instanceId}`}
-        environmentId={environmentId}
-        environmentLabel={environmentLabel}
-        instanceId={instanceId}
-        name={setupProps.displayName}
-        setup={terminalSetup}
       />
     ) : readOnly ? (
       keyRow
@@ -1165,6 +1156,31 @@ function ProviderInstanceEntry({
         }
       />
     ) : null;
+
+  const account: ComponentProps<typeof ProviderInstanceDetail>["account"] = (props) => {
+    const native = nativeAccount(props);
+    if (terminalSetup === undefined) return native;
+    const manual = (
+      <ProviderTerminalSetupSection
+        key={`${environmentId}:${instanceId}`}
+        environmentId={environmentId}
+        environmentLabel={environmentLabel}
+        instanceId={instanceId}
+        name={setupProps.displayName}
+        setup={terminalSetup}
+      />
+    );
+    if (!native || readOnly) return manual;
+    return (
+      <>
+        {native}
+        <details hidden={!terminalSetup} className="px-4 py-2 text-sm">
+          <summary className="cursor-pointer text-muted-foreground">{gt`Use a terminal`}</summary>
+          {manual}
+        </details>
+      </>
+    );
+  };
 
   return (
     <ProviderInstanceDetail

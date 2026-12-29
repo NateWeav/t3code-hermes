@@ -674,12 +674,11 @@ const make = Effect.gen(function* () {
     if (!over) {
       const idle = isHermesRunIdle(chain);
       if (idle !== run.idle || tip.id !== run.latestSessionId) {
-        // Command ids are idempotent, so each change needs its own.
-        const stamp = `${tip.id}:${tip.lastActivityAt ?? 0}:${cursor}`;
+        // As in endHermesRun: a retry of a rejected update must reach the thread.
         yield* setHermesRun(
           { ...run, idle, latestSessionId: tip.id },
           true,
-          `live:${idle ? "idle" : "busy"}:${stamp}`,
+          `live:${yield* random.uuidV4()}`,
         );
         run.idle = idle;
         run.latestSessionId = tip.id;

@@ -96,6 +96,8 @@ import {
 } from "./hermesPatches.ts";
 
 export interface HermesInstallUpdate extends HermesPatchUpdateHermesResult {
+  /** True when `restoreMissing` found nothing needing an update once the lock was held. */
+  readonly skippedUpdate?: boolean;
   /** Waits for the restart this update started, if any, and reads the gateway it left. */
   readonly gatewayRestarted: Effect.Effect<
     Pick<HermesPatchesSnapshot, "gateway" | "gatewayRestartFailure">
@@ -123,7 +125,7 @@ export class HermesPatchService extends Context.Service<
       input: HermesPatchAdvisoryInput,
       /** `ProviderMaintenanceRunner.updateHermes`, which takes the update lock itself. */
       updateHermes: (
-        alsoApply: ReadonlyArray<HermesPatchDefinition>,
+        onResolved: (ids: ReadonlyArray<HermesPatchId>) => void,
       ) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>,
     ) => Effect.Effect<HermesPatchesSnapshot, HermesPatchError>;
     /** Records the patches `patchAdvisory` reports as removed by the user. */
@@ -138,8 +140,11 @@ export class HermesPatchService extends Context.Service<
       readonly executable: string;
       readonly env: NodeJS.ProcessEnv;
       readonly targetVersion?: string | null;
-      /** Patches to put on afterwards although they were not on before. */
-      readonly alsoApply?: ReadonlyArray<HermesPatchDefinition>;
+      /**
+       * Revalidates missing patches once the lock is held and reports the still-wanted IDs.
+       * When nothing needs an update any more, the update is skipped cleanly.
+       */
+      readonly restoreMissing?: (ids: ReadonlyArray<HermesPatchId>) => void;
       readonly onProgress?: (line: string) => Effect.Effect<void>;
     }) => Effect.Effect<HermesInstallUpdate, HermesPatchError>;
     /** Emits after a patch was applied or removed, so provider snapshots can re-probe. */
@@ -194,21 +199,22 @@ const REPLACEMENT_POLL = "250 millis";
 /** Polls the old gateway answers before the wait is put down to work it is finishing: 5 s. */
 const DRAINING_AFTER_POLLS = 20;
 
-/**
- * The gateway to replace, and whose it is. A new object per restart, so one still waiting for the
- * lock can tell that another took its place.
- */
-interface GatewayRestartClaim extends RunningHermesGateway {
-  readonly hermesHome: string;
-}
+const TORN_CHECKOUT_MESSAGE =
+  "Hermes's checkout was left half updated, so T3 Code left its patches off.";
 
 interface GatewayRestart {
   readonly running: boolean;
   /** Why the last restart failed, and the gateway pid it left answering (null: none). */
   readonly failure: { readonly detail: string; readonly gatewayPid: number | null } | null;
   readonly fiber: Fiber.Fiber<void> | null;
-  readonly claim: GatewayRestartClaim | null;
+  /**
+   * The gateway to replace. A new object per restart, so one still waiting for the lock can tell
+   * that another for the same Hermes took its place.
+   */
+  readonly claim: RunningHermesGateway | null;
 }
+
+const IDLE_RESTART: GatewayRestart = { running: false, failure: null, fiber: null, claim: null };
 
 export interface HermesPatchServiceOptions {
   /** Patches to manage; the shipped ones by default. Tests pass fixtures. */
@@ -256,12 +262,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     changeLock.withPermits(1)(withMachineLock(HERMES_UPDATE_LOCK_KEY, effect));
   const holdingCheckout = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     withMachineLock(HERMES_CHECKOUT_LOCK_KEY, effect);
-  const restartRef = yield* Ref.make<GatewayRestart>({
-    running: false,
-    failure: null,
-    fiber: null,
-    claim: null,
-  });
+  const restartRef = yield* Ref.make<ReadonlyMap<string, GatewayRestart>>(new Map());
   // A restart or restore outlives the request that started it, but not the server.
   const restartScope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
     Scope.close(scope, Exit.void),
@@ -311,14 +312,12 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
   const readGatewayStatus = Effect.fn("HermesPatchService.readGatewayStatus")(function* (
     checkout: Checkout,
   ) {
-    const restart = yield* Ref.get(restartRef);
+    const restart = (yield* Ref.get(restartRef)).get(checkout.hermesHome) ?? IDLE_RESTART;
     const gateway = yield* readGateway(checkout.hermesHome);
     // A failure describes the gateway it left behind. Once another one
     // answers, say one started by hand, the failure is history.
     const failure =
-      restart.failure !== null &&
-      restart.claim?.hermesHome === checkout.hermesHome &&
-      restart.failure.gatewayPid === (gateway?.pid ?? null)
+      restart.failure !== null && restart.failure.gatewayPid === (gateway?.pid ?? null)
         ? restart.failure.detail
         : null;
     if (restart.running) {
@@ -658,8 +657,8 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       readonly targetVersion?: string | null;
       readonly onProgress?: (line: string) => Effect.Effect<void>;
       readonly emitChange?: boolean;
-      /** Patches to put on afterwards although they were not on before. */
-      readonly alsoApply?: ReadonlyArray<HermesPatchDefinition>;
+      /** Revalidates missing patches under the lock and reports which ones are still wanted. */
+      readonly restoreMissing?: (ids: ReadonlyArray<HermesPatchId>) => void;
       /** Runs once the checkout is final, if the update moved it to another commit. */
       readonly onHeadMoved?: Effect.Effect<void>;
     },
@@ -671,6 +670,42 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     const previousHeadCommit = yield* provide(readHermesHeadCommit(checkoutRoot)).pipe(
       Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
     );
+    let joining: ReadonlyArray<HermesPatchDefinition> = [];
+    if (options?.restoreMissing !== undefined) {
+      const missing = yield* provide(readMissingHermesPatches(checkoutRoot, shippedPatches)).pipe(
+        holdingCheckout,
+        Effect.mapError(gitFailed("Could not read the Hermes checkout with git.")),
+      );
+      if (missing === null) {
+        options.restoreMissing([]);
+        return {
+          snapshot: yield* readSnapshot(checkout),
+          reapplied: [],
+          awaitingPatchUpdate: [],
+          notReapplied: [],
+          previousHeadCommit,
+          updateFailed: false,
+          failureOutput: null,
+          skippedUpdate: true,
+        } as const;
+      }
+      if (missing.remedy === "apply") {
+        const applied = yield* applyMissing(checkout, missing.patches);
+        options.restoreMissing(missing.patches.map(({ id }) => id));
+        return {
+          ...applied,
+          previousHeadCommit,
+          updateFailed: false,
+          failureOutput: null,
+          skippedUpdate: true,
+        } as const;
+      }
+      if (missing.remedy !== "updateHermes") {
+        return yield* wrongRestoreState(missing.remedy);
+      }
+      joining = missing.patches;
+      options.restoreMissing(joining.map(({ id }) => id));
+    }
     const patchPaths = [
       ...new Set(shippedPatches.flatMap((patch) => [...hermesPatchTouchedPaths(patch)])),
     ];
@@ -703,7 +738,6 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     const removed: HermesPatchDefinition[] = [];
     let updated = false;
     let fullUpdateReason: string | null = null;
-    const joining = options?.alsoApply ?? [];
     // Back on in stack order. Retired patches stay off only once Hermes updated:
     // until then the old revision may still run their code.
     const restore = () =>
@@ -819,7 +853,8 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         );
       }
       const { parked, inTheWay } = yield* readParked;
-      const returning = whole ? restore() : [];
+      const wantedBack = restore();
+      const returning = whole ? wantedBack : [];
       const back = returning.filter((patch) => !inTheWay(patch));
       if (back.length > 0) yield* onProgress("Putting T3 Code's patches back");
       const settled = Effect.fn("HermesPatchService.settled")(function* (
@@ -862,15 +897,18 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
             }),
         ),
       );
+      const skipped = whole ? returning.filter(inTheWay) : wantedBack;
+      const failureOutput = update.ok
+        ? null
+        : [outputTail(update.output), ...(whole ? [] : [TORN_CHECKOUT_MESSAGE])]
+            .filter(Boolean)
+            .join("\n");
       return {
         ...restored,
-        notReapplied: [
-          ...restored.notReapplied,
-          ...returning.filter(inTheWay).map((patch) => patch.id),
-        ],
+        notReapplied: [...restored.notReapplied, ...skipped.map((patch) => patch.id)],
         previousHeadCommit,
         updateFailed: !update.ok,
-        failureOutput: update.ok ? null : outputTail(update.output),
+        failureOutput,
         ...(parked === null ? {} : { parkedLocalChanges: parked }),
         ...(fullUpdateReason === null ? {} : { fullUpdateReason }),
       } satisfies HermesPatchUpdateHermesResult;
@@ -983,7 +1021,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         gatewayPid,
       };
     },
-    (effect, _checkout, previousPid, _onProgress) =>
+    (effect, checkout, previousPid, _onProgress) =>
       effect.pipe(
         Effect.catchCause(() =>
           Effect.succeed({
@@ -993,7 +1031,14 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         ),
         Effect.tap(() => replaceHermesSpares),
         Effect.flatMap((failure) =>
-          Ref.update(restartRef, (current) => ({ ...current, running: false, failure })),
+          Ref.update(restartRef, (restarts) => {
+            const current = restarts.get(checkout.hermesHome) ?? IDLE_RESTART;
+            return new Map(restarts).set(checkout.hermesHome, {
+              ...current,
+              running: false,
+              failure,
+            });
+          }),
         ),
       ),
   );
@@ -1003,24 +1048,31 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     /** Set by a caller that holds the change lock, and keeps it until the restart is done. */
     holdingLock?: { readonly onProgress: (line: string) => Effect.Effect<void> },
   ) {
-    const gateway = yield* readGateway(checkout.hermesHome);
+    const { hermesHome } = checkout;
+    const gateway = yield* readGateway(hermesHome);
     // One step: an interrupt between marking `running` and forking would
     // leave the tab reading "restarting" until the server restarts.
     const fiber = yield* Effect.uninterruptible(
       Effect.gen(function* () {
         const claim = yield* Ref.modify(
           restartRef,
-          (current): [GatewayRestartClaim | null, GatewayRestart] => {
-            // Whoever holds the lock takes over a running restart, which is then waiting for it.
-            if (current.running && holdingLock === undefined) return [null, current];
-            const waiting =
-              current.running && current.claim?.hermesHome === checkout.hermesHome
-                ? current.claim
-                : null;
+          (restarts): [RunningHermesGateway | null, ReadonlyMap<string, GatewayRestart>] => {
+            const current = restarts.get(hermesHome) ?? IDLE_RESTART;
+            // Whoever holds the lock takes over a running restart for this home, which is waiting.
+            if (current.running && holdingLock === undefined) return [null, restarts];
+            const waiting = current.running ? current.claim : null;
             const target = gateway !== null && isRestartable(gateway) ? gateway : waiting;
-            if (target === null) return [null, current];
-            const claim = { ...target, hermesHome: checkout.hermesHome };
-            return [claim, { running: true, failure: null, fiber: null, claim }];
+            if (target === null) return [null, restarts];
+            const claim = { ...target };
+            return [
+              claim,
+              new Map(restarts).set(hermesHome, {
+                running: true,
+                failure: null,
+                fiber: null,
+                claim,
+              }),
+            ];
           },
         );
         if (claim === null) return null;
@@ -1029,13 +1081,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         // "restarting" meanwhile. The gateway is read again once the lock is held: an update that
         // restarted it meanwhile left a different one, which is the one to replace.
         const restart = Effect.gen(function* () {
-          const { claim: latest } = yield* Ref.get(restartRef);
-          if (latest !== claim) {
-            if (latest?.hermesHome === claim.hermesHome) return;
-            // Another Hermes's update came first, and restarted only its own gateway.
-            yield* Ref.update(restartRef, (state) => ({ ...state, running: true, claim }));
-          }
-          const current = yield* readGateway(checkout.hermesHome);
+          const latest = (yield* Ref.get(restartRef)).get(hermesHome)?.claim ?? null;
+          if (latest !== claim) return;
+          const current = yield* readGateway(hermesHome);
           yield* runRestart(
             checkout,
             (current ?? claim).pid,
@@ -1046,7 +1094,12 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
           holdingLock === undefined ? holdingUpdateLock : (held) => held,
           Effect.forkIn(restartScope),
         );
-        yield* Ref.update(restartRef, (current) => ({ ...current, fiber }));
+        yield* Ref.update(restartRef, (restarts) => {
+          const current = restarts.get(hermesHome);
+          return current?.claim === claim
+            ? new Map(restarts).set(hermesHome, { ...current, fiber })
+            : restarts;
+        });
         return fiber;
       }),
     );
@@ -1071,7 +1124,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         gatewayRestartFailure: null,
       } satisfies HermesPatchesSnapshot;
     }
-    if (!(yield* Ref.get(restartRef)).running) {
+    if (!((yield* Ref.get(restartRef)).get(checkout.hermesHome)?.running ?? false)) {
       return yield* new HermesPatchError({
         reason: "wrongState",
         detail:
@@ -1088,7 +1141,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       readonly executable: string;
       readonly env: NodeJS.ProcessEnv;
       readonly targetVersion?: string | null;
-      readonly alsoApply?: ReadonlyArray<HermesPatchDefinition>;
+      readonly restoreMissing?: (ids: ReadonlyArray<HermesPatchId>) => void;
       readonly onProgress?: (line: string) => Effect.Effect<void>;
     }) {
       const realPath = yield* fileSystem
@@ -1117,7 +1170,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       const result = yield* runUpdate(checkout, {
         emitChange: false,
         onHeadMoved: restartOnce,
-        ...(input.alsoApply ? { alsoApply: input.alsoApply } : {}),
+        ...(input.restoreMissing ? { restoreMissing: input.restoreMissing } : {}),
         ...(input.targetVersion !== undefined ? { targetVersion: input.targetVersion } : {}),
         ...(input.onProgress ? { onProgress: input.onProgress } : {}),
       }).pipe(
@@ -1125,6 +1178,15 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         // wait for that restart before the caller releases the update lock.
         Effect.tapError(() => (restart === null ? Effect.void : Fiber.await(restart))),
       );
+      if ("skippedUpdate" in result) {
+        return {
+          ...result,
+          gatewayRestarted: Effect.succeed({
+            gateway: result.snapshot.gateway,
+            gatewayRestartFailure: result.snapshot.gatewayRestartFailure,
+          }),
+        } satisfies HermesInstallUpdate;
+      }
       // After a failed update the old gateway keeps serving: the code on disk may not run.
       if (!result.updateFailed && result.snapshot.gateway?.state === "outdated") {
         yield* restartOnce;
@@ -1166,23 +1228,22 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     return { checkout, missing };
   });
 
-  const runRestore = Effect.fn("HermesPatchService.runRestore")(function* (
-    input: HermesPatchAdvisoryInput,
-  ) {
-    const { checkout, missing } = yield* locateAdvised(input.instanceId);
-    if (missing === null) return yield* readSnapshot(checkout);
-    yield* refuseWhileUpdating(checkout);
-    if (missing.remedy === "updateHermes") return { needsUpdate: missing.patches } as const;
-    if (missing.remedy !== "apply") {
-      return yield* new HermesPatchError({
+  const wrongRestoreState = (remedy: "localChanges" | "t3Update") =>
+    Effect.fail(
+      new HermesPatchError({
         reason: "wrongState",
         detail:
-          missing.remedy === "localChanges"
+          remedy === "localChanges"
             ? "Your own edits are in the files these patches change. Commit or discard them in the Hermes checkout first."
             : "These patches need a T3 Code update that fits this Hermes.",
-      });
-    }
-    const outcome = yield* reapply(checkout, missing.patches).pipe(
+      }),
+    );
+
+  const applyMissing = Effect.fn("HermesPatchService.applyMissing")(function* (
+    checkout: Checkout,
+    patches: ReadonlyArray<HermesPatchDefinition>,
+  ) {
+    const outcome = yield* reapply(checkout, patches).pipe(
       Effect.tapError(() =>
         replaceHermesSpares.pipe(Effect.andThen(PubSub.publish(changesPubSub, undefined))),
       ),
@@ -1191,12 +1252,12 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       holdingCheckout,
     );
     if (outcome.reapplied.length > 0) yield* replaceHermesSpares;
-    for (const { id } of missing.patches) {
+    for (const { id } of patches) {
       if (outcome.reapplied.includes(id)) yield* changePatchConfig(checkout, id, "forward");
     }
     yield* PubSub.publish(changesPubSub, undefined);
     yield* restartOutdatedGateway(checkout, outcome.snapshot.gateway);
-    if (!missing.patches.some(({ id }) => outcome.reapplied.includes(id))) {
+    if (!patches.some(({ id }) => outcome.reapplied.includes(id))) {
       return yield* new HermesPatchError({
         reason: "commandFailed",
         detail: "git refused to apply the patches. The checkout was left unchanged.",
@@ -1205,28 +1266,47 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     // Only the gateway can have changed since the patches went on.
     const gateway = yield* readGatewayStatus(checkout);
     return {
-      ...outcome.snapshot,
-      gateway: gateway.status,
-      gatewayRestartFailure: gateway.failure,
+      ...outcome,
+      snapshot: {
+        ...outcome.snapshot,
+        gateway: gateway.status,
+        gatewayRestartFailure: gateway.failure,
+      },
     };
+  });
+
+  const runRestore = Effect.fn("HermesPatchService.runRestore")(function* (
+    input: HermesPatchAdvisoryInput,
+  ) {
+    const { checkout, missing } = yield* locateAdvised(input.instanceId);
+    if (missing === null) return yield* readSnapshot(checkout);
+    yield* refuseWhileUpdating(checkout);
+    if (missing.remedy === "updateHermes") return { needsUpdate: true } as const;
+    if (missing.remedy !== "apply") return yield* wrongRestoreState(missing.remedy);
+    return (yield* applyMissing(checkout, missing.patches)).snapshot;
   }, holdingUpdateLock);
 
   // An update takes minutes, so closing the app that asked ends the wait and not the work.
   const restore = Effect.fn("HermesPatchService.restore")(function* (
     input: HermesPatchAdvisoryInput,
     updateHermes: (
-      alsoApply: ReadonlyArray<HermesPatchDefinition>,
+      onResolved: (ids: ReadonlyArray<HermesPatchId>) => void,
     ) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>,
   ) {
     const work = Effect.gen(function* () {
       const restored = yield* runRestore(input);
       if (!("needsUpdate" in restored)) return restored;
-      const outcome = yield* updateHermes(restored.needsUpdate);
+      let wanted: ReadonlyArray<HermesPatchId> = [];
+      const outcome = yield* updateHermes((ids) => {
+        wanted = ids;
+      });
+      if (wanted.length === 0) return outcome.snapshot;
       if (outcome.updateFailed) {
         return yield* new HermesPatchError({
           reason: "commandFailed",
-          detail:
-            outcome.notReapplied.length + outcome.awaitingPatchUpdate.length === 0
+          detail: outcome.failureOutput?.includes(TORN_CHECKOUT_MESSAGE)
+            ? `Hermes could not be updated. ${TORN_CHECKOUT_MESSAGE}`
+            : outcome.notReapplied.length + outcome.awaitingPatchUpdate.length === 0
               ? "Hermes could not be updated. The patches it had are back on."
               : "Hermes could not be updated, and not every patch it had fits any more. See Settings → Hermes.",
         });
@@ -1237,7 +1317,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
           detail: describeParkedHermesEdits(outcome.parkedLocalChanges),
         });
       }
-      if (!restored.needsUpdate.some(({ id }) => outcome.reapplied.includes(id))) {
+      if (!wanted.some((id) => outcome.reapplied.includes(id))) {
         return yield* new HermesPatchError({
           reason: "commandFailed",
           detail:
@@ -1292,11 +1372,16 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),
     restartGateway,
-    gatewayRestartStatus: Effect.map(Ref.get(restartRef), ({ running }) => ({
-      restarting: running,
+    gatewayRestartStatus: Effect.map(Ref.get(restartRef), (restarts) => ({
+      restarting: [...restarts.values()].some((restart) => restart.running),
     })),
     awaitGatewayRestart: Ref.get(restartRef).pipe(
-      Effect.flatMap(({ fiber }) => (fiber === null ? Effect.void : Fiber.await(fiber))),
+      Effect.flatMap((restarts) =>
+        Effect.forEach(
+          [...restarts.values()].flatMap(({ fiber }) => (fiber === null ? [] : [fiber])),
+          Fiber.await,
+        ),
+      ),
       Effect.asVoid,
     ),
   });

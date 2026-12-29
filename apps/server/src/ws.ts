@@ -5315,8 +5315,8 @@ const layerHermesWsRpc = HermesServerWsRpcGroup.toLayer(
       [WS_METHODS.hermesPatchRevert]: (input) => hermesPatches.revert(input),
       [WS_METHODS.hermesPatchUpdateHermes]: () => providerMaintenanceRunner.updateHermes(),
       [WS_METHODS.hermesPatchRestore]: ({ instanceId }) =>
-        hermesPatches.restore({ instanceId }, (alsoApply) =>
-          providerMaintenanceRunner.updateHermes({ instanceId, alsoApply }),
+        hermesPatches.restore({ instanceId }, (restoreMissing) =>
+          providerMaintenanceRunner.updateHermes({ instanceId, restoreMissing }),
         ),
       [WS_METHODS.hermesPatchDismiss]: (input) => hermesPatches.dismiss(input),
       [WS_METHODS.hermesGatewayRestart]: () => hermesPatches.restartGateway,

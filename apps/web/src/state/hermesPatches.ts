@@ -6,7 +6,7 @@
  * @module state/hermesPatches
  */
 import { hermesPatchPermissions } from "@t3tools/client-runtime/state/hermes-stores";
-import { mSource } from "gt-react";
+import { mSource, useMessages } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   applyEveryFittingHermesPatch,
@@ -42,6 +42,8 @@ export interface HermesPatchWork {
   /** Apply all is working through the patches; `changing` names the one in flight. */
   readonly applyingAll: boolean;
   readonly updating: boolean;
+  /** The step the server says a Hermes update is at, also one another client started. */
+  readonly updateProgress: string | null;
   /** What the last Update Hermes did, kept as a line in the tab. */
   readonly updateSummary: string | null;
   readonly requestingRestart: boolean;
@@ -51,6 +53,7 @@ const IDLE_WORK: HermesPatchWork = {
   changing: null,
   applyingAll: false,
   updating: false,
+  updateProgress: null,
   updateSummary: null,
   requestingRestart: false,
 };
@@ -70,6 +73,15 @@ const patchWorkAtom = Atom.family((environmentId: EnvironmentId) =>
 
 const patchesQuery = (environmentId: EnvironmentId) =>
   serverEnvironment.hermesPatches({ environmentId, input: {} });
+
+/** This client's own work, plus a Hermes update running on the server whoever started it. */
+const shownWorkAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): HermesPatchWork => {
+    const work = get(patchWorkAtom(environmentId));
+    const updateProgress = get(serverEnvironment.hermesUpdateProgressAtom(environmentId));
+    return updateProgress === null ? work : { ...work, updating: true, updateProgress };
+  }),
+);
 
 export const isHermesPatchWorkBusy = (work: HermesPatchWork) =>
   work.changing !== null || work.applyingAll || work.updating;
@@ -91,6 +103,7 @@ const reread = (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentI
 
 /** The actions, per environment. Each re-reads the checkout afterwards: it is the source of truth. */
 function useHermesPatchActions() {
+  const m = useMessages();
   const registry = useContext(RegistryContext);
   const applyCommand = useAtomCommand(serverEnvironment.hermesPatchApply);
   const revertCommand = useAtomCommand(serverEnvironment.hermesPatchRevert);
@@ -146,7 +159,7 @@ function useHermesPatchActions() {
     setWork(environmentId, { updating: true, updateSummary: null });
     const result = await updateCommand({ environmentId, input: {} });
     if (result._tag === "Success") {
-      setWork(environmentId, { updateSummary: describeHermesUpdateResult(result.value) });
+      setWork(environmentId, { updateSummary: describeHermesUpdateResult(result.value, m) });
     } else if (!isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
@@ -229,7 +242,7 @@ const patchPermissionsAtom = Atom.family((environmentId: EnvironmentId | null) =
 export function useHermesPatches(environmentId: EnvironmentId | null) {
   const query = useEnvironmentQuery(environmentId === null ? null : patchesQuery(environmentId));
   const actions = useHermesPatchActions();
-  const work = useAtomValue(environmentId === null ? IDLE_WORK_ATOM : patchWorkAtom(environmentId));
+  const work = useAtomValue(environmentId === null ? IDLE_WORK_ATOM : shownWorkAtom(environmentId));
   const allowed = useAtomValue(patchPermissionsAtom(environmentId));
 
   const change = async (patchId: HermesPatchId, direction: "apply" | "remove") => {
@@ -262,6 +275,7 @@ export function useHermesPatches(environmentId: EnvironmentId | null) {
     error: query.data === null ? query.error : null,
     changingPatchId: work.changing?.patchId ?? null,
     updating: work.updating,
+    updateProgress: work.updateProgress,
     updateSummary: work.updateSummary,
     busy: isHermesPatchWorkBusy(work),
     refresh: query.refresh,
@@ -307,7 +321,7 @@ const patchesEverywhereAtom = Atom.family((environmentIdsKey: string) =>
           snapshot === null && result._tag === "Failure"
             ? formatEnvironmentQueryError(result.cause, mSource)
             : null,
-        work: get(patchWorkAtom(environmentId)),
+        work: get(shownWorkAtom(environmentId)),
         allowed: get(patchPermissionsAtom(environmentId)),
       };
     }),

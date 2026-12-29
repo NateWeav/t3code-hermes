@@ -3967,6 +3967,7 @@
   "0d3138c23b92dcbe": ["Limited until fixed: ", ["features"], ". Hermes has moved past these patches. A T3 Code update will bring ones that fit."],
   "a337ab5418e89af1": "Hermes update not finished",
   "26128285c556ee2e": "“Don't show again” leaves these patches off. You can still apply them in Settings → Hermes.",
+  "5f26aa2c9b90833a": "Used Hermes's slower full update.",
   "12ebc88b678d7a97": "Issues cannot be browsed for this host yet.",
   "bee6095ec0820dd2": "Not connected. Add your personal API key to list its issues.",
   "6c9e9697e0097edd": "Not connected. Add your API token to list its issues.",

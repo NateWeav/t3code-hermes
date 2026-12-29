@@ -893,6 +893,7 @@ describe("providerMaintenanceRunner", () => {
       return Effect.gen(function* () {
         const restarting = yield* Deferred.make<void>();
         const restarted = yield* Deferred.make<void>();
+        const finished = yield* Deferred.make<void>();
         const { registry, updateStatesRef } = yield* makeRegistry(
           { ...baseProvider, driver: hermes, instanceId: hermesId },
           { installedVersionAfterUpdate: "1.0.0" },
@@ -900,6 +901,16 @@ describe("providerMaintenanceRunner", () => {
         const updater = yield* makeTestRunner(
           {
             ...registry,
+            setProviderMaintenanceActionState: (input) =>
+              registry
+                .setProviderMaintenanceActionState(input)
+                .pipe(
+                  Effect.tap(() =>
+                    input.state?.status !== "running" && input.state?.status !== "queued"
+                      ? Deferred.succeed(finished, undefined)
+                      : Effect.void,
+                  ),
+                ),
             refreshInstance: () =>
               Effect.sync(() => log.push("full probe")).pipe(Effect.andThen(registry.getProviders)),
             refreshAfterUpdate: (provider, instanceId) =>
@@ -969,10 +980,7 @@ describe("providerMaintenanceRunner", () => {
         assert.include(second.detail, "already running");
 
         yield* Deferred.succeed(restarted, undefined);
-        yield* registry.getProviders.pipe(
-          Effect.tap(Effect.yieldNow),
-          Effect.repeat({ until: ([provider]) => provider?.updateState?.status !== "running" }),
-        );
+        yield* Deferred.await(finished);
         yield* Fiber.join(turn);
         // A session opened while the gateway restarts would fail, so the turn waits for it too.
         assert.deepStrictEqual(log.slice(0, 2), ["updated", "gateway restarted"]);

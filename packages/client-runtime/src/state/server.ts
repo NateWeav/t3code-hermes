@@ -1410,12 +1410,17 @@ export function createServerEnvironmentAtoms<R, E>(
         Effect.forever,
       ),
   });
-  /** Changes once a restart the patches snapshot shows has ended, so only then is it read again. */
+  /**
+   * Changes once a restart the patches snapshot shows has ended, or once an observed Hermes update
+   * finishes, so only then is the checkout read again.
+   */
   const hermesPatchesOutdated = (
     environmentId: EnvironmentId,
     patches: Atom.Atom<AsyncResult.AsyncResult<HermesPatchesSnapshot, unknown>>,
   ) => {
     let ended = 0;
+    let updateEnded = 0;
+    let wasUpdating = false;
     return Atom.make((get) => {
       const result = get(patches);
       const snapshot = Option.getOrNull(AsyncResult.value(result));
@@ -1423,7 +1428,10 @@ export function createServerEnvironmentAtoms<R, E>(
         const answer = get(hermesGatewayRestartEnded({ environmentId, input: {} }));
         ended = Option.getOrElse(AsyncResult.value(answer), () => ended);
       }
-      return ended;
+      const updating = get(hermesUpdateProgressAtom(environmentId)) !== null;
+      if (wasUpdating && !updating) updateEnded += 1;
+      wasUpdating = updating;
+      return `${ended}:${updateEnded}`;
     });
   };
   const mcpGatewayInputs = Atom.family((environmentId: EnvironmentId) =>

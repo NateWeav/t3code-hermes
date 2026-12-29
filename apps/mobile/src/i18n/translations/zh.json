@@ -3880,6 +3880,7 @@
   "0d3138c23b92dcbe": ["修复前受限的功能：", ["features"], "。Hermes 已比这些补丁更新。T3 Code 更新会带来适配的补丁。"],
   "a337ab5418e89af1": "Hermes 更新未完成",
   "26128285c556ee2e": "“不再显示”会让这些补丁保持未应用状态。你仍可在“设置 → Hermes”中应用它们。",
+  "5f26aa2c9b90833a": "Used Hermes's slower full update.",
   "12ebc88b678d7a97": "暂时无法浏览此托管平台的 issue。",
   "bee6095ec0820dd2": "未连接。添加你的个人 API 密钥即可列出其 issue。",
   "6c9e9697e0097edd": "未连接。添加你的 API 令牌即可列出其 issue。",

@@ -206,7 +206,7 @@ const stateOf = (service: HermesPatchService["Service"]) =>
 /** As ProviderMaintenanceRunner calls it: inside the Hermes update lock. */
 const updateHermes = (
   hermes: { readonly binaryPath: string },
-  alsoApply: ReadonlyArray<HermesPatchDefinition> = [],
+  restoreMissing?: (ids: ReadonlyArray<HermesPatchId>) => void,
 ) =>
   Effect.gen(function* () {
     const service = yield* HermesPatchService;
@@ -214,7 +214,7 @@ const updateHermes = (
       .updateInstallHoldingLock({
         executable: hermes.binaryPath,
         env: { ...process.env, HERMES_HOME: NodePath.resolve(hermes.binaryPath, "../../../..") },
-        alsoApply,
+        ...(restoreMissing ? { restoreMissing } : {}),
       })
       .pipe(providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1));
   });
@@ -222,8 +222,8 @@ const updateHermes = (
 const restore = (hermes: { readonly binaryPath: string }) =>
   Effect.gen(function* () {
     const service = yield* HermesPatchService;
-    return yield* service.restore({ instanceId: ProviderInstanceId.make("hermes") }, (alsoApply) =>
-      updateHermes(hermes, alsoApply).pipe(Effect.provideService(HermesPatchService, service)),
+    return yield* service.restore({ instanceId: ProviderInstanceId.make("hermes") }, (onResolved) =>
+      updateHermes(hermes, onResolved).pipe(Effect.provideService(HermesPatchService, service)),
     );
   });
 
@@ -869,8 +869,8 @@ describe("HermesPatchService.updateInstallHoldingLock", () => {
         const service = yield* HermesPatchService;
         const updated = yield* Deferred.make<void>();
         const restoring = yield* service
-          .restore({ instanceId: ProviderInstanceId.make("hermes") }, (alsoApply) =>
-            updateHermes(hermes, alsoApply).pipe(
+          .restore({ instanceId: ProviderInstanceId.make("hermes") }, (onResolved) =>
+            updateHermes(hermes, onResolved).pipe(
               Effect.provideService(HermesPatchService, service),
               Effect.tap(() => Deferred.succeed(updated, undefined)),
             ),

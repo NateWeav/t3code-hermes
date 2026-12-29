@@ -118,7 +118,9 @@ export function hermesPermissionDisposition(
  * leading control characters JavaScript does not count as whitespace.
  */
 export const hermesRefusedMessage = (text: string): string | undefined =>
-  /^[\p{Z}\p{C}]*\/(?:yolo|approvals)(?=[\p{Z}\p{C}]|$)/iu.test(text)
+  /^[\p{Z}\t-\r\x1c-\x1f\x85]*\/(?:yolo|approvals)(?=[\p{Z}\t-\r\x1c-\x1f\x85]|$)/u.test(
+    text.toLowerCase(),
+  )
     ? "Use this thread's permission mode instead. T3 Code does not send Hermes /yolo or /approvals, because the thread would keep showing its old mode."
     : undefined;
 

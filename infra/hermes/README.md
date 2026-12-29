@@ -1031,7 +1031,8 @@ upstream moved `tools.async_delegation` (`4ae91d1a13`). A gateway still serves t
 import name through `hermes_agent.compat`, but Hermes's test suite refuses old names, so the tests
 bind it as the gateway does. Its `fbf419de31` version (`main`, 2026-12-16) lets the test's stand-in
 for `_hm_stop_owner_turn` take the `arrival` keyword upstream's `/new` funnel now passes
-(`f4906e2500`). The plugin is unchanged. The patch
+(`f4906e2500`). Its `eb711742b4` version (`main`, 2026-12-29) gives the stand-in the topic methods
+upstream's `/new` funnel now calls (`abdb5a53d2`). The plugin is unchanged. The patch
 only adds files, so it fits any checkout, and with one version listed the Patches tab applies it to
 a checkout older than that version's commit too, such as `v0.23.1`.
 Hermes discovers the plugin as `bundled`, disabled until enabled, and once enabled it silences the

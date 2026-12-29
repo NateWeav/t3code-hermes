@@ -831,6 +831,11 @@
       "optional": true,
       "versions": [
         {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "session-reset-policy/eb711742b49b.patch"
+        },
+        {
           "hermesCommit": "fbf419de31bff71c6d8a1800d65ca05f3414e8ff",
           "hermesCommitDate": "2026-12-16T21:08:44Z",
           "file": "session-reset-policy/fbf419de31bf.patch"

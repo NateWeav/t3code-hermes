@@ -7,11 +7,32 @@ Scores how close the Hermes provider is to Claude and Codex in T3 Code, as one n
 | Layer       | Source                                                                                                                                | Cost                  | Scored                                                                                           |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
 | Conformance | Committed replay fixtures, replayed through `HermesAdapterV2` and checked against the Claude or Codex assertion for the same scenario | Free, about a minute  | Nine facets: turns, tools, approvals, control, planning, subagents, background, context, threads |
-| Live        | The Hermes recorder run live against a benchmark Hermes home, checked against the same assertions                                     | Haiku tokens          | Reliability (sample consistency); feeds next steps                                               |
+| Features    | Every built-in provider created in an empty sandbox and asked what it offers                                                          | Free, seconds         | Its own feature score, beside the parity score                                                   |
+| Live        | The Hermes recorder run live against a benchmark Hermes home, checked against the same assertions                                     | Haiku tokens          | Reliability (share of samples that pass); feeds next steps                                       |
 | Stack       | A fresh T3 server with Claude, Codex and Hermes instances, the same three prompts each, timed from the server's database              | Haiku and Luna tokens | Latency against Claude, reliability                                                              |
 | Field       | Your own T3 Hermes history, opened read-only                                                                                          | Free                  | Tracked, not scored                                                                              |
 
-A scenario counts as **parity** when Hermes passes the same assertion function a reference provider's fixture uses. Passing only a Hermes-specific assertion counts half. The summary also reports **Claude Code coverage**: how many scored scenarios that have a Claude fixture are at parity. Every one of them at parity is the bar for "on par with Claude Code". Scenarios are classified in [scenarios.ts](scenarios.ts): `applicable`, `twin` (the prompt names another provider's tools, so it scores 0 until a Hermes-worded twin exists), or `na` with a reason. Declared capability flags are reported as a gap map and never scored.
+A scenario counts as **parity** when Hermes passes the same assertion function a reference provider's fixture uses. Passing only a Hermes-specific assertion counts half. The summary also reports **Claude Code coverage**: how many scored scenarios that have a Claude fixture are at parity. Every one of them at parity is the bar for "on par with Claude Code". Scenarios are classified in [scenarios.ts](scenarios.ts): `applicable`, `twin` (the prompt names another provider's tools, so it scores 0 until a Hermes-worded twin exists), or `na` with a reason. Declared capability flags are reported as a gap map and never scored; a flag Hermes does not declare but a scenario at parity shows, such as steering it negotiates when the session starts, is listed apart from the gaps.
+
+Reliability counts every scenario with two or more live samples, including those that never pass. `usage_limit` is skipped live, because it needs an account that is out of usage.
+
+No scenario compares these with Claude or Codex yet: reasoning display, image attachments, forking a thread, switching model or effort mid-thread, and a Hermes gateway restart. The score says nothing about them.
+
+## Features
+
+The scenarios above replay turns, so they cannot see that a provider has no sign-in or hides rewind. The feature matrix compares what each provider offers in the product, for every driver in `BUILT_IN_DRIVERS`. The parity score never includes it.
+
+[parityFeatures.ts](../../apps/server/scripts/parityFeatures.ts) collects the facts on each run. It creates each driver in a temporary home with an empty environment, no network and no provider CLI, and reads its snapshot, adapter, usage reader and the server's own registries. A mock ACP agent stands in for the agents T3 Code launches over ACP. [features.ts](features.ts) turns the facts into rows.
+
+- **Score**: of the features Claude, Codex or Antigravity has, the share this provider has. A feature none of them has is shown and not scored.
+- **`n/a`**: the provider cannot have the feature, or it depends on the agent the user configures. The reason is in `features.ts`.
+- **`yes` for text generation**: the provider's own code took the request. Without a CLI, the sandbox cannot check the text that comes back.
+- **`?`**: the probe could not tell, usually because the provider needs its CLI to get that far. It counts neither way.
+- **Snapshot contradicts the provider's code**: the snapshot tells clients something the adapter or text generation does not back up, in either direction.
+
+Three facts have no object to read, so they come from the source files a driver imports by relative path: whether it sets the `usage_limit` failure class, whether it sets an idle timeout on the session, and whether the session decides if it can resume. Support added only in a shared package will not show up there.
+
+A new built-in driver gets a column by itself. With `--baseline`, a provider, feature or `yes` that disappeared is listed under **Feature regressions**. To add a row, add a fact to `parityFeatures.ts` and a reader to `features.ts`. Do not type in which provider has it. The fact must be something a client or the server acts on: a snapshot flag nothing reads any more scores providers on a control nobody has.
 
 ## Set up the benchmark Hermes home
 

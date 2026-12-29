@@ -2,6 +2,12 @@
  * Pure scoring for the provider-parity eval: inputs are the replay inventory and results, live
  * recorder reports, and per-provider run metrics; the output is one scorecard and its summary.
  */
+import {
+  buildFeatureMatrix,
+  renderFeatures,
+  type FeatureMatrix,
+  type ProviderFacts,
+} from "./features.ts";
 import { FACETS, type Facet, type ParityScenario } from "./scenarios.ts";
 
 export const HERMES = "hermes";
@@ -24,6 +30,8 @@ export interface Inventory {
     readonly variants: ReadonlyArray<InventoryVariant>;
   }>;
   readonly capabilities: Readonly<Record<string, unknown>>;
+  /** Every built-in provider's product-feature facts. */
+  readonly providers: ReadonlyArray<ProviderFacts>;
 }
 
 /** Keyed `scenario/driver`, as the replay test names them. */
@@ -353,8 +361,8 @@ export function latencyScore(comparisons: ReadonlyArray<LatencyComparison>): num
 }
 
 /**
- * How dependably Hermes finishes what it starts: live sample consistency on the scenarios it can
- * pass, and the stack suite's completion rate with stuck rows counted against it.
+ * How dependably Hermes finishes what it starts: the share of live samples that pass, scenarios
+ * that never pass included, and the stack suite's completion rate with stuck rows counted against it.
  */
 export function reliabilityScore(input: {
   readonly live: ReadonlyArray<LiveSummary>;
@@ -362,9 +370,7 @@ export function reliabilityScore(input: {
 }): number | null {
   // One sample says nothing about consistency.
   const consistency = mean(
-    input.live
-      .filter((live) => live.passed > 0 && live.samples > 1)
-      .map((live) => live.passed / live.samples),
+    input.live.filter((live) => live.samples > 1).map((live) => live.passed / live.samples),
   );
   const stack =
     input.stack === undefined || input.stack.runs === 0
@@ -384,11 +390,16 @@ export interface Scorecard {
   readonly facets: ReadonlyArray<FacetScore>;
   readonly claudeParity: { readonly passed: number; readonly covered: number };
   readonly scenarios: ReadonlyArray<ScenarioScore>;
+  /** Reported beside the headline, never in it. Absent from scorecards written before it existed. */
+  readonly features?: FeatureMatrix;
   readonly capabilities: {
     readonly behind: ReadonlyArray<CapabilityGap>;
     readonly ahead: ReadonlyArray<CapabilityGap>;
     /** Declared by Hermes, exercised by a scenario Hermes does not pass. */
     readonly unbacked: ReadonlyArray<{ readonly path: string; readonly scenario: string }>;
+    /** Not declared, but a scenario at parity shows it, so it is no gap. Steering, for one, is
+     * negotiated when the session starts. */
+    readonly undeclared: ReadonlyArray<{ readonly path: string; readonly scenario: string }>;
   };
   readonly latency: {
     readonly score: number | null;
@@ -450,13 +461,17 @@ export function buildScorecard(input: {
   );
 
   const declared = flattenCapabilities(input.inventory.capabilities[HERMES]);
-  const unbacked = input.manifest.flatMap((scenario) => {
-    const score = scenarios.find((candidate) => candidate.name === scenario.name);
-    if (score === undefined || score.points === null || score.points > 0) return [];
-    return (scenario.exercises ?? [])
-      .filter((path) => capabilityRank(path, declared.get(path)) === 1)
-      .map((path) => ({ path, scenario: scenario.name }));
-  });
+  const exercised = (rank: number, matches: (score: ScenarioScore) => boolean) =>
+    input.manifest.flatMap((scenario, index) =>
+      matches(scenarios[index]!)
+        ? (scenario.exercises ?? [])
+            .filter((path) => capabilityRank(path, declared.get(path)) === rank)
+            .map((path) => ({ path, scenario: scenario.name }))
+        : [],
+    );
+  const unbacked = exercised(1, (score) => score.points === 0);
+  const undeclared = exercised(0, (score) => score.status === "parity");
+  const { behind, ahead } = diffCapabilities(input.inventory.capabilities);
 
   const hermesLive = input.live.filter((report) => report.driver === HERMES);
   const liveTimings =
@@ -490,7 +505,13 @@ export function buildScorecard(input: {
       covered: claudeCovered.length,
     },
     scenarios,
-    capabilities: { ...diffCapabilities(input.inventory.capabilities), unbacked },
+    features: buildFeatureMatrix(input.inventory.providers),
+    capabilities: {
+      behind: behind.filter((gap) => !undeclared.some(({ path }) => path === gap.path)),
+      ahead,
+      unbacked,
+      undeclared,
+    },
     latency,
     reliability,
     stack: input.stack,
@@ -518,7 +539,7 @@ function rankNextSteps(
           }
           return score.live !== null && score.live.passed > 0
             ? `Passes live (${score.live.assertion} assertion) but has no committed fixture: record it and add a hermes variant using that assertion.`
-            : `Fails live${score.live?.failure ? `: ${firstLine(score.live.failure)}` : " (not run)"}. Fix the Hermes integration, then record it.`;
+            : `${score.live === null ? "Has no Hermes fixture and was not run live" : `Fails live: ${firstLine(score.live.failure ?? "")}`}. Fix the Hermes integration, then record it.`;
         case "failing":
           return `Committed fixture fails replay: ${firstLine(score.failure ?? "")}`;
         case "divergent":
@@ -563,14 +584,24 @@ const seconds = (ms: number | null | undefined) => (ms == null ? "–" : `${roun
 const percent = (value: number | null | undefined) =>
   value == null ? "–" : `${round(100 * value)}%`;
 
+const hermesFeatureScore = (card: Scorecard | undefined) =>
+  card?.features?.providers.find((provider) => provider.driver === HERMES)?.score;
+
 export function renderSummary(card: Scorecard, baseline?: Scorecard): string {
   const lines: Array<string> = [];
+  const featureScore = hermesFeatureScore(card);
   lines.push(`# Hermes provider parity`, "");
   lines.push(
     `**Parity score: ${fmt(card.headline.parity)} / 100**${delta(card.headline.parity, baseline?.headline.parity)}`,
     "",
     `**Claude Code coverage: ${card.claudeParity.passed} / ${card.claudeParity.covered}**${delta(card.claudeParity.passed, baseline?.claudeParity?.passed)} scored scenarios with a Claude fixture are at parity.`,
     "",
+    ...(featureScore === undefined
+      ? []
+      : [
+          `**Feature score: ${fmt(featureScore)} / 100**${delta(featureScore, hermesFeatureScore(baseline))} of the product features Claude, Codex or Antigravity has. Not part of the parity score.`,
+          "",
+        ]),
     `Mean of ${card.headline.facets.length} facets: ${card.headline.facets.join(", ")}. ${card.createdAt}`,
     "",
   );
@@ -615,8 +646,14 @@ export function renderSummary(card: Scorecard, baseline?: Scorecard): string {
     }
   }
 
+  if (card.features !== undefined) {
+    lines.push(...renderFeatures(card.features, baseline?.features, delta));
+  }
+
   lines.push(
     `## Scenarios`,
+    "",
+    `Notes are shortened. scorecard.json has every failure in full.`,
     "",
     `| Scenario | Facet | Hermes | Live | Claude | Codex | Note |`,
     `| --- | --- | --- | --- | --- | --- | --- |`,
@@ -711,6 +748,11 @@ export function renderSummary(card: Scorecard, baseline?: Scorecard): string {
   if (card.capabilities.unbacked.length > 0) {
     lines.push(
       `- Declared but not shown by a passing scenario: ${card.capabilities.unbacked.map((entry) => `\`${entry.path}\` (${entry.scenario})`).join(", ")}`,
+    );
+  }
+  if (card.capabilities.undeclared.length > 0) {
+    lines.push(
+      `- Not declared, but shown by a scenario at parity: ${card.capabilities.undeclared.map((entry) => `\`${entry.path}\` (${entry.scenario})`).join(", ")}`,
     );
   }
   lines.push("", `Declared flags are a gap map, not a score.`, "");

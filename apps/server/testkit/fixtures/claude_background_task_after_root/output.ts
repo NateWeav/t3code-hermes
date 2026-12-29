@@ -2,18 +2,24 @@ import { assert } from "@effect/vitest";
 import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
+import { HERMES_BACKGROUND_TASK_AFTER_ROOT_PROMPT } from "../hermes_background_task_after_root/input.ts";
 import {
   assertBaseProjection,
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
   assistantTexts,
+  firstBackgroundRosterTask,
+  forScenario,
   projectionFor,
 } from "../shared.ts";
 import { CLAUDE_BACKGROUND_TASK_AFTER_ROOT_PROMPT } from "./input.ts";
 
-const BACKGROUND_TASK_ID = "bc9gkn8ei";
+const PROMPTS = {
+  claude_background_task_after_root: CLAUDE_BACKGROUND_TASK_AFTER_ROOT_PROMPT,
+  hermes_background_task_after_root: HERMES_BACKGROUND_TASK_AFTER_ROOT_PROMPT,
+};
 
-export function assertClaudeBackgroundTaskAfterRootOutput(
+export function assertBackgroundTaskAfterRootOutput(
   result: OrchestratorV2ScenarioResult,
   transcript: ProviderReplayTranscript,
 ) {
@@ -26,17 +32,14 @@ export function assertClaudeBackgroundTaskAfterRootOutput(
 
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertUserMessagesInclude(projection, [CLAUDE_BACKGROUND_TASK_AFTER_ROOT_PROMPT]);
+  assertUserMessagesInclude(projection, [forScenario(transcript, PROMPTS)]);
 
   const rootRun = projection.runs[0];
   const wakeRun = projection.runs[1];
   assert.isDefined(rootRun);
   assert.isDefined(wakeRun);
-  const pendingRosterIndex = result.domainEvents.findIndex(
-    (event) =>
-      event.type === "provider-thread.updated" &&
-      event.payload.pendingBackgroundTasks?.some((task) => task.taskId === BACKGROUND_TASK_ID),
-  );
+  const { task: rosterTask, index: pendingRosterIndex } = firstBackgroundRosterTask(result);
+  assert.equal(rosterTask.kind, "command");
   const waitingRunIndex = result.domainEvents.findIndex(
     (event) =>
       event.type === "run.updated" &&
@@ -60,7 +63,6 @@ export function assertClaudeBackgroundTaskAfterRootOutput(
     (event) => event.type === "run.created" && event.payload.id === wakeRun.id,
   );
 
-  assert.isAtLeast(pendingRosterIndex, 0, "replay must project the live background task roster");
   assert.isAbove(
     waitingRunIndex,
     pendingRosterIndex,
@@ -89,11 +91,25 @@ export function assertClaudeBackgroundTaskAfterRootOutput(
   assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
   assert.lengthOf(projection.subagents, 0);
 
-  assert.deepEqual(assistantTexts(projection.turnItems), ["L2_STARTED", "L2_WAKE: L2_BG_DONE"]);
+  assert.deepEqual(
+    assistantTexts(projection.turnItems).map((text) => text.trim()),
+    ["L2_STARTED", "L2_WAKE: L2_BG_DONE"],
+  );
 
   const shell = result.shellSnapshot.threads.find((thread) => thread.id === projection.thread.id);
   assert.isDefined(shell);
   assert.equal(shell.activeRunId, null);
   assert.equal(shell.status, "completed");
   assert.deepEqual(shell.pendingBackgroundTasks ?? [], []);
+}
+
+export function assertClaudeBackgroundTaskAfterRootDetails(
+  result: OrchestratorV2ScenarioResult,
+  transcript: ProviderReplayTranscript,
+) {
+  assert.equal(firstBackgroundRosterTask(result).task.taskId, "bc9gkn8ei");
+  assert.deepEqual(assistantTexts(projectionFor(result, transcript.scenario).turnItems), [
+    "L2_STARTED",
+    "L2_WAKE: L2_BG_DONE",
+  ]);
 }

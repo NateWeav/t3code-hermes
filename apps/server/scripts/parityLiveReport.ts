@@ -240,7 +240,7 @@ export function checkLiveOutput(
       return { passedOwner: assertion.owner, failure: undefined };
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
-      failures.push(`${assertion.owner}: ${message.split("\n")[0]}`);
+      failures.push(`${assertion.owner}: ${message}`);
     }
   }
   return {

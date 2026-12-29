@@ -1,4 +1,4 @@
-import { assert } from "@effect/vitest";
+import { assert, chai } from "@effect/vitest";
 import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -243,6 +243,9 @@ export type OrchestratorFixtureInputStep =
       readonly type: "set_model";
       readonly model: string;
     };
+
+// Chai otherwise cuts the values it compares down to `{ …(2) }`, which hides what differed.
+chai.config.truncateThreshold = 0;
 
 export interface OrchestratorFixtureInput {
   readonly interactionMode?: ProviderInteractionMode;

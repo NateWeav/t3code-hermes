@@ -3,7 +3,6 @@ import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { projectionFor } from "../shared.ts";
-import { assertTurnInterruptMidToolOutput } from "./shared_output.ts";
 
 function protocolMethod(frame: unknown): string | undefined {
   return typeof frame === "object" && frame !== null && "method" in frame
@@ -88,13 +87,12 @@ function assertCodexInterruptAfterCommandExecution(transcript: ProviderReplayTra
   assert.equal(terminateParams?.processId, commandItem?.processId);
 }
 
-export function assertTurnInterruptMidToolCodexOutput(
+export function assertCodexTurnInterruptMidToolDetails(
   result: OrchestratorV2ScenarioResult,
   transcript: ProviderReplayTranscript,
 ) {
   assert.equal(transcript.provider, "codex");
   assertCodexInterruptAfterCommandExecution(transcript);
-  assertTurnInterruptMidToolOutput(result, transcript);
 
   const projection = projectionFor(result, transcript.scenario);
   const commandItem = projection.turnItems.find((item) => item.type === "command_execution");

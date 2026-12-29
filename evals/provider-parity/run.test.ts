@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import { parseReplayReport } from "./collect.ts";
+import { buildFeatureMatrix, featureRegressions, type ProviderFacts } from "./features.ts";
 import { computeProviderMetrics, type ItemRow, type RunRow } from "./metrics.ts";
 import type { ParityScenario } from "./scenarios.ts";
 import {
@@ -9,6 +10,7 @@ import {
   compareLatency,
   diffCapabilities,
   latencyScore,
+  reliabilityScore,
   scoreScenario,
   stats,
   type Inventory,
@@ -23,6 +25,28 @@ const variant = (driver: string, assertionId: number, transcriptExists = true) =
   assertionName: `assert${assertionId}`,
   transcriptExists,
 });
+
+const facts = (driver: string, overrides: Partial<ProviderFacts> = {}): ProviderFacts => ({
+  driver,
+  displayName: driver,
+  bundled: false,
+  snapshot: {},
+  allowsRollback: true,
+  hasAuthController: false,
+  listsSkills: false,
+  investigatesCheckout: false,
+  keepsViewedSessions: false,
+  importsSessions: false,
+  discoversMcpServers: false,
+  classifiesUsageLimits: false,
+  readsUsageHistory: false,
+  respectsUsagePermission: null,
+  generatesText: true,
+  textGenerationReadsOptions: null,
+  textGenerationNote: null,
+  ...overrides,
+});
+const providers = ["hermes", "codex", "claudeAgent", "antigravity"].map((driver) => facts(driver));
 
 const inventory: Inventory = {
   scenarios: [
@@ -39,6 +63,7 @@ const inventory: Inventory = {
     { name: "orphan", variants: [variant("cursor", 1), variant("hermes", 1)] },
   ],
   capabilities: {},
+  providers,
 };
 
 const replay = new Map([
@@ -144,6 +169,58 @@ describe("capabilities", () => {
   });
 });
 
+describe("features", () => {
+  const cells = (matrix: ReturnType<typeof buildFeatureMatrix>, id: string) =>
+    matrix.features.find((feature) => feature.id === id)!.cells;
+
+  it("scores what a reference has, and leaves n/a and unknown out", () => {
+    const matrix = buildFeatureMatrix([
+      facts("kiro", { listsSkills: true, importsSessions: true }),
+      facts("hermes", { snapshot: { supportsConversationRollback: false } }),
+      facts("codex", { listsSkills: true, textGenerationReadsOptions: true }),
+      facts("claudeAgent"),
+      facts("antigravity"),
+    ]);
+    assert.deepEqual(
+      matrix.providers.map((provider) => provider.driver),
+      ["claudeAgent", "codex", "antigravity", "hermes", "kiro"],
+    );
+    assert.equal(cells(matrix, "textGenerationOptions").hermes?.status, "unknown");
+    assert.equal(cells(matrix, "usagePermission").hermes?.status, "na");
+    // Only Kiro imports sessions here, so it is shown and not scored.
+    assert.isFalse(matrix.features.find((feature) => feature.id === "sessionImport")?.scored);
+    assert.deepEqual(
+      matrix.gaps.map(({ id, references }) => [id, references]),
+      [
+        ["rewind", ["claudeAgent", "codex", "antigravity"]],
+        ["skills", ["codex"]],
+      ],
+    );
+    // Text generation, out of that plus rewind and skills.
+    assert.equal(matrix.providers.find(({ driver }) => driver === "hermes")?.score, 33.3);
+    assert.deepEqual(matrix.contradictions, [
+      { driver: "hermes", claim: "conversation rollback", actual: true, told: false },
+    ]);
+  });
+
+  it("reports lost cells, features and providers against a baseline", () => {
+    const before = buildFeatureMatrix([
+      ...providers.filter(({ driver }) => driver !== "codex"),
+      facts("codex", { listsSkills: true }),
+      facts("kiro", { listsSkills: true }),
+    ]);
+    const now = buildFeatureMatrix(providers);
+    const after = {
+      ...now,
+      features: now.features.filter((feature) => feature.id !== "sessionImport"),
+    };
+    const lost = featureRegressions(after, before);
+    assert.include(lost, "Skills in the composer, `codex`: yes → no");
+    assert.include(lost, "Skills in the composer, `kiro`: yes → no longer a built-in provider");
+    assert.include(lost, "Imports existing sessions: no longer compared");
+  });
+});
+
 describe("computeProviderMetrics", () => {
   const run = (overrides: Partial<RunRow> & Pick<RunRow, "runId" | "ordinal">): RunRow => ({
     threadId: "t1",
@@ -232,8 +309,23 @@ describe("latency", () => {
   });
 });
 
+describe("reliability", () => {
+  it("counts a scenario that never passes, and ignores single samples", () => {
+    const live = (samples: number, passed: number) => ({
+      samples,
+      passed,
+      assertion: null,
+      failure: null,
+    });
+    assert.equal(
+      reliabilityScore({ live: [live(2, 2), live(2, 0), live(1, 0)], stack: undefined }),
+      50,
+    );
+  });
+});
+
 describe("parseReplayReport", () => {
-  it("reads scenario and driver from the replay test titles", () => {
+  it("reads scenario and driver from the replay test titles, and drops skipped ones", () => {
     const results = parseReplayReport({
       testResults: [
         {
@@ -247,6 +339,10 @@ describe("parseReplayReport", () => {
                 "runs thread_rollback/claudeAgent through OrchestratorV2 using deterministic replay",
               status: "failed",
               failureMessages: ["boom"],
+            },
+            {
+              title: "runs simple/claudeAgent through OrchestratorV2 using deterministic replay",
+              status: "skipped",
             },
             { title: "something else", status: "passed" },
           ],
@@ -264,6 +360,41 @@ describe("parseReplayReport", () => {
 });
 
 describe("buildScorecard", () => {
+  it("does not call an undeclared capability a gap once a scenario at parity shows it", () => {
+    const turns = (declared: boolean) => ({
+      turns: { supportsActiveSteering: declared, supportsQueuedMessages: declared },
+    });
+    const { capabilities } = buildScorecard({
+      manifest: [
+        {
+          name: "shared",
+          facet: "control",
+          hermes: { kind: "applicable" },
+          exercises: ["turns.supportsActiveSteering"],
+        },
+        {
+          name: "own",
+          facet: "control",
+          hermes: { kind: "applicable" },
+          exercises: ["turns.supportsQueuedMessages"],
+        },
+      ],
+      inventory: { ...inventory, capabilities: { hermes: turns(false), codex: turns(true) } },
+      replay,
+      live: [],
+      stack: null,
+      field: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    assert.deepEqual(
+      capabilities.behind.map((gap) => gap.path),
+      ["turns.supportsQueuedMessages"],
+    );
+    assert.deepEqual(capabilities.undeclared, [
+      { path: "turns.supportsActiveSteering", scenario: "shared" },
+    ]);
+  });
+
   it("puts a live pass waiting to be recorded ahead of fixes worth the same", () => {
     const card = buildScorecard({
       manifest: [
@@ -281,6 +412,8 @@ describe("buildScorecard", () => {
     });
     // One live sample says nothing about reliability, so only turns (1/4) is scored.
     assert.deepEqual(card.headline, { parity: 25, facets: ["turns"] });
+    // The feature score has its own field and leaves the headline alone.
+    assert.isNumber(card.features?.providers[0]?.score);
     assert.deepEqual(card.claudeParity, { passed: 1, covered: 2 });
     assert.deepEqual(
       card.nextSteps.map((step) => step.scenario),

@@ -30,6 +30,7 @@ import { ActionRow, Note, SettingsPage } from "../settings/controls.tsx";
 import {
   DisclosureButton,
   HermesCard,
+  HermesEmptyMessage,
   type HermesTabProps,
   ToneChip,
   useOpenIds,
@@ -85,11 +86,11 @@ export function HermesTasksTab({ environmentId, offline }: HermesTabProps) {
             detail="Reading Hermes's scheduled work…"
           />
         ) : emptyState !== null ? (
-          <ListMessage
+          <HermesEmptyMessage
             key="empty"
+            environmentId={environmentId}
             icon="clock"
-            title={emptyState.title}
-            detail={emptyState.description}
+            state={emptyState}
           />
         ) : null}
         {jobs.map((job) => {

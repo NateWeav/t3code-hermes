@@ -28,7 +28,13 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { Note, SettingsPage } from "../settings/controls.tsx";
-import { HermesCard, type HermesTabProps, SectionHeading, ToneChip } from "./parts.tsx";
+import {
+  HermesCard,
+  HermesEmptyMessage,
+  type HermesTabProps,
+  SectionHeading,
+  ToneChip,
+} from "./parts.tsx";
 
 const NO_SKILLS: ReadonlyArray<HermesSkill> = [];
 
@@ -123,11 +129,11 @@ export function HermesSkillsTab({ environmentId, offline }: HermesTabProps) {
             />
           )
         ) : emptyState !== null ? (
-          <ListMessage
+          <HermesEmptyMessage
             key="empty"
+            environmentId={environmentId}
             icon="book"
-            title={emptyState.title}
-            detail={emptyState.description}
+            state={emptyState}
           />
         ) : rows.length === 0 ? (
           <ListMessage key="no-match" icon="book" title="No skills match these filters" />

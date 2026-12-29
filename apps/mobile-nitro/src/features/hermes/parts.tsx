@@ -1,17 +1,54 @@
-import type { HermesCronStatusTone } from "@t3tools/client-runtime/state/hermes-cron";
+import type {
+  HermesCronEmptyState,
+  HermesCronStatusTone,
+} from "@t3tools/client-runtime/state/hermes-cron";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { msg } from "gt-i18n";
 import { type ReactNode, useCallback, useState } from "react";
 import { Platform } from "nitro-ui-core";
+import { useNavigation } from "nitro-ui-navigation";
+import type { StackNavigationProp } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
+import { useMessages } from "../../i18n/messages.ts";
+import type { SettingsRoutes } from "../../routes.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { colorWithAlpha, type Theme, useTheme } from "../../ui/theme.ts";
+import { ListMessage } from "../forge/ForgeUI.tsx";
 
 export interface HermesTabProps {
   readonly environmentId: EnvironmentId;
   /** Shown instead of the tab's own loading and error states while its environment is away. */
   readonly offline: ReactNode | null;
+}
+
+/** Why a tab has nothing to list, with the way to Hermes's own page when that is the next step. */
+export function HermesEmptyMessage(props: {
+  readonly environmentId: EnvironmentId;
+  readonly icon: string;
+  readonly state: HermesCronEmptyState;
+}) {
+  const m = useMessages();
+  const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
+  return (
+    <ListMessage
+      icon={props.icon}
+      title={props.state.title}
+      detail={props.state.description}
+      {...(props.state.opensHermesSettings
+        ? {
+            actionLabel: m(msg("Open Hermes settings")),
+            onAction: () =>
+              navigation.push("Provider", {
+                environmentId: props.environmentId,
+                instanceId: ProviderInstanceId.make("hermes"),
+              }),
+          }
+        : {})}
+    />
+  );
 }
 
 /** One item of a Hermes list, on the settings pages' grouped card. */

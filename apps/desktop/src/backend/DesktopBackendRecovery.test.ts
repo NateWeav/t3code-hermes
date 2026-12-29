@@ -27,7 +27,6 @@ const childCode = `
     listener.listen(0, "127.0.0.1", () => process.send(listener.address().port));
     setTimeout(() => listener.close(), 30_000).unref();
   });
-  process.send("running");
 `;
 
 const launcherCode = `

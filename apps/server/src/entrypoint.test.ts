@@ -114,7 +114,7 @@ describe("t3 CLI", () => {
     const result = NodeChildProcess.spawnSync(
       process.execPath,
       [binPath, "thread", "list", "--json", "--base-dir", makeTempDir()],
-      { encoding: "utf8", env: { ...process.env, T3CODE_PORT: "not-a-port" } },
+      { encoding: "utf8", env: { ...process.env, T3HERMES_PORT: "not-a-port" } },
     );
 
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(1);

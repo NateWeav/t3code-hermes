@@ -224,6 +224,15 @@ describe("handing a machine the shared server", () => {
     }
   });
 
+  it("takes no key for a loopback address that several machines would each read as their own", () => {
+    const own = { ...bare, hasServer: true, serverUrl: "http://127.0.0.1:8888" };
+    expect(planHindsightKey([own], [own], null).server).toBe("http://127.0.0.1:8888");
+    expect(planHindsightKey([own, own], [own, own], null).server).toBeNull();
+    expect(planHindsightKey([own, own], [own, own], own.serverUrl).server).toBeNull();
+    // Nor is one machine's loopback handed to a machine without a server.
+    expect(planHindsightKey([bare], [own, bare], null).server).toBeNull();
+  });
+
   it("sends a key to the machines it can change, not to a read-only one listed first", () => {
     const readOnly = { ...bare, hasServer: true, serverUrl: "http://a:8888" };
     const inheriting = { ...bare, hasServer: true, serverUrl: "http://b:8888" };

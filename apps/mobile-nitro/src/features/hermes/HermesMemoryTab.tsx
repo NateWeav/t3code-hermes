@@ -73,7 +73,7 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
   const available = unavailable === null && hindsight.error === null;
   const empty = describeHindsightEmptyList(page.submittedQuery);
   // The search field floats over the whole page, so what it finds has to lead the page.
-  const recalling = page.submittedQuery !== "";
+  const recalling = page.submittedQuery !== "" && page.status?.availability !== "notConfigured";
   const noteLength = note?.trim().length ?? 0;
 
   const retain = async () => {

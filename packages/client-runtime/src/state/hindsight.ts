@@ -14,6 +14,8 @@ import {
   type HindsightStatus,
 } from "@t3tools/contracts/hindsight";
 import type { HindsightSettings } from "@t3tools/contracts/settings";
+import { isLoopbackHost } from "@t3tools/shared/preview";
+import { parseUrl } from "@t3tools/shared/url";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { msg } from "gt-i18n";
@@ -518,6 +520,19 @@ export function isOnHindsightServer(
   );
 }
 
+const LOOPBACK_KEY_NOTE =
+  "This address is a different server on each machine. Set the key in each environment's Memory settings";
+
+/** Whether `url` names one server for every machine a key for it would go to: loopback never does. */
+function isOneHindsightServer(url: string, writable: ReadonlyArray<HindsightHandoffMachine>) {
+  if (!isLoopbackHost(parseUrl(url.trim())?.hostname ?? "")) return true;
+  const takers = writable.filter(
+    (machine) =>
+      isOnHindsightServer(machine, url) || (machine.enabled && machine.hasServer === false),
+  );
+  return takers.length === 1 && isOnHindsightServer(takers[0]!, url);
+}
+
 /**
  * The one server a key entered now is for, or null with what to do first. Never a guess: with
  * machines on different servers, or an address typed but not saved, no key may be saved.
@@ -530,9 +545,12 @@ export function planHindsightKey(
 ): { readonly server: string | null; readonly note: string } {
   const typed = typedUrl?.trim();
   if (typed) {
-    return writable.every((machine) => isOnHindsightServer(machine, typed))
+    if (!writable.every((machine) => isOnHindsightServer(machine, typed))) {
+      return { server: null, note: "Save the server first" };
+    }
+    return isOneHindsightServer(typed, writable)
       ? { server: typed, note: `For ${typed}` }
-      : { server: null, note: "Save the server first" };
+      : { server: null, note: LOOPBACK_KEY_NOTE };
   }
   if (typed === "" && writable.some((machine) => machine.savedUrl !== "")) {
     return { server: null, note: "Enter the server this key is for first" };
@@ -551,6 +569,9 @@ export function planHindsightKey(
   }
   const [server] = servers.values();
   if (server === undefined) return { server: null, note: "Enter a server first" };
+  if (servers.size === 1 && !isOneHindsightServer(server, writable)) {
+    return { server: null, note: LOOPBACK_KEY_NOTE };
+  }
   return servers.size === 1
     ? { server, note: `For ${server}` }
     : {

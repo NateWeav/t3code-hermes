@@ -21,12 +21,12 @@ const loadNative = () =>
 
 const childCode = `
   import { createServer } from "node:net";
+  process.send("up");
   process.once("message", () => {
     const listener = createServer();
     listener.listen(0, "127.0.0.1", () => process.send(listener.address().port));
     setTimeout(() => listener.close(), 30_000).unref();
   });
-  process.send("running");
 `;
 
 const launcherCode = `
@@ -46,8 +46,8 @@ const launcherCode = `
     stdio: ["ignore", "ignore", "inherit", "ipc"],
     detached: true,
   });
-  // A cached vp run task starts children through a tracing helper, so at "spawn" the
-  // executable may not be Node yet. The backend's own code only runs once it is.
+  // Vite+ file tracking runs children through its loader, which shows as the
+  // executable for a moment after "spawn"; the backend's first message comes from node.
   await once(backend, "message");
   const record = await recovery.track(backend.pid);
   if (!record) throw new Error("Backend fixture was not recorded");

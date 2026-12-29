@@ -82,7 +82,8 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           git init -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          fetch() { git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
+          # A hung HTTPS fetch otherwise consumes the whole job without reaching the retries.
+          fetch() { timeout -k 5 45 git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
           fetch || { sleep 5 && fetch; } || { sleep 10 && fetch; }
           git sparse-checkout set --no-cone --stdin <<< "$SPARSE_PATTERNS"
           git -c checkout.workers=0 checkout --detach FETCH_HEAD
@@ -400,16 +401,14 @@ jobs:
         run: *shallow_checkout
 
       - uses: ./.github/actions/setup-apt-mirrors
-        if: >-
+        if: &test_desktop >-
           needs.changes.outputs.test_packages == '' ||
           contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
 
       # The desktop tests compile the browser secret helper. The install runs in
       # the background while Vite+ installs; the step before the tests waits for it.
       - name: Start installing browser secret helper build libraries
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         run: |
           # Fetch only the indexes these main and universe packages need. The full set is ~42 MB,
           # which a slow mirror can stretch past the wait below.
@@ -437,18 +436,14 @@ jobs:
       # electron's install.js (run by ensure:electron) reads this cache before it
       # downloads from GitHub. The key changes only with the Electron version.
       - name: Restore Electron download
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
 
       - name: Ensure Electron runtime is installed
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         run: vp run --filter @t3tools/desktop ensure:electron
 
       - name: Test preview artifact validation
@@ -460,9 +455,7 @@ jobs:
         run: node --test .github/scripts/*.test.mjs .github/scripts/*.test.cjs
 
       - name: Finish installing browser secret helper build libraries
-        if: >-
-          needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+        if: *test_desktop
         timeout-minutes: 5
         run: |
           # Give up before the step timeout so a stuck install still prints its log.
@@ -490,7 +483,8 @@ jobs:
           fi
           # The runner's trace writer can crash on surrogate pairs in test output.
           # --passWithNoTests lets packages with fewer files than shards pass empty.
-          vp run --parallel --concurrency-limit 4 "${filters[@]}" test \
+          # With TEST_PACKAGES set, mobile's test task only starts dependencies, which drop --shard.
+          env -u TEST_PACKAGES vp run --parallel --concurrency-limit 4 "${filters[@]}" test \
             --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests 2>&1 | python3 -u -c '
           import sys
           for line in sys.stdin:
@@ -508,7 +502,7 @@ jobs:
       # It also runs after a failed suite: a budget regression must still publish its numbers.
       - name: Measure client wire benchmark
         if: >-
-          !cancelled() &&
+          !cancelled() && matrix.shard == 1 &&
           (needs.changes.outputs.test_packages == '' ||
           contains(needs.changes.outputs.test_packages, '@t3tools/client-runtime'))
         working-directory: packages/client-runtime
@@ -519,7 +513,7 @@ jobs:
 
       - name: Detect client wire benchmark report
         id: client_wire_benchmark
-        if: always()
+        if: always() && matrix.shard == 1
         run: |
           if test -f "${{ runner.temp }}/client-wire-benchmark.json"; then
             echo "present=true" >> "$GITHUB_OUTPUT"

@@ -16,6 +16,9 @@ the surface's header, or select an issue.
    address as the environment's server reaches it (for example `http://192.168.1.20:3100`) and
    the key. The **Connection** row confirms the company and says whether the key is read-only.
 
+The key belongs to that address. Changing the address removes it, so enter the new one's key
+afterwards.
+
 You can also ask an agent to connect Paperclip for you. It asks for the key in a private card in
 the thread, so the key is never shown to the agent or kept in the conversation.
 

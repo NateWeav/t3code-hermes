@@ -956,6 +956,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.notInclude(forClient.integrations.paperclip.apiKey ?? "", "pcp-secret");
       assert.isAbove((forClient.integrations.paperclip.apiKey ?? "").length, 0);
 
+      // A saved key goes only to the address it was saved for; one saved first waits for its address.
+      const save = (paperclip: { baseUrl?: string; apiKey?: string }) =>
+        serverSettings
+          .updateSettings({ integrations: { paperclip } })
+          .pipe(Effect.map((settings) => settings.integrations.paperclip.apiKey));
+      assert.equal(yield* save({ baseUrl: "http://127.0.0.1:3100/" }), "pcp-secret");
+      assert.equal(yield* save({ baseUrl: "http://b.test" }), undefined);
+      yield* save({ baseUrl: "" });
+      yield* save({ apiKey: "b-key" });
+      assert.equal(yield* save({ baseUrl: "http://b.test" }), "b-key");
+
       const cleared = yield* serverSettings.updateSettings({
         integrations: { paperclip: { apiKey: "" } },
       });

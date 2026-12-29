@@ -397,6 +397,7 @@ export function withoutRedirectedSecrets(
   };
   const { hindsight } = next.integrations;
   const savedHindsight = current.integrations.hindsight;
+  const savedPaperclip = current.integrations.paperclip;
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
   const x86simHosts = new Map(current.x86simDeviceHosts.map((host) => [host.id, host]));
   return {
@@ -448,6 +449,13 @@ export function withoutRedirectedSecrets(
         kept(hindsight.apiKey, savedHindsight.apiKey)
           ? { ...hindsight, apiKey: "" }
           : hindsight,
+      // A key saved before any address was never bound to one, so it stays for the first.
+      paperclip: rebound(
+        next.integrations.paperclip,
+        savedPaperclip.baseUrl ? savedPaperclip : null,
+        "apiKey",
+        "baseUrl",
+      ),
     },
   };
 }

@@ -22,9 +22,9 @@ const makeFixture = Effect.gen(function* () {
       `${directory}/SKILL.md`,
       `---\nname: ${name}\ndescription: From ${directory}\n${extra}---\nBODY of ${name}\n`,
     );
-  const list = (home: string, cwd: string | null = null) =>
+  const list = (home: string | null, cwd: string | null = null) =>
     readHermesComposerSkills({
-      environment: { HOME: root, HERMES_HOME: path.join(root, home) },
+      environment: { HOME: root, ...(home === null ? {} : { HERMES_HOME: path.join(root, home) }) },
       cwd: cwd === null ? null : path.join(root, cwd),
     }).pipe(Effect.provideService(HostProcess.Platform, "linux"));
   return { write, skill, list };
@@ -97,6 +97,11 @@ it.layer(NodeServices.layer)("Hermes composer skills", (it) => {
         ["only-b", "only-b", "From b/skills/only-b"],
       ]);
       expect(yield* list("missing")).toEqual([]);
+      // An account separated by HOME alone.
+      yield* skill(".hermes/skills/home-only", "home-only");
+      expect(picks(yield* list(null))).toEqual([
+        ["home-only", "home-only", "From .hermes/skills/home-only"],
+      ]);
     }).pipe(Effect.scoped),
   );
 });

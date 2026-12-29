@@ -1,7 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Resolves skill roots with the Node APIs the skill reader uses.
 /** The skills one Hermes session can load, and how a message asks Hermes to load them. */
 import * as NodeFSP from "node:fs/promises";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
@@ -11,7 +10,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import { parse as parseYaml } from "yaml";
 
-import { resolveHermesHome } from "./hermesCronState.ts";
+import { hermesUserHome, resolveHermesHome } from "./hermesCronState.ts";
 import { readHermesConfigSync } from "./hermesReasoningConfig.ts";
 import { readHermesSkillHeaders } from "./hermesSkillsState.ts";
 
@@ -94,8 +93,8 @@ async function readSkills(
   cwd: string | null,
   platform: NodeJS.Platform,
 ): Promise<ReadonlyArray<HermesComposerSkill>> {
-  const home = resolveHermesHome(environment);
-  const userHome = environment.HOME?.trim() || NodeOS.homedir();
+  const userHome = hermesUserHome(environment);
+  const home = resolveHermesHome(environment, userHome);
   const config = record(record(readHermesConfigSync(NodePath.join(home, "config.yaml")))["skills"]);
   const configuredDirectory = (entry: string) =>
     NodePath.resolve(

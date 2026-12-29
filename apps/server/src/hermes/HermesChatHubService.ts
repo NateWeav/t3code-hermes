@@ -65,6 +65,7 @@ import {
   fnv1a,
   makeHermesHubLinksTailer,
   type EffectiveHermesChatLink,
+  type HermesHubLinksTail,
   type HermesHubLinksTailer,
 } from "./hermesChatHubs.ts";
 
@@ -91,10 +92,15 @@ const PersistedDetached = Schema.Struct({
   threadId: Schema.String,
   sessionKey: Schema.String,
 });
+const PersistedTailCursor = Schema.Struct({
+  offset: Schema.Number,
+  prefixHash: Schema.String,
+});
 const PersistedState = Schema.Struct({
   version: Schema.Literal(1),
   links: Schema.Array(PersistedLink),
   detached: Schema.optional(Schema.Array(PersistedDetached)),
+  tailCursors: Schema.optional(Schema.Record(Schema.String, PersistedTailCursor)),
 });
 const PersistedStateJson = Schema.fromJsonString(PersistedState);
 const decodePersistedState = Schema.decodeUnknownEffect(PersistedStateJson);
@@ -237,6 +243,8 @@ const make = Effect.gen(function* () {
    * thread holds it as detached.
    */
   let detachedLinks = new Map<string, DetachedLink>();
+  /** Cursors already read from each `<hermesHome>/t3-hub-links.jsonl`, keyed by resolved path. */
+  const tailCursors = new Map<string, { readonly offset: number; readonly prefixHash: string }>();
   /** Whether links-file changes still need saving. */
   let linksUnsaved = false;
   /** Cards each thread already holds: item id → activity key. Seeded from the projection. */
@@ -262,6 +270,13 @@ const make = Effect.gen(function* () {
       if (!threadId || !sessionKey) continue;
       const detached = { threadId: ThreadId.make(threadId), sessionKey };
       detachedLinks.set(linkKey(detached.threadId, sessionKey), detached);
+    }
+    for (const [filePath, cursor] of Object.entries(decoded.value.tailCursors ?? {})) {
+      const normalized = filePath.trim();
+      const prefixHash = cursor.prefixHash.trim();
+      if (!normalized || !prefixHash || !Number.isSafeInteger(cursor.offset) || cursor.offset <= 0)
+        continue;
+      tailCursors.set(path.resolve(normalized), { offset: cursor.offset, prefixHash });
     }
   });
   yield* restorePersistedLinks;
@@ -293,11 +308,19 @@ const make = Effect.gen(function* () {
   const saveLinks = Effect.fn("HermesChatHubService.saveLinks")(function* (
     manual: ReadonlyMap<string, ManualLink>,
     detached: ReadonlyMap<string, DetachedLink>,
+    cursors: ReadonlyMap<string, { readonly offset: number; readonly prefixHash: string }>,
   ) {
     const contents = yield* encodePersistedState({
       version: 1,
       links: [...manual.values()],
       detached: [...detached.values()],
+      ...(cursors.size > 0
+        ? {
+            tailCursors: Object.fromEntries(
+              [...cursors].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+            ),
+          }
+        : {}),
     });
     yield* writeFileStringAtomically({ filePath: statePath, contents: `${contents}\n` }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
@@ -317,12 +340,13 @@ const make = Effect.gen(function* () {
         const manual = new Map(manualLinks);
         const detached = new Map(detachedLinks);
         yield* change(manual, detached);
-        yield* saveLinks(manual, detached).pipe(
+        yield* saveLinks(manual, detached, tailCursors).pipe(
           Effect.mapError((cause) => new HermesChatLinkSaveError({ cause })),
           Effect.tap(() =>
             Effect.sync(() => {
               manualLinks = manual;
               detachedLinks = detached;
+              linksUnsaved = false;
             }),
           ),
           Effect.uninterruptible,
@@ -575,15 +599,19 @@ const make = Effect.gen(function* () {
       Effect.asVoid,
     );
 
-  // One tailer per links file, so a moved HERMES_HOME starts a fresh offset.
+  // One tailer per links file, seeded from persisted cursors so restarts and
+  // HERMES_HOME switches do not replay already-processed lines.
   let tailerState: { readonly filePath: string; readonly tailer: HermesHubLinksTailer } | null =
     null;
   const linksTailer = (home: string) => {
-    const filePath = path.join(home, LINKS_FILENAME);
+    const filePath = path.resolve(home, LINKS_FILENAME);
     if (tailerState?.filePath !== filePath) {
-      tailerState = { filePath, tailer: makeHermesHubLinksTailer(filePath) };
+      tailerState = {
+        filePath,
+        tailer: makeHermesHubLinksTailer(filePath, tailCursors.get(filePath)),
+      };
     }
-    return tailerState.tailer;
+    return tailerState;
   };
 
   /**
@@ -636,11 +664,25 @@ const make = Effect.gen(function* () {
     // the hub must exist and have a thread, and for links the conversation
     // must sit in the window with a channel the hub names.
     // With no hub the file is left unread, so its lines wait for one.
-    const tail = hubSettings.length === 0 ? { lines: [], skipped: 0 } : linksTailer(home).read();
-    if (tail.skipped > 0) {
-      yield* Effect.logWarning("Hermes hub links file had unreadable lines").pipe(
-        Effect.annotateLogs({ filePath: path.join(home, LINKS_FILENAME), skipped: tail.skipped }),
-      );
+    let tail: HermesHubLinksTail = { lines: [], skipped: 0 };
+    if (hubSettings.length > 0) {
+      const { filePath, tailer } = linksTailer(home);
+      const previous = tailer.cursor();
+      tail = tailer.read();
+      const next = tailer.cursor();
+      if (next.offset !== previous.offset || next.prefixHash !== previous.prefixHash) {
+        if (next.offset > 0 && next.prefixHash !== null) {
+          tailCursors.set(filePath, { offset: next.offset, prefixHash: next.prefixHash });
+        } else {
+          tailCursors.delete(filePath);
+        }
+        linksUnsaved = true;
+      }
+      if (tail.skipped > 0) {
+        yield* Effect.logWarning("Hermes hub links file had unreadable lines").pipe(
+          Effect.annotateLogs({ filePath, skipped: tail.skipped }),
+        );
+      }
     }
     const ignore = (sessionKey: string, hub: string, reason: string) =>
       Effect.logWarning("Hermes hub link line ignored").pipe(
@@ -686,7 +728,7 @@ const make = Effect.gen(function* () {
     }
     if (linksUnsaved) {
       // Nobody waits on these lines, so they apply now and the save is retried next pass.
-      yield* saveLinks(manualLinks, detachedLinks).pipe(
+      yield* saveLinks(manualLinks, detachedLinks, tailCursors).pipe(
         Effect.tap(() =>
           Effect.sync(() => {
             linksUnsaved = false;

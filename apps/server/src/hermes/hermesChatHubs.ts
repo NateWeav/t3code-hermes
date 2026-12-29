@@ -5,6 +5,7 @@
  * and tailing the gateway's `<hermesHome>/t3-hub-links.jsonl`. The tailer keeps its own byte offset
  * and ignores a trailing line without a newline.
  */
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
 import * as Option from "effect/Option";
@@ -14,6 +15,8 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /** One complete links-file line the gateway cannot have written whole. */
 const MAX_LINK_LINE_BYTES = 16 * 1024;
+/** Chunk size when hashing the consumed prefix `0..offset` to detect rewrites. */
+const HASH_CHUNK_BYTES = 64 * 1024;
 
 /**
  * The hub settings this module reasons about: the same fields
@@ -147,42 +150,77 @@ export interface HermesHubLinksTail {
   readonly skipped: number;
 }
 
+export interface HermesHubLinksCursor {
+  readonly offset: number;
+  /** SHA-256 hex digest of bytes `0..offset`; null at offset 0. */
+  readonly prefixHash: string | null;
+}
+
 export interface HermesHubLinksTailer {
   /** New complete lines since the last read, and how many were skipped. */
   readonly read: () => HermesHubLinksTail;
+  /** Current persisted cursor in the links file. */
+  readonly cursor: () => HermesHubLinksCursor;
+}
+
+function readPrefixHash(handle: number, offset: number): string | null {
+  if (offset <= 0) return null;
+  const hash = NodeCrypto.createHash("sha256");
+  const chunk = Buffer.allocUnsafe(Math.min(offset, HASH_CHUNK_BYTES));
+  let position = 0;
+  while (position < offset) {
+    const want = Math.min(chunk.length, offset - position);
+    const bytesRead = NodeFS.readSync(handle, chunk, 0, want, position);
+    if (bytesRead === 0) return null;
+    hash.update(bytesRead === chunk.length ? chunk : chunk.subarray(0, bytesRead));
+    position += bytesRead;
+  }
+  return hash.digest("hex");
 }
 
 /**
- * Tails the gateway's links file by byte offset. Rotation (a file that shrank)
- * resets to the start; a trailing line without its newline is held back until
- * the gateway finishes it, and malformed or oversized lines are skipped, not
- * fatal: one bad line must not hide the rest of the file.
+ * Tails the gateway's links file by byte offset and consumed-prefix hash. Resets
+ * on rotation (shorter file or changed prefix), holds back incomplete trailing
+ * lines, and skips malformed or oversized lines.
  */
-export function makeHermesHubLinksTailer(filePath: string): HermesHubLinksTailer {
-  let offset = 0;
+export function makeHermesHubLinksTailer(
+  filePath: string,
+  initialCursor?: HermesHubLinksCursor,
+): HermesHubLinksTailer {
+  const validInitial =
+    initialCursor !== undefined &&
+    Number.isSafeInteger(initialCursor.offset) &&
+    initialCursor.offset > 0 &&
+    initialCursor.prefixHash !== null &&
+    initialCursor.prefixHash.length > 0;
+  let offset = validInitial ? initialCursor.offset : 0;
+  let prefixHash: string | null = validInitial ? initialCursor.prefixHash : null;
+
   const read = (): HermesHubLinksTail => {
-    let size: number;
-    try {
-      size = NodeFS.statSync(filePath).size;
-    } catch {
-      return { lines: [], skipped: 0 };
-    }
-    if (size < offset) offset = 0;
-    if (size === offset) return { lines: [], skipped: 0 };
     let bytes: Buffer;
+    let complete = -1;
+    let nextPrefixHash: string | null = null;
     try {
       const handle = NodeFS.openSync(filePath, "r");
       try {
-        bytes = Buffer.alloc(size - offset);
-        NodeFS.readSync(handle, bytes, 0, bytes.length, offset);
+        const size = NodeFS.fstatSync(handle).size;
+        if (offset > 0 && (size < offset || readPrefixHash(handle, offset) !== prefixHash)) {
+          offset = 0;
+          prefixHash = null;
+        }
+        if (size <= offset) return { lines: [], skipped: 0 };
+        const raw = Buffer.alloc(size - offset);
+        const bytesRead = NodeFS.readSync(handle, raw, 0, raw.length, offset);
+        bytes = raw.subarray(0, bytesRead);
+        complete = bytes.lastIndexOf(0x0a);
+        if (complete === -1) return { lines: [], skipped: 0 };
+        nextPrefixHash = readPrefixHash(handle, offset + complete + 1);
       } finally {
         NodeFS.closeSync(handle);
       }
     } catch {
       return { lines: [], skipped: 0 };
     }
-    const complete = bytes.lastIndexOf(0x0a);
-    if (complete === -1) return { lines: [], skipped: 0 };
     const lines: HermesHubLinkLine[] = [];
     let skipped = 0;
     let start = 0;
@@ -221,10 +259,16 @@ export function makeHermesHubLinksTailer(filePath: string): HermesHubLinksTailer
         action: value.action ?? "link",
       });
     }
-    offset += complete + 1;
+    if (nextPrefixHash === null) {
+      offset = 0;
+      prefixHash = null;
+    } else {
+      offset += complete + 1;
+      prefixHash = nextPrefixHash;
+    }
     return { lines, skipped };
   };
-  return { read };
+  return { read, cursor: () => ({ offset, prefixHash }) };
 }
 
 /** FNV-1a over UTF-8 bytes, as a short hex string for ids that change with text. */

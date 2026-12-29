@@ -140,6 +140,13 @@ describe("makeHermesHubLinksTailer", () => {
 
       file.append("\n");
       expect(tailer.read().lines.map((line) => line.sessionKey)).toEqual(["k3"]);
+
+      // A new tailer starting from the persisted cursor reads only lines appended after it.
+      const resumed = makeHermesHubLinksTailer(file.filePath, tailer.cursor());
+      expect(resumed.read()).toEqual({ lines: [], skipped: 0 });
+      file.append(`${JSON.stringify({ sessionKey: "k4", hub: "gaming" })}\n`);
+      expect(resumed.read().lines.map((line) => line.sessionKey)).toEqual(["k4"]);
+      expect(resumed.cursor().offset).toBeGreaterThan(tailer.cursor().offset);
     } finally {
       file.cleanup();
     }
@@ -174,8 +181,52 @@ describe("makeHermesHubLinksTailer", () => {
       );
       expect(tailer.read().skipped).toBe(4); // malformed, but the offset advanced
       // Rotation: the gateway truncated and rewrote the file smaller.
-      file.replace(`${JSON.stringify({ sessionKey: "k-new", hub: "gaming" })}\n`);
+      const rotatedLine = `${JSON.stringify({ sessionKey: "k-new", hub: "gaming" })}\n`;
+      file.replace(rotatedLine);
       expect(tailer.read().lines.map((line) => line.sessionKey)).toEqual(["k-new"]);
+      expect(tailer.cursor().offset).toBe(Buffer.byteLength(rotatedLine));
+
+      // Rotation while down where the replacement file exceeds the persisted offset.
+      const saved = tailer.cursor();
+      const largerReplacement =
+        `${JSON.stringify({ sessionKey: "k-rot-1", hub: "gaming" })}\n` +
+        `${JSON.stringify({ sessionKey: "k-rot-2", hub: "gaming" })}\n`;
+      expect(Buffer.byteLength(largerReplacement)).toBeGreaterThan(saved.offset);
+      file.replace(largerReplacement);
+      const afterRestart = makeHermesHubLinksTailer(file.filePath, saved);
+      expect(afterRestart.read().lines.map((line) => line.sessionKey)).toEqual([
+        "k-rot-1",
+        "k-rot-2",
+      ]);
+      expect(afterRestart.cursor().offset).toBe(Buffer.byteLength(largerReplacement));
+
+      // Rewrite preserving >512 leading bytes while changing content before the persisted offset.
+      const sharedHead = Array.from(
+        { length: 16 },
+        (_, i) => `${JSON.stringify({ sessionKey: `k-head-${i}`, hub: "gaming" })}\n`,
+      ).join("");
+      expect(Buffer.byteLength(sharedHead)).toBeGreaterThan(512);
+      file.replace(`${sharedHead}${JSON.stringify({ sessionKey: "k-old-tail", hub: "gaming" })}\n`);
+      const beforeRewrite = makeHermesHubLinksTailer(file.filePath);
+      expect(beforeRewrite.read().lines.at(-1)?.sessionKey).toBe("k-old-tail");
+      const savedLong = beforeRewrite.cursor();
+      const rewrittenLong =
+        `${sharedHead}${JSON.stringify({ sessionKey: "k-new-tail-1", hub: "gaming" })}\n` +
+        `${JSON.stringify({ sessionKey: "k-new-tail-2", hub: "gaming" })}\n`;
+      expect(Buffer.byteLength(rewrittenLong)).toBeGreaterThan(savedLong.offset);
+      file.replace(rewrittenLong);
+      const afterRewrite = makeHermesHubLinksTailer(file.filePath, savedLong);
+      expect(
+        afterRewrite
+          .read()
+          .lines.slice(-2)
+          .map((line) => line.sessionKey),
+      ).toEqual(["k-new-tail-1", "k-new-tail-2"]);
+
+      // Truncating to empty resets the cursor to 0.
+      file.replace("");
+      expect(afterRewrite.read()).toEqual({ lines: [], skipped: 0 });
+      expect(afterRewrite.cursor()).toEqual({ offset: 0, prefixHash: null });
     } finally {
       file.cleanup();
     }

@@ -1922,6 +1922,9 @@ const openSteeringTurn = (steered: boolean | undefined) =>
       `#!/bin/sh\nexec '${process.execPath}' '${mockAgentPath}' "$@"\n`,
     );
     yield* fileSystem.chmod(binaryPath, 0o755);
+    const skill = path.join(dir, "skills", "deploy");
+    yield* fileSystem.makeDirectory(skill, { recursive: true });
+    yield* fileSystem.writeFileString(path.join(skill, "SKILL.md"), "---\nname: deploy\n---\n");
     const settings = hermesSettings(binaryPath);
     const environment = { ...process.env, HERMES_HOME: dir, T3_ACP_MODEL_IDS: "hermes-4:Hermes 4" };
     const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -2009,7 +2012,11 @@ const openSteeringTurn = (steered: boolean | undefined) =>
       runId: turn.runId,
       providerThread,
       providerTurnId: started.value.providerTurn.id,
-      message: { ...turn.message, messageId: MessageId.make("message:steer"), text: "also this" },
+      message: {
+        ...turn.message,
+        messageId: MessageId.make("message:steer"),
+        text: "also $deploy",
+      },
     });
     return { session, steer, steers, settle };
   });
@@ -2022,7 +2029,12 @@ describe.skipIf(windowsHost)("Hermes active steering", () => {
       assert.isFalse(session.providerSession.capabilities.turns.activeSteeringAcceptsAttachments);
       // Accepted while the prompt still runs: there is no delivery report to wait for.
       yield* steer;
-      assert.deepEqual(steers, [{ sessionId: "mock-session-1", text: "also this" }]);
+      assert.deepEqual(steers, [
+        {
+          sessionId: "mock-session-1",
+          text: 'also $deploy\n\n[The user invoked a skill in this message. Before doing anything else, call skill_view(name="deploy"), then follow the loaded instructions.]',
+        },
+      ]);
       yield* Deferred.succeed(settle, undefined);
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );

@@ -82,7 +82,10 @@ function parseSkillDocument(markdown: string) {
 }
 
 export function parseSkillFrontmatter(markdown: string, path: string) {
-  const { data } = parseSkillDocument(markdown);
+  return describeSkill(parseSkillDocument(markdown).data, path);
+}
+
+function describeSkill(data: typeof Frontmatter.Type, path: string) {
   return {
     path,
     name: (data.name?.trim() || NodePath.posix.basename(path)).slice(0, 160),
@@ -287,6 +290,30 @@ async function walk(root: string, fileLimit: number, skillsOnly: boolean) {
   return { files: files.sort(), truncated };
 }
 
+/** Name, description, and OS list of every skill below `root`, without the audit and usage files. */
+export async function readHermesSkillHeaders(root: string) {
+  const listing = await walk(root, SKILL_LIMITS.skills, true);
+  const headers: Array<{
+    readonly skill: ReturnType<typeof parseSkillFrontmatter>;
+    readonly platforms: ReadonlyArray<string>;
+  }> = [];
+  let incomplete = false;
+  for (const file of listing.files) {
+    try {
+      if (file === "SKILL.md") continue;
+      const { text } = await readBounded(NodePath.join(root, file), SKILL_LIMITS.headerBytes, root);
+      const { data } = parseSkillDocument(text);
+      headers.push({
+        skill: describeSkill(data, NodePath.posix.dirname(file)),
+        platforms: data.platforms ?? [],
+      });
+    } catch {
+      incomplete = true;
+    }
+  }
+  return { headers, incomplete, files: listing.files.length, truncated: listing.truncated };
+}
+
 export async function readHermesSkills(
   root: string,
 ): Promise<Pick<HermesSkillsSnapshot, "availability" | "detail" | "skills" | "truncated">> {
@@ -316,22 +343,10 @@ export async function readHermesSkills(
     }
   };
   try {
-    const listing = await walk(root, SKILL_LIMITS.skills, true);
-    const parsed: Array<ReturnType<typeof parseSkillFrontmatter>> = [];
-    for (const file of listing.files) {
-      try {
-        if (file === "SKILL.md") continue;
-        parsed.push(
-          parseSkillFrontmatter(
-            (await readBounded(NodePath.join(root, file), SKILL_LIMITS.headerBytes, root)).text,
-            NodePath.posix.dirname(file),
-          ),
-        );
-      } catch {
-        incomplete = true;
-      }
-    }
-    if (parsed.length === 0 && listing.files.length > 0 && incomplete) {
+    const listing = await readHermesSkillHeaders(root);
+    const parsed = listing.headers.map(({ skill }) => skill);
+    incomplete ||= listing.incomplete;
+    if (parsed.length === 0 && listing.files > 0 && incomplete) {
       return {
         availability: "unreadable",
         detail: "No readable skill instructions were found in the Hermes skills directory.",

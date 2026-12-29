@@ -82,6 +82,7 @@ export const providerClients = makeProviderClientRegistry([
       signInArgs: "model",
       documentationUrl: "https://hermesagent.com/docs/getting-started/installation",
     },
+    nativeCommandsShadowSkills: true,
   },
   openCodeClient,
   copilotClient,

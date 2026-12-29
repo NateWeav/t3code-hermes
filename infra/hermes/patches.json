@@ -562,6 +562,11 @@
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
         {
+          "hermesCommit": "4a3640ef0b22d0588f2d5ddf1ba8531f9c6a11e5",
+          "hermesCommitDate": "2026-12-29T17:16:15Z",
+          "file": "acp-subagent-model-continue/4a3640ef0b22.patch"
+        },
+        {
           "hermesCommit": "92c0b28d45e8aaf19737bfe8ae767167efb6cfed",
           "hermesCommitDate": "2026-12-29T01:01:16Z",
           "file": "acp-subagent-model-continue/92c0b28d45e8.patch"

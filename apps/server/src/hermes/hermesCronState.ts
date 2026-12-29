@@ -25,6 +25,7 @@ import {
   resolveProviderInstanceEnabled,
   type ServerSettings,
 } from "@t3tools/contracts/settings";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -54,10 +55,7 @@ export function resolveHermesHome(
   homedir: string = NodeOS.homedir(),
 ): string {
   const configured = environment["HERMES_HOME"]?.trim();
-  if (!configured) return NodePath.join(homedir, ".hermes");
-  if (configured === "~") return homedir;
-  if (configured.startsWith("~/")) return NodePath.join(homedir, configured.slice(2));
-  return configured;
+  return configured ? expandHomePath(configured, homedir) : NodePath.join(homedir, ".hermes");
 }
 
 /**

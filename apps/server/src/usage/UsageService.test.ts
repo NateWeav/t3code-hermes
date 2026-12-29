@@ -848,14 +848,21 @@ describe("UsageService", () => {
       });
       const outputTokens = Effect.fnUntraced(function* (
         instances: Record<string, ReturnType<typeof hermes>>,
+        inheritedWindowsHome?: string,
       ) {
         const service = yield* UsageService.make.pipe(
           Effect.provide(
             layerService({
-              prefix: `usage-hermes-access-${Object.values(instances)
+              prefix: `usage-hermes-access-${inheritedWindowsHome ? "win-" : ""}${Object.values(
+                instances,
+              )
                 .map(({ usageAccess }) => usageAccess)
                 .join("-")}`,
               home,
+              ...(inheritedWindowsHome && {
+                platform: "win32",
+                environment: { HERMES_HOME: inheritedWindowsHome },
+              }),
               settings: {
                 ...settings,
                 providerInstances: { ...settings.providerInstances, ...instances },
@@ -867,6 +874,14 @@ describe("UsageService", () => {
       });
 
       assert.strictEqual(yield* outputTokens({ hermes: hermes("denied") }), 0);
+      assert.strictEqual(yield* outputTokens({ hermes: hermes("allowed") }, "~\\hermes-own"), 100);
+      assert.strictEqual(
+        yield* outputTokens(
+          { hermes: hermes("denied"), root: hermes("allowed", defaultHome) },
+          "~\\hermes/profiles/work",
+        ),
+        1,
+      );
       assert.strictEqual(
         yield* outputTokens({
           hermes: hermes("denied"),

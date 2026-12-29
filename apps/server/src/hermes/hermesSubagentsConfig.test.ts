@@ -127,7 +127,8 @@ describe("makeHermesT3SubagentsSync", () => {
       const shared = yield* withConfig(original);
       const own = yield* withConfig("agent:\n  disabled_toolsets:\n    - delegation\n");
       const path = yield* Path.Path;
-      const userHome = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const fs = yield* FileSystem.FileSystem;
+      const userHome = yield* fs.makeTempDirectoryScoped();
       let runningHome: string | undefined;
       const sync = makeHermesT3SubagentsSync(() => Effect.succeed(runningHome));
       const hermes = (configFile: string, enabled: boolean, t3SubagentsOnly: boolean) => ({
@@ -135,12 +136,12 @@ describe("makeHermesT3SubagentsSync", () => {
         enabled,
         config: { homePath: path.dirname(configFile), t3SubagentsOnly },
       });
-      const inVault = (enabled: boolean) => ({
+      const inVault = (enabled: boolean, name = "HERMES_HOME") => ({
         ...hermes(shared.configFile, enabled, true),
         config: { t3SubagentsOnly: true },
         environment: [
           {
-            name: "HERMES_HOME",
+            name,
             value: { provider: SecretProviderId.make("vault"), reference: "hermes/home" },
             sensitive: true,
           },
@@ -185,6 +186,13 @@ describe("makeHermesT3SubagentsSync", () => {
       assert.strictEqual(yield* extra.read, original);
       yield* apply({ work: inVault(false) });
       assert.strictEqual(yield* shared.read, original);
+
+      runningHome = path.dirname(shared.configFile);
+      yield* apply({ work: inVault(true, "hermes_home") }).pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+      );
+      assert.include(yield* shared.read, "- delegation # managed by T3 Code");
+      assert.isFalse(yield* fs.exists(path.join(userHome, ".hermes", "config.yaml")));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

@@ -125,6 +125,7 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const homeDirectory = yield* HostProcess.HomeDirectory;
+  const windows = (yield* HostProcess.Platform) === "win32";
   const wanted = new Map<string, boolean>();
   for (const [instanceId, instance] of Object.entries(deriveProviderInstanceConfigMap(settings))) {
     if (instance.driver !== "hermes") continue;
@@ -132,7 +133,9 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
     if (Option.isNone(config)) continue;
     const enabled = resolveProviderInstanceEnabled(instance);
     const { environment } = resolveHermesLaunch(config.value, instance.environment, homeDirectory);
-    const home = environment.findLast(({ name }) => name === "HERMES_HOME");
+    const home = environment.findLast(
+      ({ name }) => (windows ? name.toUpperCase() : name) === "HERMES_HOME",
+    );
     let hermesHome: string | undefined;
     if (home === undefined || typeof home.value === "string") {
       secretHomes.delete(instanceId);

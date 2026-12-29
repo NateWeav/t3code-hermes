@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { vi } from "vite-plus/test";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
@@ -139,8 +140,11 @@ it.layer(testLayer)("HermesDriver", (it) => {
       const { continuationKey } = folder.continuationIdentity;
       expect(variable.continuationIdentity.continuationKey).toBe(continuationKey);
       // An account can also be separated by HOME, which moves the default home.
-      const first = yield* create("hermes-first", "", path.join(tempDir, "one"), "HOME");
-      const second = yield* create("hermes-second", "", path.join(tempDir, "two"), "HOME");
+      vi.stubEnv("HERMES_HOME", undefined);
+      const [first, second] = yield* Effect.all([
+        create("hermes-first", "", path.join(tempDir, "one"), "HOME"),
+        create("hermes-second", "", path.join(tempDir, "two"), "HOME"),
+      ]).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
       expect(first.continuationIdentity.continuationKey).not.toBe(
         second.continuationIdentity.continuationKey,
       );

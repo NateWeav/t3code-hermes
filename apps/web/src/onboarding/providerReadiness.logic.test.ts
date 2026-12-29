@@ -82,4 +82,27 @@ describe("resolveOnboardingProviderLoginCommand", () => {
       ),
     ).toBe("& 'C:\\Program Files\\Codex & Tools\\codex.exe' login");
   });
+
+  it("signs a Hermes without credentials in through its own binary", () => {
+    const hermes: ServerProvider = {
+      ...readyCodex,
+      instanceId: ProviderInstanceId.make("hermes"),
+      driver: ProviderDriverKind.make("hermes"),
+      status: "error",
+      auth: { status: "unauthenticated" },
+    };
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      providerInstances: {
+        [hermes.instanceId]: { driver: hermes.driver, config: { binaryPath: "~/my tools/hermes" } },
+      },
+    };
+    const command = (provider: ServerProvider) =>
+      resolveOnboardingProviderLoginCommand(provider, settings, "linux");
+    expect(command(hermes)).toBe("~/'my tools/hermes' model");
+    const signedIn: ServerProvider = { ...hermes, auth: { status: "authenticated" } };
+    expect(command(signedIn)).toBeNull();
+    // Signed in without a model to use, which the same command settles.
+    expect(command({ ...signedIn, status: "warning" })).toBe("~/'my tools/hermes' model");
+  });
 });

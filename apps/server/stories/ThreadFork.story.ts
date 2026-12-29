@@ -68,6 +68,15 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
         Story.emit(Provider.turnCompleted(child)),
         Story.runs(child, ["completed"]),
 
+        // Editing the fork's first message resends that history once, not beside a second copy.
+        Story.when(Thread.rollback(child, 0, { restoreFiles: false })),
+        Story.call(Provider.rollbackThread, { threadId: child }),
+        Story.succeed(Provider.rollbackThread),
+        Story.when(Thread.send(child, "edited")),
+        Story.turnStarts(child, /PARENT_DISCOVERY_42[\s\S]*edited/),
+        Story.projection(child, ({ contextHandoffs }) => assert.lengthOf(contextHandoffs, 1)),
+        Story.emit(Provider.turnCompleted(child)),
+
         Story.when(Thread.fork(parent, side, { sideChat: true })),
         Story.when(Thread.send(side, "side question")),
         Story.turnStarts(

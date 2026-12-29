@@ -68,6 +68,7 @@ import { useHermesCron } from "../../state/hermesCron";
 import { useHermesPatches } from "../../state/hermesPatches";
 import { useHindsightMemory } from "../../state/hindsight";
 import { type HermesEnvironmentOption, useHermesEnvironmentOptions } from "./hermesEnvironments";
+import { HermesSettingsButton } from "./HermesSettingsButton";
 import { HermesSkillsTab } from "./HermesSkillsTab";
 import { HermesNativeMemorySection } from "./HermesNativeMemorySection";
 import { HermesRunDelivery } from "./HermesRunDelivery";
@@ -244,7 +245,11 @@ function HermesTasksScreen({ environmentId }: { readonly environmentId: Environm
     ) : cron.isPending ? (
       <CenteredState title="Loading tasks" description="Reading Hermes's scheduled work…" />
     ) : cron.emptyState !== null ? (
-      <CenteredState title={cron.emptyState.title} description={cron.emptyState.description} />
+      <CenteredState title={cron.emptyState.title} description={cron.emptyState.description}>
+        {cron.emptyState.opensHermesSettings ? (
+          <HermesSettingsButton environmentId={environmentId} />
+        ) : null}
+      </CenteredState>
     ) : null;
 
   return (

@@ -1,4 +1,8 @@
 import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  providerTerminalSetup,
+  quoteProviderBinary,
+} from "@t3tools/client-runtime/provider-terminal-setup";
 import type { ExecutionEnvironmentPlatformOs } from "@t3tools/contracts/environment";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { ClaudeSettings, CodexSettings, type ServerSettings } from "@t3tools/contracts/settings";
@@ -7,28 +11,6 @@ import * as Schema from "effect/Schema";
 
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
-const SAFE_SHELL_BINARY_PATTERN = /^[A-Za-z0-9_./:\\-]+$/;
-
-function quoteProviderBinary(
-  binaryPath: string,
-  fallback: string,
-  platform: ExecutionEnvironmentPlatformOs,
-): string {
-  if (
-    SAFE_SHELL_BINARY_PATTERN.test(binaryPath) &&
-    (platform === "windows" || !binaryPath.includes("\\"))
-  ) {
-    return binaryPath;
-  }
-  if (platform === "windows") return `& '${binaryPath.replace(/['\u2018-\u201b]/g, "$&$&")}'`;
-  if (platform === "darwin" || platform === "linux") {
-    if (binaryPath.startsWith("~/") || binaryPath.startsWith("~\\")) {
-      return `~/'${binaryPath.slice(2).replaceAll("'", `'"'"'`)}'`;
-    }
-    return `'${binaryPath.replaceAll("'", `'"'"'`)}'`;
-  }
-  return fallback;
-}
 
 export function getOnboardingProviderState(provider: ServerProvider | undefined) {
   if (provider === undefined) return "checking";
@@ -40,7 +22,7 @@ export function getOnboardingProviderState(provider: ServerProvider | undefined)
   return "attention";
 }
 
-/** The terminal sign-in command for Claude Code and Codex; other agents have none. */
+/** The terminal sign-in command, or null for an agent that has none. */
 export function resolveOnboardingProviderLoginCommand(
   provider: ServerProvider,
   settings: ServerSettings,
@@ -60,5 +42,6 @@ export function resolveOnboardingProviderLoginCommand(
     return `${quoteProviderBinary(binaryPath, "codex", platform)} login`;
   }
 
-  return null;
+  const setup = providerTerminalSetup(provider, instance?.config, platform);
+  return setup?.kind === "signIn" ? setup.command : null;
 }

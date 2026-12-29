@@ -36,6 +36,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 
 import ChatMarkdown from "../ChatMarkdown";
+import { HermesSettingsButton } from "./HermesSettingsButton";
 import { HermesKanbanBoardIconView, HermesKanbanBoardSettings } from "./HermesKanbanBoardSettings";
 import { MarkdownThreadLink } from "../chat/MarkdownThreadLink";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -150,6 +151,8 @@ function PanelMessage(props: {
   readonly detail: string;
   readonly refreshing?: boolean;
   readonly onRefresh?: () => void;
+  /** Set where turning Hermes on is the next step. */
+  readonly settingsEnvironmentId?: EnvironmentId | undefined;
 }) {
   return (
     <Empty>
@@ -160,6 +163,9 @@ function PanelMessage(props: {
         <EmptyTitle>{props.title}</EmptyTitle>
         <EmptyDescription>{props.detail}</EmptyDescription>
       </EmptyHeader>
+      {props.settingsEnvironmentId === undefined ? null : (
+        <HermesSettingsButton environmentId={props.settingsEnvironmentId} />
+      )}
       {props.onRefresh === undefined ? null : (
         <Button
           size="sm"
@@ -218,7 +224,13 @@ export function HermesKanbanPanel({ environmentId }: { readonly environmentId: E
 
   if (!enabled) {
     const off = describeHermesKanbanAvailability("hermes-off");
-    return <PanelMessage title={off?.title ?? "Hermes is off"} detail={off?.detail ?? ""} />;
+    return (
+      <PanelMessage
+        title={off?.title ?? "Hermes is off"}
+        detail={off?.detail ?? ""}
+        settingsEnvironmentId={environmentId}
+      />
+    );
   }
   if (slug !== null && taskId !== null) {
     return (
@@ -271,6 +283,7 @@ function HermesKanbanOverview(props: {
       <PanelMessage
         title={unavailable.title}
         detail={unavailable.detail}
+        settingsEnvironmentId={unavailable.opensHermesSettings && props.environmentId}
         refreshing={query.isPending}
         onRefresh={query.refresh}
       />

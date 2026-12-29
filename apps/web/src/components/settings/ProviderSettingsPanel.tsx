@@ -124,6 +124,8 @@ import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, useProviderProgramActions } from "./ProviderSetupSection";
+import { ProviderTerminalSetupSection } from "./ProviderTerminalSetupSection";
+import { providerTerminalSetup } from "@t3tools/client-runtime/provider-terminal-setup";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { useCodexCliSwitch } from "./CodexCliSwitch";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
@@ -1094,6 +1096,12 @@ function ProviderInstanceEntry({
       codexSetupMode === "managed" ||
       (driver !== "antigravity" && liveProvider?.setup?.canInstall !== true),
   });
+  const platform = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment
+    .platform.os;
+  const terminalSetup =
+    driverOption?.terminalSetup && platform
+      ? providerTerminalSetup(liveProvider, instance.config, platform, m)
+      : undefined;
   const account: ComponentProps<typeof ProviderInstanceDetail>["account"] = ({
     signInKey,
     keyRow,
@@ -1107,6 +1115,15 @@ function ProviderInstanceEntry({
         provider={liveProvider}
         enabled={enabled}
         readOnly={readOnly}
+      />
+    ) : terminalSetup !== undefined ? (
+      <ProviderTerminalSetupSection
+        key={`${environmentId}:${instanceId}`}
+        environmentId={environmentId}
+        environmentLabel={environmentLabel}
+        instanceId={instanceId}
+        name={setupProps.displayName}
+        setup={terminalSetup}
       />
     ) : readOnly ? (
       keyRow
@@ -1156,6 +1173,7 @@ function ProviderInstanceEntry({
       secretSources={secretSources}
       account={account}
       codexCliSwitch={codexCliSwitch}
+      setsUpInAccount={terminalSetup != null}
       managedRuntime={
         codexSetupMode === "managed" ? (
           <CodexManagedRuntimeFields

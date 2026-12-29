@@ -56,7 +56,7 @@ import {
 const HERMES_PRESENTATION = {
   displayName: "Hermes",
   reportsContextWindow: true,
-  supportsConversationRollback: false,
+  supportsConversationRollback: true,
   badgeLabel: "Early Access",
   showInteractionModeToggle: false,
 } as const;
@@ -80,10 +80,7 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
  */
 const HERMES_ACP_MODEL_DISCOVERY_TIMEOUT_MS = HERMES_ACP_READINESS_TIMEOUT_MS;
 
-/**
- * Placeholder shown before the ACP handshake reports the models Hermes
- * actually has configured in `~/.hermes/.env`.
- */
+/** Offered only until the first check ends: Hermes serves no such model without credentials. */
 const HERMES_BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
   {
     slug: HERMES_FALLBACK_MODEL_ID,
@@ -102,11 +99,7 @@ const disabledHermesSnapshot = (
     presentation: HERMES_PRESENTATION,
     enabled: false,
     checkedAt,
-    models: providerModelsFromSettings(
-      HERMES_BUILT_IN_MODELS,
-      hermesSettings.customModels,
-      EMPTY_CAPABILITIES,
-    ),
+    models: providerModelsFromSettings([], hermesSettings.customModels, EMPTY_CAPABILITIES),
     probe: {
       installed: false,
       version: null,
@@ -127,6 +120,7 @@ export const buildInitialHermesProviderSnapshot = Effect.fn(
   const models = hermesModelsFromSettings(
     hermesSettings.customModels,
     readHermesReasoningContext(environment),
+    HERMES_BUILT_IN_MODELS,
   );
 
   return buildServerProvider({
@@ -173,7 +167,7 @@ function withHermesReasoningCapabilities(
 function hermesModelsFromSettings(
   customModels: ReadonlyArray<string> | undefined,
   context: HermesReasoningContext,
-  builtInModels: ReadonlyArray<ServerProviderModel> = HERMES_BUILT_IN_MODELS,
+  builtInModels: ReadonlyArray<ServerProviderModel>,
 ): ReadonlyArray<ServerProviderModel> {
   return withHermesReasoningCapabilities(
     providerModelsFromSettings(builtInModels, customModels ?? [], EMPTY_CAPABILITIES),
@@ -259,6 +253,27 @@ interface HermesAcpDiscovery {
   readonly models: ReadonlyArray<ServerProviderModel>;
   readonly slashCommands: ReadonlyArray<ServerProviderSlashCommand>;
   readonly upstreams: ReadonlyArray<string>;
+  readonly signedOut: boolean;
+}
+
+/** Hermes always offers this method, and adds the provider's own once its credentials resolve. */
+const HERMES_SETUP_AUTH_METHOD_ID = "hermes-setup";
+
+/**
+ * Hermes lists the model `config.yaml` names even without credentials, and its installer writes
+ * one, so a lone current model only counts once a credential resolved. Several models mean another
+ * provider has credentials.
+ */
+function isHermesSignedOut(
+  authMethods: EffectAcpSchema.InitializeResponse["authMethods"],
+  modelState: EffectAcpSchema.SessionModelState | null | undefined,
+): boolean {
+  const models = modelState?.availableModels ?? [];
+  if (authMethods === undefined || authMethods.length === 0) return models.length === 0;
+  return (
+    authMethods.every((method) => method.id === HERMES_SETUP_AUTH_METHOD_ID) &&
+    models.every((model) => model.modelId === modelState?.currentModelId)
+  );
 }
 
 /**
@@ -302,6 +317,10 @@ const discoverHermesModelsViaAcp = Effect.fn("HermesProvider.discoverHermesModel
       models: buildHermesDiscoveredModelsFromSessionModelState(started.sessionSetupResult.models),
       slashCommands: withCompactCommand(slashCommands),
       upstreams: deriveConfiguredUpstreams(started.sessionSetupResult.models),
+      signedOut: isHermesSignedOut(
+        started.initializeResult.authMethods,
+        started.sessionSetupResult.models,
+      ),
     } satisfies HermesAcpDiscovery;
   },
   Effect.scoped,
@@ -330,7 +349,7 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
   // files, and re-reading them per model would be the only I/O that scales
   // with the model count.
   const reasoningContext = readHermesReasoningContext(environment);
-  const fallbackModels = hermesModelsFromSettings(hermesSettings.customModels, reasoningContext);
+  const customModels = hermesModelsFromSettings(hermesSettings.customModels, reasoningContext, []);
 
   const discoveryTimeoutMs = resolveProviderProbeTimeoutMs(
     "hermes",
@@ -356,7 +375,7 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
       presentation: HERMES_PRESENTATION,
       enabled: hermesSettings.enabled,
       checkedAt,
-      models: fallbackModels,
+      models: customModels,
       slashCommands: HERMES_SLASH_COMMANDS,
       probe: {
         installed: !missing,
@@ -378,7 +397,7 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
       presentation: HERMES_PRESENTATION,
       enabled: hermesSettings.enabled,
       checkedAt,
-      models: fallbackModels,
+      models: customModels,
       slashCommands: HERMES_SLASH_COMMANDS,
       probe: {
         installed: true,
@@ -390,48 +409,54 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
     });
   }
   const discovery = discoveryExit.value.value;
-  const discoveredModels = discovery.models;
-  const models =
-    discoveredModels.length > 0
-      ? hermesModelsFromSettings(hermesSettings.customModels, reasoningContext, discoveredModels)
-      : fallbackModels;
-
-  // T3 Code must not read `~/.hermes/.env`, so a handshake returning models is the best credential
-  // signal: Hermes lists only models it has credentials for. An empty list reads as
-  // unauthenticated.
-  const auth =
-    discoveredModels.length > 0
-      ? ({
-          status: "authenticated",
-          ...(discovery.upstreams.length > 0
-            ? { label: formatUpstreamLabel(discovery.upstreams) }
-            : {}),
-        } as const)
-      : ({ status: "unauthenticated" } as const);
+  if (discovery.signedOut) {
+    return buildServerProvider({
+      presentation: HERMES_PRESENTATION,
+      enabled: hermesSettings.enabled,
+      checkedAt,
+      models: customModels,
+      slashCommands: discovery.slashCommands,
+      probe: {
+        installed: true,
+        version: discovery.version,
+        status: "error",
+        auth: { status: "unauthenticated" },
+        message: "Hermes has no model provider set up. Run `hermes model` to sign in to one.",
+      },
+    });
+  }
 
   return buildServerProvider({
     presentation: HERMES_PRESENTATION,
     enabled: hermesSettings.enabled,
     checkedAt,
-    models,
+    models: hermesModelsFromSettings(
+      hermesSettings.customModels,
+      reasoningContext,
+      discovery.models,
+    ),
     slashCommands: discovery.slashCommands,
     probe: {
       installed: true,
       version: discovery.version,
-      status: "ready",
-      auth,
-      ...(discoveredModels.length === 0
-        ? {
-            message:
-              "Hermes is running but reported no models. Configure provider credentials in Hermes.",
-          }
-        : {}),
+      ...(discovery.models.length > 0
+        ? { status: "ready" }
+        : {
+            status: "warning",
+            message: "Hermes is signed in but lists no models. Run `hermes model` to choose one.",
+          }),
+      auth: {
+        status: "authenticated",
+        ...(discovery.upstreams.length > 0
+          ? { label: formatUpstreamLabel(discovery.upstreams) }
+          : {}),
+      },
     },
   });
 });
 
 // Each check boots a full `hermes acp` and opens a session, so a working Hermes is left alone. One
-// without models reads as unauthenticated: credentials added in a terminal must still show up.
+// without credentials or models is not: what is added in a terminal must still show up.
 export const shouldRefreshHermesProviderOnInterval = (
   snapshot: Pick<ServerProvider, "status" | "auth">,
 ): boolean => snapshot.status !== "ready" || snapshot.auth.status !== "authenticated";

@@ -138,9 +138,12 @@ execution.
 
 ## `acp-delegation-progress`
 
-**Needed by:** live progress for the subagents Hermes delegates to. Without it, `hermes acp` drops
-the gateway's `subagent.*` events and suppresses `delegate_task`'s structured arguments and results,
-so T3 Code parses the readable text and shows background subagents as idle once dispatched.
+**Needed by:** live progress for the subagents Hermes delegates to, and whole search and MCP tool
+results. Without it, `hermes acp` drops the gateway's `subagent.*` events and suppresses
+`delegate_task`'s structured arguments and results, so T3 Code parses the readable text and shows
+background subagents as idle once dispatched. It also suppresses every other JSON result, and its
+readable text cuts a string over 500 characters and a web search over 5,000, so T3 Code never gets the
+rest.
 
 The patch keeps the existing human-readable content while exposing `rawInput` arguments and parsed
 `rawOutput` results, and projects the gateway's per-child events as bounded snapshots in
@@ -181,7 +184,8 @@ Its `50deabc208` version (`main`, 2026-12-24) is the same change beside upstream
 now reports a child that never started as finished itself, and the relay's one terminal event per child keeps
 that from showing twice. Its `000940c75f` version (`main`, 2026-12-25) is the same change after upstream
 removed the queued fan-outs again (`01d014afb4`): the observer sits beside the `never_started` and `children`
-hooks upstream kept.
+hooks upstream kept. Its `e0067c59dc` version (`main`, 2026-12-28) also sends the parsed result of
+`web_search`, `search_files` and MCP tools as `rawOutput`, beside the same readable text.
 Progress sent while T3 Code was disconnected is not replayed, but the gateway still hands each
 result to the agent in a turn of its own.
 
@@ -874,6 +878,23 @@ process registry from `terminal_backends/` (`ea4f672368`). The change is in `her
 `tests/gateway/test_acp_background_process.py` reads two real processes through a real gateway
 owner and stops the one still running.
 Run them in a scratch checkout, as for `acp-delegation-progress`.
+
+## `acp-compaction-updates`
+
+**Needed by:** seeing Hermes compact a long conversation on its own. The gateway publishes
+`status.update` frames for it (`compacting`, repeated during a long summary, then `compacted`), but
+stock `hermes acp` drops them, so the turn only appears to pause.
+
+The patch shows each compaction as one tool call whose id starts with `acp-compaction:`, which T3 Code
+renders as a compaction. ACP v1 has no compaction update, and an unknown update could break another
+editor; a tool call is valid everywhere. The gateway publishes no end for an attempt that changed
+nothing, such as one whose summary would be larger than what it replaces, so the turn's next output ends
+that call as failed. A compaction outside a turn is not sent, and `/compress` already has its own reply.
+
+Verified against hermes-agent `e0067c59dc` (`main`, 2026-12-28), alone, and after the other patches
+there and at `e6b00677ca`. New `hermes acp` processes pick it up; restarting the gateway is not required.
+Run the patch's `tests/acp_adapter/test_gateway_compaction.py` in a scratch checkout, as for
+`acp-delegation-progress`.
 
 ## Retired
 

@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Input } from "../ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { HermesSettingsButton } from "./HermesSettingsButton";
 
 function SkillMetadata({ skill }: { readonly skill: HermesSkill }) {
   const updated = formatHermesSkillUpdated(skill.lastModifiedByHermes);
@@ -199,6 +200,9 @@ export function HermesSkillsTab({
             <EmptyTitle>{skills.emptyState.title}</EmptyTitle>
             <EmptyDescription>{skills.emptyState.description}</EmptyDescription>
           </EmptyHeader>
+          {skills.emptyState.opensHermesSettings && environmentId !== null ? (
+            <HermesSettingsButton environmentId={environmentId} />
+          ) : null}
         </Empty>
       ) : skills.snapshot !== null && skills.count === 0 ? (
         <p className="text-sm text-muted-foreground">No skills match these filters.</p>

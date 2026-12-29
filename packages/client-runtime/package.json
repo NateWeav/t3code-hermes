@@ -89,6 +89,7 @@
     "./chatgpt-accounts": "./src/chatGptAccounts.ts",
     "./codex-cli-switch": "./src/codexCliSwitch.ts",
     "./provider-sign-in": "./src/providerSignIn.ts",
+    "./provider-terminal-setup": "./src/providerTerminalSetup.ts",
     "./provider-instance-draft": "./src/providerInstanceDraft.ts",
     "./provider-instance-saves": "./src/providerInstanceSaves.ts",
     "./provider-instance-settings": "./src/providerInstanceSettings.ts",

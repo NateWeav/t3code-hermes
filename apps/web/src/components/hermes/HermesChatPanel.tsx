@@ -36,10 +36,16 @@ import { RefreshIcon } from "../ui/refresh-icon";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { HermesSettingsButton } from "./HermesSettingsButton";
 import { useHermesChatLiveRefresh } from "./useHermesChatLiveRefresh";
 import { useHermesChatMarkSeen } from "./useHermesChatMarkSeen";
 
-function Unavailable(props: { readonly title: string; readonly detail: string }) {
+function Unavailable(props: {
+  readonly title: string;
+  readonly detail: string;
+  /** Set where turning Hermes on is the next step. */
+  readonly settingsEnvironmentId?: EnvironmentId | undefined;
+}) {
   return (
     <Empty>
       <EmptyHeader>
@@ -49,6 +55,9 @@ function Unavailable(props: { readonly title: string; readonly detail: string })
         <EmptyTitle>{props.title}</EmptyTitle>
         <EmptyDescription>{props.detail}</EmptyDescription>
       </EmptyHeader>
+      {props.settingsEnvironmentId === undefined ? null : (
+        <HermesSettingsButton environmentId={props.settingsEnvironmentId} />
+      )}
     </Empty>
   );
 }
@@ -143,7 +152,11 @@ function HermesChatPicker(props: {
       ) : result === null ? (
         <LoadingRows />
       ) : unavailable !== null ? (
-        <Unavailable {...unavailable} />
+        <Unavailable
+          title={unavailable.title}
+          detail={unavailable.detail}
+          settingsEnvironmentId={unavailable.opensHermesSettings && props.environmentId}
+        />
       ) : result.conversations.length === 0 ? (
         <Unavailable
           title="No recent conversations"
@@ -332,7 +345,11 @@ function HermesChatTranscriptView(props: {
       ) : result === null ? (
         <LoadingRows />
       ) : unavailable !== null ? (
-        <Unavailable {...unavailable} />
+        <Unavailable
+          title={unavailable.title}
+          detail={unavailable.detail}
+          settingsEnvironmentId={unavailable.opensHermesSettings && props.environmentId}
+        />
       ) : conversation === null ? (
         <Unavailable
           title="Conversation not found"

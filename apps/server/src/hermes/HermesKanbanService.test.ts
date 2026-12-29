@@ -87,6 +87,13 @@ it.effect("lists live boards with counts and hides the empty default board", () 
       statusCounts: { todo: 1, done: 1, blocked: 1, running: 1 },
       lastActivityAt: "1970-01-01T00:21:40.000Z",
     });
+
+    // Unreadable is not empty: the default board shows as unreadable like any other.
+    NodeFS.writeFileSync(NodePath.join(root, "kanban.db"), "garbage");
+    expect((yield* kanban.listBoards).boards[0]).toMatchObject({
+      slug: "default",
+      readable: false,
+    });
   }).pipe(
     Effect.provide(serviceWith(hermesAt(root))),
     Effect.ensuring(Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true }))),

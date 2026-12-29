@@ -453,12 +453,12 @@ export function readHermesRunMessages(
       .all()
       .some((column) => column["name"] === "message_uid");
     // Compaction re-inserts rows it keeps under new ids with the same `message_uid`;
-    // the first copy is the original.
+    // the first copy is the original. Grouped once: a lookup per row is quadratic
+    // where `message_uid` has no index, and blocks the server for seconds on a long run.
     const original = hasMessageUid
-      ? `AND (m.message_uid IS NULL OR NOT EXISTS (
-           SELECT 1 FROM messages AS earlier
-           WHERE earlier.session_id IN (${sessions})
-             AND earlier.message_uid = m.message_uid AND earlier.id < m.id))`
+      ? `AND (m.message_uid IS NULL OR m.id IN (
+           SELECT MIN(id) FROM messages
+           WHERE session_id IN (${sessions}) GROUP BY message_uid))`
       : "";
     // `SELECT *` rather than a column list: optional columns such as
     // `_compressed_summary` come and go between Hermes versions.

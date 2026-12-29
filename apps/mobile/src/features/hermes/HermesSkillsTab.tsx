@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useHermesSkills } from "../../state/hermesSkills";
+import { HermesSettingsButton } from "./HermesSettingsButton";
 import { FileMarkdownPreview } from "../files/FileMarkdownPreview";
 
 type SkillListItem =
@@ -270,6 +271,9 @@ export function HermesSkillsTab({ environmentId }: { readonly environmentId: Env
             </Text>
             {skills.emptyState ? (
               <Text className="text-sm text-foreground-muted">{skills.emptyState.description}</Text>
+            ) : null}
+            {skills.emptyState?.opensHermesSettings ? (
+              <HermesSettingsButton environmentId={environmentId} />
             ) : null}
           </View>
         }

@@ -1,4 +1,5 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { HermesChatLinkSaveError } from "@t3tools/contracts/hermesChat";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
@@ -38,6 +39,9 @@ const resolveLinkThread = Effect.fn("HermesChatMcp.resolveLinkThread")(function*
   return match.threadId satisfies ThreadId;
 });
 
+const linkFailure = (error: HermesChatLinkSaveError) =>
+  new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
+
 export const layer = McpToolAccess.toLayer(HermesChatToolkit, {
   hermes_chat_list: McpToolAccess.reads((input) =>
     HermesChatService.HermesChatService.pipe(Effect.flatMap((chat) => chat.list(input))),
@@ -52,14 +56,18 @@ export const layer = McpToolAccess.toLayer(HermesChatToolkit, {
     Effect.gen(function* () {
       const threadId = yield* resolveLinkThread(input.hub);
       const service = yield* HermesChatHubService.HermesChatHubService;
-      return yield* service.link({ sessionKey: input.sessionKey, threadId });
+      return yield* service
+        .link({ sessionKey: input.sessionKey, threadId })
+        .pipe(Effect.mapError(linkFailure));
     }),
   ),
   hermes_chat_unlink: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const threadId = yield* resolveLinkThread(input.hub);
       const service = yield* HermesChatHubService.HermesChatHubService;
-      return yield* service.unlink({ sessionKey: input.sessionKey, threadId });
+      return yield* service
+        .unlink({ sessionKey: input.sessionKey, threadId })
+        .pipe(Effect.mapError(linkFailure));
     }),
   ),
 });

@@ -6,6 +6,8 @@ import type {
 } from "@t3tools/contracts/hermesSkills";
 import * as DateTime from "effect/DateTime";
 
+import type { HermesCronEmptyState } from "./hermesCron.ts";
+
 export type HermesSkillOriginFilter = "all" | HermesSkill["origin"];
 
 export const HERMES_SKILL_ORIGIN_FILTERS = ["all", "bundled", "user", "agent-created"] as const;
@@ -73,13 +75,16 @@ export function formatHermesSkillUpdated(
   return `Updated by Hermes ${Math.floor(elapsed / 86_400_000)}d ago`;
 }
 
-export function describeHermesSkillsEmptyState(snapshot: HermesSkillsSnapshot | null) {
+export function describeHermesSkillsEmptyState(
+  snapshot: HermesSkillsSnapshot | null,
+): HermesCronEmptyState | null {
   if (snapshot === null) return null;
   switch (snapshot.availability) {
     case "providerDisabled":
       return {
         title: "Hermes is not enabled here",
         description: "Turn on the Hermes provider in Settings to see its skills.",
+        opensHermesSettings: true,
       };
     case "unreadable":
       return {

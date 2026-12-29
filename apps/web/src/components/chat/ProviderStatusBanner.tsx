@@ -1,4 +1,5 @@
 import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
+import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
@@ -102,7 +103,8 @@ export function hasProviderSetup(status: ServerProvider): boolean {
   return (
     status.driver === "antigravity" ||
     status.setup?.canAuthenticate === true ||
-    status.setup?.canInstall === true
+    status.setup?.canInstall === true ||
+    setsUpInTerminal(status)
   );
 }
 
@@ -112,8 +114,10 @@ export function hasProviderSetup(status: ServerProvider): boolean {
  */
 export function welcomeSetupFor(status: ServerProvider): "install" | "signIn" | null {
   if (isProviderCheckPending(status)) return null;
-  if (!status.installed) return status.setup?.canInstall === true ? "install" : null;
-  return status.auth.status === "unauthenticated" && status.setup?.canAuthenticate === true
+  const inTerminal = setsUpInTerminal(status);
+  if (!status.installed) return inTerminal || status.setup?.canInstall === true ? "install" : null;
+  return status.auth.status === "unauthenticated" &&
+    (inTerminal || status.setup?.canAuthenticate === true)
     ? "signIn"
     : null;
 }
@@ -230,7 +234,9 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
                 {setup === "install"
-                  ? gt`Install it and sign in. It takes about a minute.`
+                  ? setsUpInTerminal(status)
+                    ? gt`Install it in a terminal and sign in. It takes a few minutes.`
+                    : gt`Install it and sign in. It takes about a minute.`
                   : gt`Sign in to use it here.`}
               </span>
               <Button size="xs" onClick={openSetup}>

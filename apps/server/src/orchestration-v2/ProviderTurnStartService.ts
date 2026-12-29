@@ -364,7 +364,7 @@ const nativeSessionLoadFailed = (error: unknown): boolean =>
   (Predicate.hasProperty(error, "cause") && nativeSessionLoadFailed(error.cause));
 
 /**
- * Whether a non-truncating provider's native session lost the conversation kept before `run`.
+ * Whether the native session a rollback left behind lost the conversation kept before `run`.
  * Rollback resets it: the newest accepted turn was rolled back (works without legacy-missing
  * native ids) or ran under another native id (rollback of runs the provider never accepted).
  */
@@ -1868,7 +1868,6 @@ export const layer: Layer.Layer<
               handoff.delivery.status === "pending"),
         ) ||
           (providerThread.nativeThreadRef === null &&
-            !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
             nativeSessionMissesKeptTurns(projection, providerThread, run, {
               allowPendingFreshSession: true,
             })))
@@ -2883,11 +2882,10 @@ export const layer: Layer.Layer<
             }),
           );
           if (loaded === undefined) return undefined;
-          // Non-truncating providers clear nativeThreadRef on rollback; replay kept turns into the fresh session.
+          // A rollback that replaced the native session cleared its ref, whether the provider can't
+          // truncate or didn't confirm that it did; replay kept turns into the fresh session.
           const nativeSessionLacksKeptTurns =
-            rewoundHandoff === undefined &&
-            !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
-            nativeSessionMissesKeptTurns(projection, loaded, run);
+            rewoundHandoff === undefined && nativeSessionMissesKeptTurns(projection, loaded, run);
           if (nativeSessionLacksKeptTurns) {
             const {
               handoff,
@@ -2975,10 +2973,23 @@ export const layer: Layer.Layer<
         if (rejectedHistory && (yield* hasPendingWork(providerThread))) {
           return yield* failForPendingWork;
         }
+        // The kept turns reached this session only as a summary inside a prompt since taken back,
+        // and nothing resends it, as a fork's history is.
+        const summaryRewound = projection.contextHandoffs.some(
+          (handoff) =>
+            !isPendingForRun(handoff, true) &&
+            handoff.toProviderThreadId === providerThread.id &&
+            handoff.strategy === "full_thread_summary" &&
+            handoff.delivery === undefined &&
+            projection.runs.some(
+              (source) => source.id === handoff.targetRunId && source.status === "rolled_back",
+            ),
+        );
         // A provider that cannot truncate rolls back into a fresh native session holding none of the kept turns.
         const nativeSessionLacksKeptTurns =
           rewoundHandoff === undefined &&
-          !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
+          (summaryRewound ||
+            !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation) &&
           nativeSessionMissesKeptTurns(projection, providerThread, run);
         // Dispatch prepares no import handoff for a session import: its history is in the native session.
         const importedNativeSession =

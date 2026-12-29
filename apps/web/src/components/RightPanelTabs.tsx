@@ -177,6 +177,8 @@ export interface RightPanelTabsProps {
   onAddPaperclip: () => void;
   onAddHermesChat: () => void;
   onAddHermesKanban: () => void;
+  /** Opens the setting that turns Hermes on; absent while it is on. */
+  onSetUpHermes?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
@@ -342,6 +344,15 @@ function surfaceShortcutTargetsTypingContext(
   );
 }
 
+/** An unavailable surface whose fix is one click away stays pressable, and goes there instead. */
+const surfaceSetUp = (
+  action: SurfaceSetUp | { readonly onSetUp?: never; readonly label: unknown },
+) => action.onSetUp;
+
+interface SurfaceSetUp {
+  readonly onSetUp: (() => void) | undefined;
+}
+
 function DisabledReasonTooltip(props: { reason: string; trigger: ReactElement }) {
   return <SharedTooltipTrigger render={props.trigger} label={props.reason} disabled={false} />;
 }
@@ -352,19 +363,26 @@ function SurfaceMenuItem(props: {
   shortcut: string;
   onPreload?: () => void;
   onClick: () => void;
+  /** Runs while unavailable, such as opening the setting that turns the surface on. */
+  onSetUp?: (() => void) | undefined;
   children: ReactNode;
 }) {
+  const gt = useGT();
   const item = (
     <MenuItem
       className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
       onPointerEnter={props.available ? props.onPreload : undefined}
       onFocus={props.available ? props.onPreload : undefined}
-      onClick={props.onClick}
-      disabled={!props.available}
+      onClick={props.available ? props.onClick : props.onSetUp}
+      disabled={!props.available && props.onSetUp === undefined}
       aria-keyshortcuts={props.shortcut}
     >
       {props.children}
-      <MenuShortcut>{props.shortcut}</MenuShortcut>
+      <MenuShortcut>
+        {props.available || !props.onSetUp
+          ? props.shortcut
+          : gt({ context: "verb, enables a provider" })`Turn on`}
+      </MenuShortcut>
     </MenuItem>
   );
   if (props.available || !props.disabledReason) return item;
@@ -384,6 +402,7 @@ function RightPanelEmptyState(props: {
   onAddPaperclip: () => void;
   onAddHermesChat: () => void;
   onAddHermesKanban: () => void;
+  onSetUpHermes?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
@@ -473,7 +492,10 @@ function RightPanelEmptyState(props: {
       icon: MessagesSquare,
       shortcut: "H",
       available: props.hermesChatAvailable,
-      disabledReason: SURFACE_UNAVAILABLE_HINTS.hermesChat,
+      disabledReason: props.onSetUpHermes
+        ? SURFACE_UNAVAILABLE_HINTS.hermesChat
+        : messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
+      onSetUp: props.onSetUpHermes,
       onClick: props.onAddHermesChat,
     },
     {
@@ -482,7 +504,10 @@ function RightPanelEmptyState(props: {
       icon: SquareKanban,
       shortcut: "K",
       available: props.hermesKanbanAvailable,
-      disabledReason: SURFACE_UNAVAILABLE_HINTS.hermesKanban,
+      disabledReason: props.onSetUpHermes
+        ? SURFACE_UNAVAILABLE_HINTS.hermesKanban
+        : messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
+      onSetUp: props.onSetUpHermes,
       onClick: props.onAddHermesKanban,
     },
     {
@@ -675,16 +700,32 @@ function RightPanelEmptyState(props: {
                 key={action.label}
                 reason={action.disabledReason}
                 trigger={
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-disabled="true"
-                    className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
-                  >
-                    {actionIcon(action, "size-4")}
-                    <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
-                    <Kbd>{action.shortcut}</Kbd>
-                  </div>
+                  surfaceSetUp(action) === undefined ? (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      aria-disabled="true"
+                      className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
+                    >
+                      {actionIcon(action, "size-4")}
+                      <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
+                      <Kbd>{action.shortcut}</Kbd>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={surfaceSetUp(action)}
+                      className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors hover:bg-accent/60"
+                    >
+                      <span className="opacity-50">{actionIcon(action, "size-4")}</span>
+                      <span className="min-w-0 flex-1 truncate opacity-50">
+                        {messages(action.label)}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {gt({ context: "verb, enables a provider" })`Turn on`}
+                      </span>
+                    </button>
+                  )
                 }
               />
             ),
@@ -1496,7 +1537,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       icon: MessagesSquare,
       shortcut: "H",
       available: props.hermesChatAvailable,
-      disabledReason: SURFACE_DISABLED_REASONS.hermesChat,
+      disabledReason: props.onSetUpHermes
+        ? SURFACE_DISABLED_REASONS.hermesChat
+        : messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
+      onSetUp: props.onSetUpHermes,
       onClick: props.onAddHermesChat,
     },
     {
@@ -1504,7 +1548,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       icon: SquareKanban,
       shortcut: "K",
       available: props.hermesKanbanAvailable,
-      disabledReason: SURFACE_DISABLED_REASONS.hermesKanban,
+      disabledReason: props.onSetUpHermes
+        ? SURFACE_DISABLED_REASONS.hermesKanban
+        : messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
+      onSetUp: props.onSetUpHermes,
       onClick: props.onAddHermesKanban,
     },
     {
@@ -2000,6 +2047,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                           shortcut={action.shortcut}
                           {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
                           onClick={action.onClick}
+                          onSetUp={surfaceSetUp(action)}
                         >
                           <Icon />
                           {messages(action.label)}
@@ -2076,6 +2124,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             open={props.open ?? true}
+            onSetUpHermes={props.onSetUpHermes}
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
             browserProfiles={browserProfiles}

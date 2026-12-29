@@ -19,7 +19,7 @@ Settings.
 - **Overview.** One card per board: its icon and color, description, a progress bar of done cards
   over all cards, running and blocked counts, and when it last changed. Boards with blocked cards
   come first, then the most recently touched. Archived boards are left out, and the legacy
-  `default` board appears only once it holds a card.
+  `default` board appears only once it holds a card, or when it cannot be read.
 - **Milestones.** Select a board to see each feature card with its milestones and their progress.
   A milestone is a card the feature waits on (`hermes kanban link <milestone> <feature>`). Cards
   that are neither a feature nor a milestone are listed below as **Cards**.

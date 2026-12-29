@@ -928,7 +928,7 @@ in a managed worker is refused, since its subagents live in the worker. Hermes's
 a generated list of every gateway method, is left as it is: its total changes with each method upstream adds,
 which would stop the patch from applying, so `tests/hermes_cli/test_serve_handler_ledger.py` fails on a
 patched checkout. Restart the Hermes gateway after applying it. Verified against hermes-agent `baf8635867`
-(`main`, 2026-12-28), after the other patches. The patch's
+(`main`, 2026-12-28) and `92c0b28d45` (`main`, 2026-12-29), after the other patches. The patch's
 `tests/acp_adapter/test_gateway_subagent_stop.py` drives a real gateway daemon and `hermes acp` process with
 two sessions, each with a running background subagent. Run it in a scratch checkout, as for
 `acp-delegation-progress`.

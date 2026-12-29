@@ -1119,9 +1119,15 @@ it("copies selected CSV cells as rows and columns", async () => {
     "-1 item,-1:30,-5%",
     ...Array.from({ length: 300 }, (_, i) => `n${i + 5},c,d`),
   ];
+  const indexed = Promise.withResolvers<void>();
   await using screen = await render(
     <div className="flex h-96 w-[700px]">
-      <LargeTextViewer name="people.csv" text={lines.join("\n")} delimiter="," />
+      <LargeTextViewer
+        name="people.csv"
+        text={lines.join("\n")}
+        delimiter=","
+        onLoad={indexed.resolve}
+      />
       <div className="invisible">another open file</div>
       <p>after</p>
     </div>,
@@ -1159,6 +1165,8 @@ it("copies selected CSV cells as rows and columns", async () => {
   expect(copy([cell(2, 1), 0], [cell(2, 1), 2])).toBeNull();
   expect(copy([cell(2, 1), 0], [cell(2, 2), 0])).toBeNull();
 
+  // Only the first 64 rows are on the page until the worker has indexed the file.
+  await indexed.promise;
   const scroller = screen.container.querySelector<HTMLElement>("[aria-keyshortcuts]")!;
   await vi.waitFor(() => {
     scroller.scrollTop = 100 * 29;

@@ -44,6 +44,11 @@
       "neededFor": "Live progress for subagents Hermes delegates to, and whole search and MCP tool results. Without it, background subagents show as idle once dispatched, and Hermes cuts long results short before T3 Code gets them.",
       "versions": [
         {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "acp-delegation-progress/eb711742b49b.patch"
+        },
+        {
           "hermesCommit": "e0067c59dc69ce6e3d168685b3098e892f25ab15",
           "hermesCommitDate": "2026-12-28T09:24:26Z",
           "file": "acp-delegation-progress/e0067c59dc69.patch"
@@ -180,6 +185,11 @@
       "title": "Fast mode",
       "neededFor": "Fast Mode on Hermes models. Applying it also turns fast mode on for CLIProxyAPI endpoints in your Hermes config. Without it, the Fast Mode toggle does not appear.",
       "versions": [
+        {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "acp-fast-mode/eb711742b49b.patch"
+        },
         {
           "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
           "hermesCommitDate": "2026-12-28T11:48:43Z",
@@ -654,6 +664,11 @@
       "neededFor": "Approvals that show under the subagent that asked, as Codex's do. Without it, a subagent's approval reaches you as if its parent had asked.",
       "versions": [
         {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "acp-subagent-approvals/eb711742b49b.patch"
+        },
+        {
           "hermesCommit": "53720f7b72ac521dec0d24e3320e955a7ef800cc",
           "hermesCommitDate": "2026-12-20T20:27:29Z",
           "file": "acp-subagent-approvals/53720f7b72ac.patch"
@@ -774,6 +789,11 @@
       "neededFor": "The usage limit notice, its reset time and automatic resume when a Hermes model runs out of quota, and errors that say what went wrong. Without it, T3 Code never learns when a limit resets, and most failed turns give no reason.",
       "versions": [
         {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "acp-turn-failure/eb711742b49b.patch"
+        },
+        {
           "file": "acp-turn-failure/e6b00677ca47.patch",
           "hermesCommit": "e6b00677ca470da2426cb6e209d6041bed12b12d",
           "hermesCommitDate": "2026-12-26T17:39:18Z"
@@ -810,6 +830,11 @@
       "neededFor": "Idle and daily resets of gateway conversations (Discord, Telegram and the like) from your config's session_reset block. Applying it also turns the plugin on in your Hermes config. Without it, Hermes v0.23 and later ignores session_reset, and a chat only starts over on /new or /reset.",
       "optional": true,
       "versions": [
+        {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "session-reset-policy/eb711742b49b.patch"
+        },
         {
           "hermesCommit": "fbf419de31bff71c6d8a1800d65ca05f3414e8ff",
           "hermesCommitDate": "2026-12-16T21:08:44Z",

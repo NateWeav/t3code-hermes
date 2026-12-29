@@ -219,6 +219,15 @@ function reconcileQuota(
   const { model } = hold;
   let next: QuotaHold | undefined = hold;
   let confirmedAt = hold.at;
+  // An endpoint without usage windows cannot confirm a long reset, and may serve the
+  // next turn from another account. Wait out a cooldown, but retry the rest as undated.
+  if (
+    model === undefined &&
+    hold.reset - hold.at > 5 * 60_000 &&
+    reports.length &&
+    reports.every(({ auth, usageLimits }) => auth.endpoint && usageLimits?.windows.length === 0)
+  )
+    return { ...hold, reset: hold.at + BACKOFF_MS };
   for (const provider of reports) {
     const { auth, usageLimits } = provider;
     if (hold.auth && checkedAt(provider) > hold.at && loginChanged(hold.auth, auth)) return;
@@ -918,12 +927,16 @@ const make = Effect.gen(function* () {
       // restart only the current account's own exhausted windows can set a deadline.
       const awaitingProbe =
         restoring && (yield* instance?.snapshot.isAwaitingFirstCheck ?? Effect.succeed(false));
+      // A provider that publishes no usage could never show that a long limit has cleared. Decide it
+      // here only: a later failed usage read must not shorten a hold that real windows confirmed.
+      const uncheckable =
+        reset - at > 5 * 60_000 && current?.every(({ usageLimits }) => usageLimits === undefined);
       const hold: QuotaHold = {
         ...(restoring && { candidateUntil: reset }),
         ...(awaitingProbe && { probeUntil: Math.min(reset || Infinity, now + OBSERVATION_MS) }),
         auth: restoring ? undefined : auth,
         at,
-        reset: restoring ? 0 : reset,
+        reset: restoring ? 0 : uncheckable ? at + BACKOFF_MS : reset,
       };
       if (modelCooldown?.resetAt) {
         const { model, resetAt, windowId } = modelCooldown;

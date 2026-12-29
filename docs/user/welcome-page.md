@@ -45,7 +45,7 @@ T3 Code scans directories used by Claude Code, Codex, Pi, and Hermes (turn on Pi
 Conversations you started in Hermes's terminal or desktop app are imported into the project of the folder Hermes recorded for them, from the Hermes home of every Hermes provider that is turned on.
 
 - Hermes records the folder since version 0.16.0. Older sessions have none, so they are not offered: T3 Code does not guess a project. Sessions run on a remote terminal backend, such as Docker or SSH, have none either.
-- Continuing an imported thread continues the same Hermes session on Hermes 1.1.0 or newer. Older versions cannot reopen a terminal session from another app, so T3 Code starts a new Hermes session and hands it the imported messages.
+- Continuing an imported thread continues the same Hermes session on Hermes 1.1.0 or newer. Older versions cannot reopen a terminal session from another app, so T3 Code starts a new Hermes session and hands it the imported messages. It also does this in a permission mode that asks, such as **Supervised**, when it cannot confirm that the old session asks for approval.
 - Chats from Discord, Telegram, and other messaging platforms are not imported. Read them in [Hermes conversations](./hermes-conversations.md).
 - Archived sessions, subagents, and one-off `hermes -z` or `hermes chat -q` runs are left out.
 

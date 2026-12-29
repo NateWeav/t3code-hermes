@@ -15,6 +15,7 @@ import { AgentScope, AgentScopeThreadId } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -22,16 +23,16 @@ import * as Semaphore from "effect/Semaphore";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   HERMES_FAST_MODE_CONFIG_ID,
   resolveHermesFastModeSelection,
 } from "../../hermes/hermesFastMode.ts";
 import { applyHermesReasoningSelection } from "../../hermes/hermesReasoningOptions.ts";
+import { hermesReopenFollowsLaunch } from "../../hermes/hermesPatches.ts";
 import type { HermesReasoningLevel } from "../../hermes/hermesReasoning.ts";
-import { acpPermissionDisposition } from "@t3tools/provider-acp/server/clientPolicy";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
 import {
   applyHermesAcpModelSelection,
   currentHermesModelIdFromSessionSetup,
@@ -40,10 +41,14 @@ import {
   extractHermesAwaitableBackgroundTasks,
   extractHermesClarifyForm,
   hermesApprovalPosture,
-  type HermesApprovalPosture,
   hermesFollowsApprovalPosture,
-  hermesPermissionCommand,
+  hermesPermissionDisposition,
+  hermesPermissionNotice,
+  type HermesPermissionPolicy,
+  HERMES_MODE_CONFIG_ID,
   hermesPromptFailure,
+  hermesRefusedMessage,
+  hermesSessionModeChange,
   hermesSteering,
   hideHermesStopNotices,
   isHermesGatewayTurnLoss,
@@ -58,7 +63,6 @@ import {
   registerHermesProcessReports,
   resendHermesPromptsRefusedBusy,
   resolveHermesAcpBaseModelId,
-  resolveHermesSessionModeId,
   stopHermesReportedProcesses,
   stripHermesProjectedReasoning,
 } from "../../provider/acp/HermesAcpSupport.ts";
@@ -80,6 +84,7 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
 import {
+  AcpPermissionsNotAppliedError,
   AcpProviderCapabilities,
   makeAcpAdapter,
   type AcpAdapterFlavor,
@@ -132,32 +137,26 @@ export interface HermesAdapterV2Options {
   readonly makeRuntime?: AcpAdapterFlavor["makeRuntime"];
   readonly assertComplete?: AcpAdapterFlavor["assertComplete"];
   readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
+  /** Replaces reading the Hermes checkout for the `acp-launch-yolo-resume` patch. */
+  readonly reopenFollowsLaunch?: Effect.Effect<boolean>;
   /** Keep a `hermes acp` booting for the next session to adopt. */
   readonly spareRuntime?: boolean;
 }
 
-type HermesLaunchPolicy = Pick<
-  ProviderAdapter.ProviderAdapterRuntimePolicy,
-  "runtimeMode" | "approvalPolicy" | "sandboxPolicy"
->;
-
-const hermesLaunchesYolo = (policy: HermesLaunchPolicy) =>
+const hermesLaunchesYolo = (policy: HermesPermissionPolicy) =>
   policy.runtimeMode === "full-access" && hermesApprovalPosture(policy) === "dontAsk";
 
 /**
- * Full access turns on YOLO, which subagents need for dangerous commands, unless an approval policy
- * still asks; a reopened session follows it only with the `acp-launch-yolo-resume` patch. Thread
- * MCP credentials go in `session/new`, never here: Hermes's shared gateway inherits the environment
- * of the viewer that started it.
+ * Full access turns on YOLO, which subagents need for dangerous commands, unless the policy still
+ * asks; any other launch drops one T3 inherited. Thread MCP credentials go in `session/new`, never
+ * here: Hermes's shared gateway inherits the rest of the environment of the viewer that started it.
  */
 export function hermesSpawnEnvironment(
   environment: NodeJS.ProcessEnv,
-  runtimePolicy: HermesLaunchPolicy,
+  runtimePolicy: HermesPermissionPolicy,
 ): NodeJS.ProcessEnv {
-  return {
-    ...environment,
-    ...(hermesLaunchesYolo(runtimePolicy) ? { HERMES_YOLO_MODE: "1" } : {}),
-  };
+  const { HERMES_YOLO_MODE: _inherited, ...rest } = environment;
+  return hermesLaunchesYolo(runtimePolicy) ? { ...rest, HERMES_YOLO_MODE: "1" } : rest;
 }
 
 /**
@@ -173,16 +172,27 @@ interface HermesFlavorServices {
   readonly path: Path.Path;
 }
 
+/** When each `hermes acp` started, which tells whether it runs a patch applied since. */
+const launchTimes = new WeakMap<AcpSessionRuntime.AcpSessionRuntime["Service"], number>();
+
 function hermesRuntimeLauncher(options: HermesAdapterV2Options): AcpAdapterFlavor["makeRuntime"] {
   return (
     options.makeRuntime ??
-    (({ runtimePolicy, processEnvironment: _processEnvironment, ...runtimeInput }) =>
-      makeHermesAcpRuntime({
+    Effect.fn("HermesAdapterV2.launchRuntime")(function* ({
+      runtimePolicy,
+      processEnvironment: _processEnvironment,
+      ...runtimeInput
+    }) {
+      const launchedAt = yield* Clock.currentTimeMillis;
+      const runtime = yield* makeHermesAcpRuntime({
         ...runtimeInput,
         hermesSettings: options.settings,
         environment: hermesSpawnEnvironment(options.environment, runtimePolicy),
         childProcessSpawner: options.childProcessSpawner,
-      }))
+      });
+      launchTimes.set(runtime, launchedAt);
+      return runtime;
+    })
   );
 }
 
@@ -206,12 +216,9 @@ export function makeHermesAcpAdapterFlavor(
   // Hermes reads reasoning effort from one `config.yaml` per profile, so
   // concurrent sessions serialize the write and the rebuild that reads it.
   const reasoningConfigPermit = Semaphore.makeUnsafe(1);
-  // Per live process: how much it asks under the policy it launched with (a mode change reopens
-  // the session) and the reasoning level its agent was last built with.
-  const postures = new WeakMap<
-    AcpSessionRuntime.AcpSessionRuntime["Service"],
-    HermesApprovalPosture
-  >();
+  // Per live process: whether a setting still has to be sent again, and the reasoning level its
+  // agent was last built with.
+  const unappliedSettings = new WeakSet<AcpSessionRuntime.AcpSessionRuntime["Service"]>();
   const builtReasoningLevels = new WeakMap<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     HermesReasoningLevel | null
@@ -285,8 +292,29 @@ export function makeHermesAcpAdapterFlavor(
     approvalOptions: hermesApprovalOptions,
     onPermissionRequest: editApprovalCards.onPermissionRequest,
     // A read-only sandbox lets through a command that only reads, as Codex's sandbox does.
-    permissionDisposition: (policy, request) =>
-      acpPermissionDisposition(policy, request, hermesPermissionCommand(request)),
+    permissionDisposition: hermesPermissionDisposition,
+    permissionNotice: hermesPermissionNotice,
+    approvalBypass: {
+      launchedFor: hermesLaunchesYolo,
+      followsLaunch: (runtime) =>
+        options.reopenFollowsLaunch ??
+        hermesReopenFollowsLaunch({
+          binaryPath: options.settings.binaryPath,
+          environment: options.environment,
+          launchedAt: launchTimes.get(runtime) ?? 0,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, options.fileSystem),
+          Effect.provideService(Path.Path, options.path),
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            options.childProcessSpawner,
+          ),
+        ),
+    },
+    policySetsSessionMode: true,
+    ownedModelOptionIds: [HERMES_MODE_CONFIG_ID, ACP_SESSION_MODE_OPTION_ID],
+    refusedMessage: hermesRefusedMessage,
+    hasUnappliedSettings: (runtime) => unappliedSettings.has(runtime),
     // The clarify question shows as its user-input request and the todo list as its plan, not also
     // as tool calls. Their filters track calls by id, so they run first.
     ignoreSessionUpdate: (notification) =>
@@ -295,48 +323,60 @@ export function makeHermesAcpAdapterFlavor(
       editApprovalCards.ignoreSessionUpdate(notification),
     promptFailure: hermesPromptFailure,
     restartRuntimeAfterPromptFailure: isHermesGatewayTurnLoss,
-    makeRuntime: (input) =>
-      adoptOrLaunchRuntime(input).pipe(
-        Effect.map((runtime) =>
-          hideHermesStopNotices(
-            stripHermesProjectedReasoning(
-              resendHermesPromptsRefusedBusy(discardLostHermesTurnsOnPrompt(runtime)),
-            ),
-          ),
+    makeRuntime: Effect.fn("HermesAdapterV2.makeSessionRuntime")(function* (input) {
+      const launched = yield* adoptOrLaunchRuntime(input);
+      const runtime = hideHermesStopNotices(
+        stripHermesProjectedReasoning(
+          resendHermesPromptsRefusedBusy(discardLostHermesTurnsOnPrompt(launched)),
         ),
-        Effect.tap((runtime) =>
-          Effect.sync(() => postures.set(runtime, hermesApprovalPosture(input.runtimePolicy))),
-        ),
-      ),
+      );
+      const launchedAt = launchTimes.get(launched);
+      if (launchedAt !== undefined) launchTimes.set(runtime, launchedAt);
+      return runtime;
+    }),
     /**
      * Hermes builds its agent from `config.yaml`, so the level is written first and an unchanged
      * model is re-sent when only the level moved. The session's mode follows T3's policy; T3's
-     * permission policy still answers every request. Fast mode is re-pinned per turn.
+     * permission policy still answers every request. A mode that asks more has to apply before
+     * anything runs; one that asks less, or fast mode, is sent again next turn when it fails.
      */
     applyModelSelection: Effect.fn("HermesAdapterV2.applyModelSelection")(function* ({
       runtime,
       startResult,
       modelSelection,
+      runtimePolicy,
     }) {
+      unappliedSettings.delete(runtime);
       const posture = hermesFollowsApprovalPosture(startResult.initializeResult)
-        ? postures.get(runtime)
+        ? hermesApprovalPosture(runtimePolicy)
         : "ask";
-      const modeId =
-        posture === undefined
-          ? undefined
-          : resolveHermesSessionModeId({
-              posture,
-              configOptions: yield* runtime.getConfigOptions,
-              modeState: yield* runtime.getModeState,
+      const readModeChange = Effect.gen(function* () {
+        return hermesSessionModeChange({
+          posture,
+          configOptions: yield* runtime.getConfigOptions,
+          modeState: yield* runtime.getModeState,
+        });
+      });
+      const modeChange = yield* readModeChange;
+      if (modeChange?.tightens === true) {
+        const refused = (cause?: unknown) =>
+          new AcpPermissionsNotAppliedError({
+            detail:
+              "Hermes did not switch to the mode this thread is in, so your message was not sent: Hermes could have acted without asking. Send it again, or start a new thread if this keeps happening.",
+            cause,
+          });
+        yield* runtime.setMode(modeChange.modeId).pipe(Effect.mapError(refused));
+        if ((yield* readModeChange)?.tightens === true) return yield* refused();
+      } else if (modeChange !== undefined) {
+        yield* runtime.setMode(modeChange.modeId).pipe(
+          Effect.catchCause((cause) => {
+            unappliedSettings.add(runtime);
+            return Effect.logWarning("Hermes session mode selection failed.", {
+              cause,
+              modeId: modeChange.modeId,
             });
-      if (modeId !== undefined) {
-        yield* runtime
-          .setMode(modeId)
-          .pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Hermes session mode selection failed.", { cause, modeId }),
-            ),
-          );
+          }),
+        );
       }
       const model = yield* reasoningConfigPermit.withPermit(
         Effect.gen(function* () {
@@ -376,9 +416,10 @@ export function makeHermesAcpAdapterFlavor(
       if (fastMode !== undefined && sentFastModes.get(runtime) !== fastMode) {
         yield* runtime.setConfigOption(HERMES_FAST_MODE_CONFIG_ID, fastMode ? "on" : "off").pipe(
           Effect.andThen(Effect.sync(() => sentFastModes.set(runtime, fastMode))),
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Hermes fast mode selection failed.", { cause, fastMode }),
-          ),
+          Effect.catchCause((cause) => {
+            unappliedSettings.add(runtime);
+            return Effect.logWarning("Hermes fast mode selection failed.", { cause, fastMode });
+          }),
         );
       }
       return model;

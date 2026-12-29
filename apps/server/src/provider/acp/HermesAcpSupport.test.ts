@@ -8,6 +8,8 @@ import {
   readHermesCompressReply,
   hermesApprovalPosture,
   hermesFollowsApprovalPosture,
+  hermesPermissionDisposition,
+  hermesSessionModeChange,
   applyHermesAcpModelSelection,
   buildHermesAcpSpawnInput,
   extractHermesClarifyForm,
@@ -16,7 +18,6 @@ import {
   resolveHermesAcpBaseModelId,
   normalizeHermesT3McpToolCall,
   normalizeHermesTerminalResult,
-  resolveHermesSessionModeId,
   stripHermesProjectedReasoning,
 } from "./HermesAcpSupport.ts";
 import { makeHermesTodoCallFilter, normalizeHermesToolCard } from "./HermesToolCards.ts";
@@ -81,6 +82,9 @@ describe("hermesApprovalPosture", () => {
     expect(hermesApprovalPosture({ runtimeMode: "auto" })).toBe("dontAsk");
     expect(hermesApprovalPosture({ runtimeMode: "auto-accept-edits" })).toBe("acceptEdits");
     expect(hermesApprovalPosture({ runtimeMode: "approval-required" })).toBe("ask");
+    expect(hermesApprovalPosture({ runtimeMode: "full-access", interactionMode: "plan" })).toBe(
+      "ask",
+    );
     expect(
       hermesApprovalPosture({ runtimeMode: "full-access", approvalPolicy: "on-request" }),
     ).toBe("ask");
@@ -117,7 +121,7 @@ describe("hermesFollowsApprovalPosture", () => {
   });
 });
 
-describe("resolveHermesSessionModeId", () => {
+describe("hermesSessionModeChange", () => {
   // Hermes's session/new reply carries both; `setMode` writes the option.
   const modeState = {
     currentModeId: "default",
@@ -141,35 +145,59 @@ describe("resolveHermesSessionModeId", () => {
   });
 
   it("writes the edit_approval_policy value, not the modes id", () => {
-    const configOptions = [editApprovalPolicy("ask")];
-    expect(resolveHermesSessionModeId({ posture: "dontAsk", configOptions, modeState })).toBe(
-      "session",
-    );
-    expect(resolveHermesSessionModeId({ posture: "acceptEdits", configOptions, modeState })).toBe(
-      "workspace_session",
-    );
-    expect(
-      resolveHermesSessionModeId({ posture: "ask", configOptions, modeState }),
-    ).toBeUndefined();
-    expect(
-      resolveHermesSessionModeId({
-        posture: "ask",
-        configOptions: [editApprovalPolicy("session")],
-        modeState,
-      }),
-    ).toBe("ask");
+    const change = (posture: "ask" | "acceptEdits" | "dontAsk", current: string) =>
+      hermesSessionModeChange({ posture, configOptions: [editApprovalPolicy(current)], modeState });
+    expect(change("dontAsk", "ask")).toEqual({ modeId: "session", tightens: false });
+    expect(change("acceptEdits", "ask")).toEqual({ modeId: "workspace_session", tightens: false });
+    expect(change("ask", "ask")).toBeUndefined();
+    expect(change("ask", "session")).toEqual({ modeId: "ask", tightens: true });
+    expect(change("acceptEdits", "session")).toEqual({
+      modeId: "workspace_session",
+      tightens: true,
+    });
+    // A mode this does not know may ask for nothing.
+    expect(change("ask", "future_mode")).toEqual({ modeId: "ask", tightens: true });
   });
 
   it("falls back to the modes ids, and leaves a Hermes without either alone", () => {
-    expect(resolveHermesSessionModeId({ posture: "dontAsk", configOptions: [], modeState })).toBe(
-      "dont_ask",
-    );
-    expect(
-      resolveHermesSessionModeId({ posture: "ask", configOptions: [], modeState }),
-    ).toBeUndefined();
-    expect(
-      resolveHermesSessionModeId({ posture: "dontAsk", configOptions: [], modeState: undefined }),
-    ).toBeUndefined();
+    const change = (posture: "ask" | "dontAsk", state: typeof modeState | undefined) =>
+      hermesSessionModeChange({ posture, configOptions: [], modeState: state });
+    expect(change("dontAsk", modeState)).toEqual({ modeId: "dont_ask", tightens: false });
+    expect(change("ask", modeState)).toBeUndefined();
+    expect(change("dontAsk", undefined)).toBeUndefined();
+  });
+});
+
+describe("hermesPermissionDisposition", () => {
+  const request = (kind: "execute" | "edit" | "other", command?: string) => ({
+    sessionId: "s",
+    options: [],
+    toolCall: {
+      toolCallId: "perm-check-1",
+      kind,
+      ...(command === undefined ? {} : { rawInput: { command, description: "shell command" } }),
+    },
+  });
+
+  it("reads but changes nothing in Plan mode, whatever the thread's own mode allows", () => {
+    for (const runtimeMode of [
+      "approval-required",
+      "auto-accept-edits",
+      "auto",
+      "full-access",
+    ] as const) {
+      const plan = { runtimeMode, interactionMode: "plan" as const, cwd: "/project" };
+      expect(hermesPermissionDisposition(plan, request("execute", "cat a.ts"))).toBe("allow");
+      expect(hermesPermissionDisposition(plan, request("execute", "cat a.ts > b.ts"))).toBe("deny");
+      expect(hermesPermissionDisposition(plan, request("edit"))).toBe("deny");
+      expect(hermesPermissionDisposition(plan, request("other"))).toBe("deny");
+    }
+    const build = {
+      runtimeMode: "full-access" as const,
+      interactionMode: "default" as const,
+      cwd: "/project",
+    };
+    expect(hermesPermissionDisposition(build, request("edit"))).toBe("allow");
   });
 });
 

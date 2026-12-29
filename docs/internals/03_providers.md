@@ -60,6 +60,10 @@ and permission claims match what the protocol can enforce.
   not fake a mode by auto-answering approvals in T3. Unoffered stored modes fall back to Supervised.
   Pass native approval and question option IDs through unchanged, and ensure every request can be
   declined.
+- **Never prompt a native session that is looser than the thread's mode.** Some agents fix a
+  session's approval bypass when it opens. When the bypass cannot be confirmed off, start a fresh
+  native session with a context handoff, and fail the turn if a stricter mode does not apply; a
+  logged warning leaves the thread claiming a mode nothing enforces.
 - **Hide plan mode unless it produces proposed-plan cards.**
 - **Startup phases come from real signals.** An adapter reports the step a starting turn is on as
   `startupPhase` on its provider session, and only when the protocol says so: a notification or an

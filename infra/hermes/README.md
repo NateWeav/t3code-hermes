@@ -386,7 +386,8 @@ patch's `tests/acp_adapter/test_gateway_queued_unknown.py` in a scratch checkout
 session. Stock Hermes freezes that flag into a session's policy only when `session.create` makes
 it, so a reopened session keeps the approval mode it was created with: switched to Full access it
 keeps asking for approval, and its subagents (which cannot ask) keep denying dangerous commands;
-switched away it keeps approving everything.
+switched away it would keep approving everything, so without the patch T3 Code moves the thread to
+a fresh Hermes session instead. Plan mode on a Full access thread is such a switch.
 
 The patch sets the session's `/yolo` on the gateway (`config.set yolo`) whenever `hermes acp`
 loads, resumes, or forks a session: on under `HERMES_YOLO_MODE`, off otherwise. It is the same

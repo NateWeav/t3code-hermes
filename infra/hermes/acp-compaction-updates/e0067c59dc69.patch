@@ -1,0 +1,123 @@
+diff --git a/acp_adapter/gateway_compaction.py b/acp_adapter/gateway_compaction.py
+new file mode 100644
+index 0000000000..9d40a41617
+--- /dev/null
++++ b/acp_adapter/gateway_compaction.py
+@@ -0,0 +1,45 @@
++"""A turn's automatic compaction, shown to the editor as a tool call.
++
++The owner publishes ``status.update`` ``compacting`` when a turn starts summarizing its conversation (repeated while a
++long summary runs) and ``compacted`` once the summary replaced it. An attempt that changed nothing gets no end frame, so
++the turn's next output ends its call. ACP v1 has no compaction update; the ``acp-compaction:`` id tells an editor that
++knows it (T3 Code) what the call is, and any other shows an ordinary tool call.
++"""
++from __future__ import annotations
++
++import uuid
++from weakref import WeakKeyDictionary
++
++import acp
++
++_ID_PREFIX = "acp-compaction:"
++# What the turn does only once its compaction attempt is over.
++_TURN_OUTPUT = frozenset({"message.delta", "message.interim", "message.complete", "reasoning.delta", "tool.start"})
++# agent -> {(session id, admission id): the running compaction's tool call id}
++_running: WeakKeyDictionary = WeakKeyDictionary()
++
++
++async def project_compaction(agent, kind, sid, editor_id, aid, payload) -> bool:
++    """Project a compaction's edges; True when the frame was one."""
++    status = payload.get("kind") if kind == "status.update" else None
++    if aid is None or not (status in {"compacting", "compacted"} or kind in _TURN_OUTPUT):
++        return False
++    running = _running.setdefault(agent, {})
++    key, call_id = (sid, aid), running.get((sid, aid))
++    update = None
++    if status == "compacting":
++        if call_id is None:
++            running[key] = call_id = _ID_PREFIX + uuid.uuid4().hex
++            update = acp.start_tool_call(call_id, "Compacting context", kind="think", status="in_progress")
++    elif status == "compacted":
++        running.pop(key, None)
++        # A replay gap can swallow the start.
++        update = (acp.update_tool_call(call_id, status="completed") if call_id else acp.start_tool_call(
++            _ID_PREFIX + uuid.uuid4().hex, "Compacting context", kind="think", status="completed"))
++    elif call_id is not None:
++        del running[key]
++        update = acp.update_tool_call(call_id, status="failed", content=[
++            acp.tool_content(acp.text_block("The conversation was not compacted."))])
++    if update is not None and agent._conn:
++        await agent._conn.session_update(session_id=editor_id, update=update)
++    return status is not None
+diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
+index 403f8083fa..690b21e79c 100644
+--- a/acp_adapter/gateway_server.py
++++ b/acp_adapter/gateway_server.py
+@@ -1291,6 +1291,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+             if task:
+                 task.cancel()
+             return
++        from acp_adapter.gateway_compaction import project_compaction
++        if await project_compaction(self, kind, sid, editor_id, aid, payload):
++            return
+         if kind in {"reasoning.delta", "todo.updated"}:
+             await self._project_side_update(kind, sid, editor_id, payload)
+             return
+diff --git a/tests/acp_adapter/test_gateway_compaction.py b/tests/acp_adapter/test_gateway_compaction.py
+new file mode 100644
+index 0000000000..85f28dfcd3
+--- /dev/null
++++ b/tests/acp_adapter/test_gateway_compaction.py
+@@ -0,0 +1,52 @@
++"""A turn's automatic compaction reaches the editor of a ``hermes acp`` session as one tool call."""
++from types import SimpleNamespace
++from unittest.mock import AsyncMock
++
++import pytest
++
++from acp_adapter.gateway_server import GatewayACPAgent
++
++
++async def projected(*frames):
++    """(id, title, status) of each tool call update the editor receives for *frames*."""
++    agent = GatewayACPAgent()  # what `hermes acp` builds
++    conn = SimpleNamespace(session_update=AsyncMock())
++    agent.on_connect(conn)
++    agent._snapshots["s"] = {}
++    for kind, payload, aid in frames:
++        await agent._project({"session_id": "s", "type": kind, "payload": payload, "admission_id": aid})
++    updates = [call.kwargs["update"] for call in conn.session_update.await_args_list]
++    return [(u.tool_call_id, u.title, u.status) for u in updates if hasattr(u, "tool_call_id")]
++
++
++def status(kind, aid="a1"):
++    return ("status.update", {"kind": kind, "text": "Compacting context"}, aid)
++
++
++REPLY = ("message.delta", {"text": "Hello"}, "a1")
++
++
++@pytest.mark.asyncio
++async def test_a_compaction_is_one_call_from_its_start_to_its_commit():
++    # The owner repeats ``compacting`` while a long summary runs.
++    calls = await projected(status("compacting"), status("compacting"), status("compacted"), REPLY)
++    call_id = calls[0][0]
++    assert call_id.startswith("acp-compaction:")
++    assert calls == [(call_id, "Compacting context", "in_progress"), (call_id, None, "completed")]
++
++
++@pytest.mark.asyncio
++async def test_a_refused_compaction_ends_failed_at_the_turns_next_output():
++    calls = await projected(status("compacting"), REPLY, REPLY)
++    assert [state for _, _, state in calls] == ["in_progress", "failed"]
++
++
++@pytest.mark.asyncio
++async def test_each_compaction_of_a_turn_is_its_own_call():
++    calls = await projected(status("compacting"), status("compacted"), status("compacting"), status("compacted"))
++    assert len({call_id for call_id, _, _ in calls}) == 2
++
++
++@pytest.mark.asyncio
++async def test_other_statuses_and_compactions_outside_a_turn_are_not_shown():
++    assert await projected(status("lifecycle"), status("warn"), status("compacting", None), REPLY) == []

@@ -796,18 +796,182 @@ export function isHermesGatewayTurnLoss(cause: unknown): boolean {
   );
 }
 
+/** Why a turn failed, from the `acp-turn-failure` patch. Stock Hermes says only `admitted_turn_failed`. */
+const HermesTurnFailure = Schema.Struct({
+  kind: Schema.String,
+  httpStatus: Schema.optionalKey(Schema.Int),
+  resetsAt: Schema.optionalKey(Schema.String),
+  provider: Schema.optionalKey(Schema.String),
+});
+const decodeHermesTurnFailure = Schema.decodeUnknownOption(
+  Schema.Struct({ hermes: Schema.Struct({ failure: HermesTurnFailure }) }),
+);
+
+const HERMES_TURN_FAILED = "admitted_turn_failed";
+
+function describeHermesTurnFailure(failure: typeof HermesTurnFailure.Type): {
+  readonly class: OrchestrationV2ProviderFailure["class"];
+  readonly message: string;
+} {
+  const { kind, httpStatus, resetsAt } = failure;
+  const provider = failure.provider?.replace(/^custom(?::|$)/u, "").trim() || "The model provider";
+  const http = httpStatus === undefined ? "" : ` (HTTP ${httpStatus})`;
+  const usageLimit = {
+    class: "usage_limit",
+    message: `${provider} refused Hermes's request because a usage or rate limit was reached${http}.`,
+  } as const;
+  switch (kind) {
+    case "rate_limit":
+    case "usage_window":
+    case "free_plan_limit":
+    case "free_tier_rate_limited":
+      return usageLimit;
+    // The aggregator's own upstream is throttled, which is no limit of the user's unless it names a reset.
+    case "upstream_rate_limit":
+      return resetsAt === undefined
+        ? {
+            class: "provider_error",
+            message: `The model's upstream provider is rate-limiting requests${http}. Try again shortly, or pick another model.`,
+          }
+        : usageLimit;
+    // Even with a retry header, a hard cap needs a top-up. Hermes reports a resettable plan window apart.
+    case "billing":
+      return {
+        class: "provider_error",
+        message: `${provider} refused Hermes's request because the account is out of credits or quota${http}. Check its plan and billing.`,
+      };
+    case "auth":
+    case "auth_permanent":
+    case "claude_code_refresh_blocked":
+      return {
+        class: "permission_error",
+        message: `${provider} rejected Hermes's sign-in or API key${http}. Fix it in Hermes, then retry the turn.`,
+      };
+    case "timeout":
+    case "stream_drop":
+      return {
+        class: "transport_error",
+        message: `Hermes lost its connection to the model provider, or got no answer in time${http}. Check the network, then retry the turn.`,
+      };
+    case "ssl_cert_verification":
+      return {
+        class: "transport_error",
+        message: "Hermes could not verify the model provider's security certificate.",
+      };
+    case "context_overflow":
+    case "payload_too_large":
+      return {
+        class: "provider_error",
+        message: `This conversation is too long for the model${http}. Compact the thread, or continue in a new one.`,
+      };
+    case "overloaded":
+      return {
+        class: "provider_error",
+        message: `${provider} is overloaded${http}. Try again shortly.`,
+      };
+    default:
+      return {
+        class: "provider_error",
+        message: `Hermes could not finish this turn: ${kind.replaceAll("_", " ")}${http}.`,
+      };
+  }
+}
+
 export function hermesPromptFailure(cause: unknown): OrchestrationV2ProviderFailure {
+  const reported = isAcpRequestError(cause) ? decodeHermesTurnFailure(cause.data) : Option.none();
+  if (Option.isSome(reported)) {
+    const { failure } = reported.value.hermes;
+    const described = describeHermesTurnFailure(failure);
+    return makeProviderFailure({
+      cause,
+      ...described,
+      code:
+        described.class === "usage_limit" && failure.httpStatus !== undefined
+          ? `api_error_${failure.httpStatus}`
+          : failure.kind,
+      resetAt: failure.resetsAt ?? null,
+    });
+  }
   const details = hermesPromptErrorDetails(cause);
   return makeProviderFailure({
     cause,
     message: isHermesGatewayTurnLoss(cause)
       ? "The Hermes gateway restarted before this turn finished, so Hermes cannot tell whether it completed. The conversation is kept; send a message to continue."
-      : details === undefined
-        ? undefined
-        : `Hermes: ${details}`,
+      : details === HERMES_TURN_FAILED
+        ? "Hermes could not finish this turn. Its reply above says why, if it knows."
+        : details === undefined
+          ? undefined
+          : `Hermes: ${details}`,
     ...(isAcpRequestError(cause) ? { code: String(cause.code) } : {}),
     class: "provider_error",
   });
+}
+
+/**
+ * How stock Hermes words a spent limit in the failed turn's reply. Its rate-limit sentence alone also
+ * covers a throttled upstream model, and spent credits can name a reset too, so both must be there.
+ * That reset is a rounded duration or a local clock time, so no reset time is read from it.
+ */
+const HERMES_STOCK_USAGE_LIMIT =
+  /(?:^|\n\n)[^\n]{1,120} (?:rate-limited every one of \d+ attempts|is rate-limiting requests right now) — (?:its usage limit resets in |[^\n]+\n\nProvider said: [\s\S]*\n\nLimit resets at \d{2}:\d{2} \(in (?:\d+h )?\d+m\)\.)/u;
+
+/**
+ * CLIProxyAPI answers 503 once every account is spent, which Hermes, patched or not, reads as an
+ * overloaded provider. Only the upstream's own usage-limit code tells the two apart.
+ */
+const HERMES_PROXY_ACCOUNTS_SPENT =
+  /\n\nProvider said: HTTP 503: auth_unavailable: no auth available \([^\n]*\blast upstream error: usage_limit_reached\b/u;
+
+/**
+ * Reports a usage limit that Hermes explains only in the failed turn's reply, without a reset time.
+ */
+export function readHermesLimitReply(
+  runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+): AcpSessionRuntime.AcpSessionRuntime["Service"] {
+  let lastText = "";
+  const explainedLimit = (error: unknown): typeof HermesTurnFailure.Type | undefined => {
+    if (hermesPromptErrorDetails(error) !== HERMES_TURN_FAILED) return undefined;
+    const reported = isAcpRequestError(error)
+      ? Option.getOrUndefined(decodeHermesTurnFailure(error.data))?.hermes.failure
+      : undefined;
+    if (
+      (reported === undefined || reported.kind === "overloaded") &&
+      HERMES_PROXY_ACCOUNTS_SPENT.test(lastText)
+    ) {
+      return { ...reported, kind: "rate_limit", httpStatus: 503 };
+    }
+    return reported === undefined && HERMES_STOCK_USAGE_LIMIT.test(lastText)
+      ? { kind: "rate_limit" }
+      : undefined;
+  };
+  return {
+    ...runtime,
+    handleSessionUpdate: (handler) =>
+      runtime.handleSessionUpdate((notification) => {
+        const { update } = notification;
+        // The gateway sends a failed turn's explanation whole, as the reply's last chunk.
+        if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
+          lastText = update.content.text;
+        }
+        return handler(notification);
+      }),
+    prompt: (payload, options) =>
+      Effect.suspend(() => {
+        lastText = "";
+        return runtime.prompt(payload, options);
+      }).pipe(
+        Effect.mapError((error) => {
+          const failure = explainedLimit(error);
+          return failure === undefined || !isAcpRequestError(error)
+            ? error
+            : new EffectAcpErrors.AcpRequestError({
+                ...error,
+                data: { details: HERMES_TURN_FAILED, hermes: { failure } },
+                cause: error,
+              });
+        }),
+      ),
+  };
 }
 
 const HERMES_DISCARD_COMMAND = /`\/discard ([^`\s]+)`/g;

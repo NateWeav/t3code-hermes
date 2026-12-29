@@ -46,8 +46,10 @@ import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSession
 import { type FakeAcpRuntimeController, makeFakeAcpRuntime } from "@t3tools/provider-acp/testing";
 import {
   discardLostHermesTurnsOnPrompt,
+  hermesPromptFailure,
   hideHermesStopNotices,
   makeHermesAcpRuntime,
+  readHermesLimitReply,
   resendHermesPromptsRefusedBusy,
 } from "../../provider/acp/HermesAcpSupport.ts";
 import delegationFixture from "../../provider/acp/fixtures/hermes-delegation.json" with { type: "json" };
@@ -2122,15 +2124,94 @@ describe("Hermes prompts blocked by a lost gateway turn", () => {
     }),
   );
 
-  it("names Hermes's own reason when it rejects a prompt", () => {
-    const flavor = makeHermesAcpAdapterFlavor({
-      environment: {},
-    } as unknown as Parameters<typeof makeHermesAcpAdapterFlavor>[0]);
-    assert.equal(
-      flavor.promptFailure?.(hermesPromptError("admitted_turn_failed"))?.message,
-      "Hermes: admitted_turn_failed",
+  const turnFailure = (failure: Record<string, unknown>) =>
+    makeHermesAcpAdapterFlavor({ environment: {} } as unknown as Parameters<
+      typeof makeHermesAcpAdapterFlavor
+    >[0]).promptFailure?.(
+      new EffectAcpErrors.AcpRequestError({
+        code: -32603,
+        errorMessage: "Internal error",
+        data: { details: "admitted_turn_failed", hermes: { failure } },
+      }),
     );
+
+  it("reports why Hermes says a turn failed", () => {
+    const resetsAt = "2100-01-01T00:00:00.000Z";
+    const limited = turnFailure({ kind: "rate_limit", httpStatus: 429, resetsAt });
+    assert.equal(limited?.class, "usage_limit");
+    assert.equal(limited?.resetAt, resetsAt);
+    assert.equal(limited?.code, "api_error_429");
+    const classes: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+      [{ kind: "rate_limit", httpStatus: 429 }, "usage_limit"],
+      [{ kind: "usage_window", httpStatus: 402, resetsAt }, "usage_limit"],
+      [{ kind: "billing", httpStatus: 429, resetsAt }, "provider_error"],
+      [{ kind: "upstream_rate_limit", httpStatus: 429 }, "provider_error"],
+      [{ kind: "auth", httpStatus: 401 }, "permission_error"],
+      [{ kind: "timeout" }, "transport_error"],
+      [{ kind: "context_overflow", httpStatus: 400 }, "provider_error"],
+      [{ kind: "model_not_found", httpStatus: 404 }, "provider_error"],
+    ];
+    for (const [failure, expected] of classes) {
+      const mapped = turnFailure(failure);
+      assert.equal(mapped?.class, expected, String(failure.kind));
+      assert.equal(
+        mapped?.resetAt ?? null,
+        expected === "usage_limit" ? (failure.resetsAt ?? null) : null,
+        String(failure.kind),
+      );
+      if (expected !== "usage_limit") assert.equal(mapped?.code, failure.kind);
+      assert.notInclude(mapped?.message ?? "", "_");
+    }
   });
+
+  it.effect("reads a usage limit from a failed reply only when it names one", () =>
+    Effect.gen(function* () {
+      const failWith = (reply: string) => {
+        let deliver: Parameters<Runtime["handleSessionUpdate"]>[0] = () => Effect.void;
+        const runtime = readHermesLimitReply({
+          prompt: () =>
+            deliver({
+              sessionId: "s",
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: reply },
+              },
+            }).pipe(Effect.andThen(Effect.fail(hermesPromptError("admitted_turn_failed")))),
+          handleSessionUpdate: (handler: Parameters<Runtime["handleSessionUpdate"]>[0]) =>
+            Effect.sync(() => {
+              deliver = handler;
+            }),
+        } as unknown as Runtime);
+        return runtime
+          .handleSessionUpdate(() => Effect.void)
+          .pipe(
+            Effect.andThen(runtime.prompt({ prompt: [{ type: "text", text: "go" }] })),
+            Effect.flip,
+            Effect.map(hermesPromptFailure),
+          );
+      };
+      const spent = yield* failWith(
+        "OpenRouter rate-limited every one of 3 attempts — its usage limit resets in 2h. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 429: Rate limit exceeded\n\nLimit resets at 12:00 (in 2h 00m).",
+      );
+      assert.equal(spent.class, "usage_limit");
+      assert.isUndefined(spent.resetAt);
+      const proxySpent = yield* failWith(
+        "custom reported it was overloaded on all 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry.\n\nProvider said: HTTP 503: auth_unavailable: no auth available (providers=codex; blocked: quota cooldown (4); last upstream error: usage_limit_reached)",
+      );
+      assert.equal(proxySpent.class, "usage_limit");
+      assert.isUndefined(proxySpent.resetAt);
+      for (const ambiguous of [
+        "custom reported it was overloaded on all 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry.\n\nProvider said: HTTP 503: auth_unavailable: no auth available (providers=codex; blocked: quota cooldown (4))",
+        "OpenRouter rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: HTTP 429: slow down",
+        "The docs say its usage limit resets in 2h.",
+        "Billing or credits exhausted: HTTP 429: You exceeded your current quota\n\nLimit resets at 12:00 (in 2h 00m).",
+      ]) {
+        const failure = yield* failWith(ambiguous);
+        assert.equal(failure.class, "provider_error", ambiguous);
+        assert.notInclude(failure.message, "admitted_turn_failed");
+      }
+    }),
+  );
 });
 
 describe("Hermes stop notices", () => {

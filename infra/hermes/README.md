@@ -889,6 +889,39 @@ async delegation results durable in its own store (`gateway/session_worker_deleg
 Remove the receipts patch before the one it builds on; the tab shows the second once the first is
 off.
 
+## `acp-turn-failure`
+
+**Needed by:** the usage-limit notice, its reset time and automatic resume on a Hermes thread, as Claude and
+Codex threads have, and errors that say what failed. The gateway knows why a turn failed (its
+`message.complete` carries the `error_surface` Desktop draws its error card from), but stock `hermes acp`
+answers the prompt with `admitted_turn_failed` and nothing else.
+
+The patch adds the reason to that error as `data.hermes.failure`: `kind` (Hermes's own failure code, such as
+`rate_limit`, `billing`, `auth`, `timeout` or `context_overflow`), `httpStatus`, `resetsAt` (UTC ISO 8601)
+and `provider`. A field Hermes does not know is left out. `resetsAt` is only ever the time the provider
+gave (`Retry-After`, a reset header or body field), and is dropped once it has passed. A reply recovered
+from its stored receipt carries the same reason.
+
+Two gateway-side changes feed it. The HTTP status of the call that ended the turn now travels with the
+result. And once a tool has run, Hermes removes the reset time from the card so Desktop does not offer to
+resend the prompt; the patch keeps it as `limit_resets_at`, because T3 Code continues the conversation
+instead of resending, and a limit is most often met partway through a turn.
+
+A 429 that Hermes retries past is no failure and reports nothing. Hermes waits out a `Retry-After` of up to
+10 minutes between its attempts (`agent.api_max_retries`, 3 by default), so a limit announced that way can
+take a while to end the turn. On stock Hermes, T3 Code recognises only the reply in which Hermes says the
+usage limit resets later, and shows that limit without a reset time.
+
+CLIProxyAPI answers 503 `auth_unavailable`, with no reset time, once every account is spent. Hermes reads any
+503 as an overloaded provider and spends its longer outage retries on it (`agent.auto_recovery_cycles`). T3
+Code reports that failure as a usage limit when the proxy's text names `usage_limit_reached`.
+
+Verified against hermes-agent `e6b00677ca` (`main`, 2026-12-26), alone and after the other patches. Restart
+the Hermes gateway and the T3 Code server after applying or removing it: the gateway works out the reason,
+and the `hermes acp` processes T3 Code already started keep their old code. The patch's
+`tests/acp_adapter/test_gateway_turn_failure.py` drives a real gateway daemon and `hermes acp` process
+against a loopback model that refuses. Run it in a scratch checkout, as for `acp-delegation-progress`.
+
 ## `session-reset-policy`
 
 **Needed by:** idle and daily resets of gateway conversations (Discord, Telegram and other chat

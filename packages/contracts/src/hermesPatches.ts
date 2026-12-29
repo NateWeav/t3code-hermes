@@ -12,6 +12,8 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 
+import { ProviderInstanceId } from "./providerInstance.ts";
+
 export const HermesPatchId = TrimmedNonEmptyString.pipe(Schema.brand("HermesPatchId"));
 export type HermesPatchId = typeof HermesPatchId.Type;
 
@@ -26,13 +28,14 @@ export type HermesPatchState = typeof HermesPatchState.Type;
 
 /**
  * Why a `doesNotApply` patch does not fit: `hermesTooOld` (update Hermes), `awaitingPatchUpdate`
- * (needs a T3 Code update with a rebased version), or `localChanges` (commit or discard edits in
- * its files).
+ * (needs a T3 Code update with a rebased version), `localChanges` (commit or discard edits in its
+ * files), or `needsEarlierPatches` (fits once patches listed before it are applied).
  */
 export const HermesPatchMisfitReason = Schema.Literals([
   "hermesTooOld",
   "awaitingPatchUpdate",
   "localChanges",
+  "needsEarlierPatches",
 ]);
 export type HermesPatchMisfitReason = typeof HermesPatchMisfitReason.Type;
 
@@ -121,6 +124,10 @@ export const HermesPatchChangeInput = Schema.Struct({
   patchId: HermesPatchId,
 });
 export type HermesPatchChangeInput = typeof HermesPatchChangeInput.Type;
+
+/** The provider instance whose Hermes to act on. */
+export const HermesPatchAdvisoryInput = Schema.Struct({ instanceId: ProviderInstanceId });
+export type HermesPatchAdvisoryInput = typeof HermesPatchAdvisoryInput.Type;
 
 export const HermesPatchUpdateHermesInput = Schema.Struct({});
 export type HermesPatchUpdateHermesInput = typeof HermesPatchUpdateHermesInput.Type;

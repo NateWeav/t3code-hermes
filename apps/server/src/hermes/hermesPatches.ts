@@ -9,15 +9,22 @@ import {
   type HermesPatchMisfitReason,
   type HermesPatchState,
 } from "@t3tools/contracts/hermesPatches";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 
-import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import { resolveCommandPath } from "@t3tools/shared/shell";
-import { HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";
+import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
+import {
+  HermesCheckoutWriteError,
+  withHermesCheckoutRollback,
+  type SaveHermesFiles,
+} from "./hermesCheckoutRollback.ts";
+import { HERMES_PATCH_ADDED_BLOBS, HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";
 
 export interface HermesPatchVersion {
   /** The Hermes commit this version was made and verified against. */
@@ -33,12 +40,23 @@ export interface HermesPatchDefinition {
   readonly neededFor: string;
   /** Kept only so a checkout that has it can remove it: never applied, and listed only while applied. */
   readonly retired?: boolean;
+  /** Changes what Hermes does rather than what T3 Code can show, so it is never recommended. */
+  readonly optional?: boolean;
+  /** Blobs any version ever shipped wrote to a path it added, deleted versions included. */
+  readonly addedBlobs?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** Newest first. */
   readonly versions: ReadonlyArray<HermesPatchVersion>;
 }
 
 /** Serializes everything that changes a Hermes checkout: updates and patches. */
 export const HERMES_UPDATE_LOCK_KEY = "hermes";
+
+/**
+ * Held, across every T3 server on this machine, only while patches are being taken off or put on,
+ * so a status read never mistakes an update in progress for missing patches. Taken inside the
+ * update lock, never around it.
+ */
+export const HERMES_CHECKOUT_LOCK_KEY = "hermes-checkout";
 
 /** Applying it also opts CLIProxyAPI endpoints in (`hermesFastModeConfig.ts`). */
 export const HERMES_FAST_MODE_PATCH_ID = HermesPatchId.make("acp-fast-mode");
@@ -55,6 +73,8 @@ export const HERMES_PATCHES: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCH
     title: patch.title,
     neededFor: patch.neededFor,
     ...(patch.retired === true ? { retired: true } : {}),
+    ...(patch.optional === true ? { optional: true } : {}),
+    addedBlobs: HERMES_PATCH_ADDED_BLOBS,
     versions: patch.versions.map(({ hermesCommit, hermesCommitDate, content }) => ({
       hermesCommit,
       hermesCommitDate,
@@ -120,6 +140,26 @@ export const resolveHermesGitCheckout = Effect.fn("resolveHermesGitCheckout")(fu
   return null;
 });
 
+/** The checkout a configured Hermes binary runs from, or why there is none. */
+export const locateHermesCheckout = Effect.fn("locateHermesCheckout")(function* (
+  binaryPath: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const commandPath = yield* resolveCommandPath(binaryPath || "hermes", { env }).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  if (commandPath === null) return { availability: "hermesNotFound" } as const;
+  const realCommandPath = yield* fileSystem
+    .realPath(commandPath)
+    .pipe(Effect.orElseSucceed(() => null));
+  const checkoutRoot =
+    realCommandPath === null ? null : yield* resolveHermesGitCheckout(realCommandPath);
+  return checkoutRoot === null
+    ? ({ availability: "notGitCheckout" } as const)
+    : ({ availability: "ready", checkoutRoot, commandPath } as const);
+});
+
 /**
  * Runs git in the checkout. Inherited repository bindings (a server started
  * from a git hook, say) would otherwise point git at a different repository.
@@ -131,7 +171,8 @@ const runGit = (
 ) =>
   spawnAndCollect(
     "git",
-    ChildProcess.make("git", args, {
+    // `core.safecrlf=true` would refuse to read a file whose line endings the user changed.
+    ChildProcess.make("git", ["-c", "core.safecrlf=false", ...args], {
       cwd: checkoutRoot,
       env: {
         ...process.env,
@@ -146,8 +187,71 @@ const runGit = (
     }),
   );
 
+class HermesGitReadError extends Schema.TaggedError<HermesGitReadError>()("HermesGitReadError", {
+  subcommand: Schema.String,
+  exitCode: Schema.Number,
+}) {
+  override get message(): string {
+    return `git ${this.subcommand} exited with code ${this.exitCode} in the Hermes checkout.`;
+  }
+}
+
+/** For a step whose failure (a full disk, say) would pass for a checkout without patches. */
+const requireGit = Effect.fnUntraced(function* (...input: Parameters<typeof runGit>) {
+  const result = yield* runGit(...input);
+  if (result.code === 0) return result;
+  return yield* new HermesGitReadError({
+    subcommand: input[1][0] ?? "",
+    exitCode: result.code,
+  });
+});
+
+/** A file of ours in the checkout's git directory, where no status, stash, or update sees it. */
+export const resolveHermesGitFile = Effect.fn("resolveHermesGitFile")(function* (
+  checkoutRoot: string,
+  name: string,
+) {
+  const path = yield* Path.Path;
+  const { stdout } = yield* requireGit(checkoutRoot, ["rev-parse", "--git-path", name]);
+  return path.resolve(checkoutRoot, stdout.trim());
+});
+
+const UPDATE_MARKER_MAX_AGE_MS = 6 * 60 * 60_000;
+
+/**
+ * Whether `hermes update` is running outside T3 Code, from the marker it keeps in its home (pid on
+ * the first line). It takes local changes off and puts them back, so nobody else may touch them.
+ */
+export const isHermesUpdating = Effect.fn("isHermesUpdating")(function* (hermesHome: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  // A named profile's home sits at <root>/profiles/<name>; the marker is in the root.
+  const parent = path.dirname(hermesHome);
+  const root = path.basename(parent) === "profiles" ? path.dirname(parent) : hermesHome;
+  const marker = path.join(root, ".hermes-update-in-progress");
+  const { mtime } = yield* fileSystem
+    .stat(marker)
+    .pipe(Effect.orElseSucceed(() => ({ mtime: Option.none<Date>() })));
+  const now = yield* Clock.currentTimeMillis;
+  // Past this it was left by a crash, and its pid may belong to something else by now.
+  if (now - (Option.getOrNull(mtime)?.getTime() ?? 0) > UPDATE_MARKER_MAX_AGE_MS) return false;
+  const pid = Number.parseInt(
+    yield* fileSystem.readFileString(marker).pipe(Effect.orElseSucceed(() => "")),
+    10,
+  );
+  if (!(pid > 0)) return false;
+  return yield* Effect.sync(() => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (cause) {
+      return (cause as { code?: unknown } | null)?.code === "EPERM";
+    }
+  });
+});
+
 /** Writes every version of the given patches to a scoped temp directory for `git apply`. */
-export const writeHermesPatchFiles = Effect.fn("writeHermesPatchFiles")(function* (
+const writeHermesPatchFiles = Effect.fn("writeHermesPatchFiles")(function* (
   patches: ReadonlyArray<HermesPatchDefinition>,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -188,6 +292,21 @@ const fitting = (
   Effect.forEach(versionFiles, (file) => runGit(checkoutRoot, [...args, file], env), {
     concurrency: GIT_CHECK_CONCURRENCY,
   }).pipe(Effect.map((results) => versionFiles.filter((_, index) => results[index]?.code === 0)));
+
+/** The newest of the version files git accepts, or undefined; versions after a fit go unread. */
+const newestFitting = Effect.fnUntraced(function* (
+  checkoutRoot: string,
+  versionFiles: ReadonlyArray<string>,
+  args: ReadonlyArray<string>,
+  env: { readonly GIT_INDEX_FILE: string },
+) {
+  for (let start = 0; start < versionFiles.length; start += GIT_CHECK_CONCURRENCY) {
+    const batch = versionFiles.slice(start, start + GIT_CHECK_CONCURRENCY);
+    const [file] = yield* fitting(checkoutRoot, batch, args, env);
+    if (file !== undefined) return file;
+  }
+  return undefined;
+});
 
 /**
  * Every repository path a patch reads or writes, from its `diff --git`,
@@ -362,8 +481,8 @@ const pickForwardVersion = Effect.fn("pickHermesForwardVersion")(function* (
 }, Effect.scoped);
 
 /**
- * Files the patch adds that already sit untracked in the checkout, byte for byte as one of its
- * versions writes them. A `hermes update` whose autostash restore conflicts resets tracked files
+ * Files the patch adds that already sit untracked in the checkout, byte for byte as a version
+ * shipped now or before writes them. A `hermes update` whose autostash restore conflicts resets tracked files
  * only, leaving the stash's untracked ones behind, and `git apply` refuses to create a file that
  * exists. Anything else at those paths is the user's and blocks applying.
  */
@@ -380,6 +499,7 @@ const readLeftoverAddedFiles = Effect.fn("readHermesLeftoverAddedFiles")(functio
       blobs.set(file, [...(blobs.get(file) ?? []), blob]);
     }
   }
+  for (const [file, known] of blobs) known.push(...(patch.addedBlobs?.[file] ?? []));
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const leftovers: string[] = [];
@@ -443,19 +563,9 @@ const resolvePatchState = Effect.fn("resolveHermesPatchState")(function* (
   return result("doesNotApply", null);
 });
 
-/** Repository paths a patch version changes, from its `--- a/` and `+++ b/` headers. */
-const hermesPatchPaths = (content: string): ReadonlyArray<string> => {
-  const paths = new Set<string>();
-  for (const line of content.split("\n")) {
-    const match = /^(?:---|\+\+\+) [ab]\/(.+)$/.exec(line);
-    if (match?.[1] !== undefined) paths.add(match[1]);
-  }
-  return [...paths];
-};
-
 /** Paths every version of a patch touches. */
 export const hermesPatchTouchedPaths = (patch: HermesPatchDefinition) =>
-  new Set(patch.versions.flatMap((version) => hermesPatchPaths(version.content)));
+  new Set(patch.versions.flatMap((version) => [...patchFilePaths(version.content)]));
 
 /** Paths with uncommitted changes, untracked files included. */
 export const readHermesDirtyPaths = Effect.fn("readHermesDirtyPaths")(function* (
@@ -467,7 +577,7 @@ export const readHermesDirtyPaths = Effect.fn("readHermesDirtyPaths")(function* 
     if (pathspecs.length === 0) return new Set<string>();
     args.push("--", ...pathspecs);
   }
-  const result = yield* runGit(checkoutRoot, args);
+  const result = yield* requireGit(checkoutRoot, args);
   const paths = new Set<string>();
   const fields = result.stdout.split("\0");
   for (let index = 0; index < fields.length; index++) {
@@ -481,59 +591,6 @@ export const readHermesDirtyPaths = Effect.fn("readHermesDirtyPaths")(function* 
     }
   }
   return paths;
-});
-
-/**
- * Paths whose content differs from HEAD with the given applied versions on
- * top. Built in a scratch index, so the checkout's own index is untouched.
- * Null when the versions do not stack there.
- */
-const readPathsBeyondVersions = Effect.fn("readHermesPathsBeyondVersions")(function* (
-  checkoutRoot: string,
-  versionFiles: ReadonlyArray<string>,
-) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-index-" });
-  const env = { GIT_INDEX_FILE: path.join(directory, "index") };
-  if ((yield* runGit(checkoutRoot, ["read-tree", "HEAD"], env)).code !== 0) return null;
-  for (const file of versionFiles) {
-    if ((yield* runGit(checkoutRoot, ["apply", "--cached", file], env)).code !== 0) return null;
-  }
-  const diff = yield* runGit(checkoutRoot, ["diff", "--name-only", "-z"], env);
-  if (diff.code !== 0) return null;
-  return new Set(diff.stdout.split("\0").filter((entry) => entry.length > 0));
-}, Effect.scoped);
-
-/**
- * The user's own uncommitted edits: dirty paths no applied patch touches, and
- * paths an applied patch touches whose content goes beyond what that patch
- * changed. When the applied versions cannot be replayed, a file an applied
- * patch touches is taken to hold only that patch's change.
- */
-const readUserEdits = Effect.fn("readHermesUserEdits")(function* (
-  checkoutRoot: string,
-  allApplied: ReadonlyArray<{
-    readonly patch: HermesPatchDefinition;
-    readonly file: string | null;
-  }>,
-) {
-  const dirty = yield* readHermesDirtyPaths(checkoutRoot);
-  // A patch HEAD already holds explains nothing in the working tree, and
-  // cannot be replayed onto HEAD either, so it takes no part here.
-  const inHead = yield* readHermesPatchesInHead(
-    checkoutRoot,
-    allApplied.map(({ patch }) => patch),
-  );
-  const applied = allApplied.filter(({ patch }) => !inHead.has(patch.id));
-  const touched = new Set(applied.flatMap(({ patch }) => [...hermesPatchTouchedPaths(patch)]));
-  // An applied patch whose version cannot be told cannot be replayed either.
-  const files = applied.flatMap(({ file }) => (file === null ? [] : [file]));
-  const beyond =
-    files.length === applied.length && [...dirty].some((path) => touched.has(path))
-      ? yield* readPathsBeyondVersions(checkoutRoot, files)
-      : null;
-  return new Set([...dirty].filter((path) => !touched.has(path) || (beyond?.has(path) ?? false)));
 });
 
 /**
@@ -568,26 +625,27 @@ export const readHermesPatchesInHead = Effect.fn("readHermesPatchesInHead")(func
   return new Set(inHead.flat());
 }, Effect.scoped);
 
-/** The applied ones, in manifest order, which is the order they stack in. */
-const appliedVersions = (
-  resolved: ReadonlyArray<{
-    readonly patch: HermesPatchDefinition;
-    readonly state: HermesPatchState;
-    readonly file: string | null;
-  }>,
-) => resolved.flatMap(({ patch, state, file }) => (state === "applied" ? [{ patch, file }] : []));
-
 /** The checkout's HEAD, abbreviated, or null in a repository without commits. */
 export const readHermesHeadCommit = (checkoutRoot: string) =>
   runGit(checkoutRoot, ["rev-parse", "--short", "HEAD"]).pipe(
     Effect.map((result) => (result.code === 0 ? result.stdout.trim() || null : null)),
   );
 
-/** The newest stash entry, abbreviated, or null when there is none or git cannot say. */
+/**
+ * The newest stash entry, or null when there is none or git cannot say. In full: `git stash` takes
+ * an abbreviated hash that happens to be all digits for an entry's number.
+ */
 export const readHermesStashTop = (checkoutRoot: string) =>
-  runGit(checkoutRoot, ["rev-parse", "-q", "--verify", "--short", "refs/stash"]).pipe(
+  runGit(checkoutRoot, ["rev-parse", "-q", "--verify", "refs/stash"]).pipe(
     Effect.map((result) => (result.code === 0 ? result.stdout.trim() || null : null)),
     Effect.orElseSucceed(() => null),
+  );
+
+/** Every path a stash entry changes, files it holds as untracked included. */
+export const readHermesStashPaths = (checkoutRoot: string, stash: string) =>
+  runGit(checkoutRoot, ["stash", "show", "--name-only", "--include-untracked", "-z", stash]).pipe(
+    Effect.map((result) => new Set(result.stdout.split("\0").filter((path) => path.length > 0))),
+    Effect.orElseSucceed(() => new Set<string>()),
   );
 
 const isAncestor = (checkoutRoot: string, ancestor: string, descendant: string) =>
@@ -627,7 +685,7 @@ const isHeadOlderThan = Effect.fn("isHermesHeadOlderThan")(function* (
  * what the user can do about it. `userEdits` are the user's own edits, apart
  * from the changes of patches that are applied.
  */
-const classifyHermesPatchMisfit = Effect.fn("classifyHermesPatchMisfit")(function* (
+export const classifyHermesPatchMisfit = Effect.fn("classifyHermesPatchMisfit")(function* (
   checkoutRoot: string,
   patch: HermesPatchDefinition,
   userEdits: ReadonlySet<string>,
@@ -643,40 +701,239 @@ const classifyHermesPatchMisfit = Effect.fn("classifyHermesPatchMisfit")(functio
   return reason;
 });
 
+const changedLines = (content: string) => content.match(/^[+-](?![+-]{2} )/gm)?.length ?? 0;
+
+/**
+ * Of the versions that reverse, the one that is on. One that changes more explains more of the
+ * checkout, and nothing it changes could be missing; between equals, the one Apply would pick.
+ */
+const pickReversingVersion = Effect.fn("pickHermesReversingVersion")(function* (
+  checkoutRoot: string,
+  patch: HermesPatchDefinition,
+  versionFiles: ReadonlyArray<string>,
+  reversing: ReadonlyArray<string>,
+) {
+  if (reversing.length === 1) return reversing[0]!;
+  const versionOf = (file: string) => patch.versions[versionFiles.indexOf(file)]!;
+  const most = Math.max(...reversing.map((file) => changedLines(versionOf(file).content)));
+  const largest = reversing.filter((file) => changedLines(versionOf(file).content) === most);
+  for (const file of largest) {
+    if (yield* isAncestor(checkoutRoot, versionOf(file).hermesCommit, "HEAD")) return file;
+  }
+  return largest[0]!;
+});
+
+/**
+ * Where every patch stands, tried on scratch indexes as the stack they form: one may reverse only
+ * with later ones off, and fit only with earlier ones on. `restorable` are the `wanted` ones that go
+ * on together; with no `userEdits` (changes no patch explains), `lifts` lead exactly back to HEAD.
+ */
+export const readHermesPatchStack = Effect.fn("readHermesPatchStack")(function* (
+  checkoutRoot: string,
+  patches: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCHES,
+  wanted: (patch: HermesPatchDefinition) => boolean = () => true,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const files = yield* writeHermesPatchFiles(patches);
+  const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-index-" });
+  const indexAt = (name: string) => ({ GIT_INDEX_FILE: path.join(directory, name) });
+  const head = indexAt("head");
+  // The checkout as it is, and the same with applied patches taken out.
+  const current = indexAt("current");
+  const unpatched = indexAt("unpatched");
+  const touched = [...new Set(patches.flatMap((patch) => [...hermesPatchTouchedPaths(patch)]))];
+  const dirty = [...(yield* readHermesDirtyPaths(checkoutRoot, touched))];
+  for (const env of [head, current, unpatched]) {
+    yield* requireGit(checkoutRoot, ["read-tree", "HEAD"], env);
+    if (env === head || dirty.length === 0) continue;
+    yield* requireGit(checkoutRoot, ["update-index", "--add", "--remove", "--", ...dirty], env);
+  }
+
+  // Top of the stack first: the order that takes them off, each with the version that is on.
+  const lifts: { readonly patch: HermesPatchDefinition; readonly version: number }[] = [];
+  const applied = new Set<HermesPatchId>();
+  let pending = patches.toReversed();
+  for (let progressed = true; progressed;) {
+    progressed = false;
+    for (const patch of pending) {
+      const versionFiles = files.get(patch.id) ?? [];
+      const reversing = yield* fitting(
+        checkoutRoot,
+        versionFiles,
+        ["apply", "--check", "--cached", "-R"],
+        unpatched,
+      );
+      if (reversing.length === 0) continue;
+      const file = yield* pickReversingVersion(checkoutRoot, patch, versionFiles, reversing);
+      applied.add(patch.id);
+      progressed = true;
+      // A change HEAD already holds is not the working tree's to take out.
+      const inHead = yield* runGit(
+        checkoutRoot,
+        ["apply", "--check", "--cached", "-R", file],
+        head,
+      );
+      if (inHead.code !== 0) {
+        yield* requireGit(checkoutRoot, ["apply", "--cached", "-R", file], unpatched);
+        lifts.push({ patch, version: versionFiles.indexOf(file) });
+      }
+    }
+    pending = pending.filter((patch) => !applied.has(patch.id));
+  }
+
+  const missing = patches.filter((patch) => !applied.has(patch.id) && patch.retired !== true);
+  const leftovers = new Set(
+    (yield* Effect.forEach(missing, (patch) => readLeftoverAddedFiles(checkoutRoot, patch))).flat(),
+  );
+  if (leftovers.size > 0) {
+    yield* requireGit(
+      checkoutRoot,
+      ["update-index", "--force-remove", "--", ...leftovers],
+      current,
+    );
+  }
+  // What is left once patches and leftovers are accounted for is the user's own.
+  const residue = yield* requireGit(
+    checkoutRoot,
+    ["diff-index", "--cached", "--name-only", "-z", "HEAD"],
+    unpatched,
+  );
+  const userEdits = new Set(
+    residue.stdout.split("\0").filter((entry) => entry.length > 0 && !leftovers.has(entry)),
+  );
+
+  const fitsNow = (patch: HermesPatchDefinition) =>
+    newestFitting(
+      checkoutRoot,
+      files.get(patch.id) ?? [],
+      ["apply", "--check", "--cached"],
+      current,
+    );
+  const fitsAlone = new Set<HermesPatchId>();
+  for (const patch of missing) {
+    if ((yield* fitsNow(patch)) !== undefined) fitsAlone.add(patch.id);
+  }
+  const restorable = new Set<HermesPatchId>();
+  for (const patch of missing) {
+    if (!wanted(patch)) continue;
+    const file = yield* fitsNow(patch);
+    if (file === undefined) continue;
+    yield* requireGit(checkoutRoot, ["apply", "--cached", file], current);
+    restorable.add(patch.id);
+  }
+  return { applied, lifts, fitsAlone, restorable, userEdits };
+}, Effect.scoped);
+
 export const readHermesPatches = Effect.fn("readHermesPatches")(function* (
   checkoutRoot: string,
   patches: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCHES,
 ) {
-  const files = yield* writeHermesPatchFiles(patches);
-  // Patches are read independently, so read them all at once.
-  const resolved = yield* Effect.forEach(
-    patches,
-    (patch) =>
-      resolvePatchState(checkoutRoot, patch, files).pipe(
-        Effect.map((result) => ({ patch, ...result })),
-      ),
-    { concurrency: "unbounded" },
-  );
-  const userEdits = resolved.some(({ state }) => state === "doesNotApply")
-    ? yield* readUserEdits(checkoutRoot, appliedVersions(resolved))
-    : null;
+  const stack = yield* readHermesPatchStack(checkoutRoot, patches);
   const statuses: HermesPatch[] = [];
-  for (const { patch, state } of resolved) {
+  for (const patch of patches) {
+    const state: HermesPatchState = stack.applied.has(patch.id)
+      ? "applied"
+      : stack.fitsAlone.has(patch.id)
+        ? "notApplied"
+        : "doesNotApply";
     if (patch.retired === true && state !== "applied") continue;
-    const status: HermesPatch = {
+    const reason: HermesPatchMisfitReason | null =
+      state !== "doesNotApply"
+        ? null
+        : stack.restorable.has(patch.id)
+          ? "needsEarlierPatches"
+          : yield* classifyHermesPatchMisfit(checkoutRoot, patch, stack.userEdits);
+    statuses.push({
       id: patch.id,
       title: patch.title,
       neededFor: patch.neededFor,
       state,
       ...(patch.retired === true ? { retired: true } : {}),
-    };
-    statuses.push(
-      state === "doesNotApply" && userEdits !== null
-        ? { ...status, reason: yield* classifyHermesPatchMisfit(checkoutRoot, patch, userEdits) }
-        : status,
-    );
+      ...(reason === null ? {} : { reason }),
+    });
   }
   return statuses;
+});
+
+/** `withHermesCheckoutRollback`, keeping its copies in the checkout's git directory. */
+const withRollback = Effect.fnUntraced(function* <A, E, R>(
+  checkoutRoot: string,
+  change: (save: SaveHermesFiles) => Effect.Effect<A, E, R>,
+) {
+  const path = yield* Path.Path;
+  const { stdout } = yield* requireGit(checkoutRoot, ["rev-parse", "--absolute-git-dir"]);
+  return yield* withHermesCheckoutRollback(checkoutRoot, path.normalize(stdout.trim()), change);
+});
+
+/**
+ * Applies one version file to the checkout, or takes it out. False when git finds that it does not
+ * fit, which it settles before writing anything; a write that fails is an error, for the caller to
+ * stop and roll back.
+ */
+const applyVersionFile = Effect.fn("applyHermesVersionFile")(function* (
+  checkoutRoot: string,
+  file: string,
+  direction: "forward" | "reverse",
+  save: SaveHermesFiles,
+  /** Cleared first, so the version writes its own copy. */
+  leftovers: ReadonlyArray<string> = [],
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* save([...patchFilePaths(yield* fileSystem.readFileString(file)), ...leftovers]);
+  for (const leftover of leftovers) {
+    yield* fileSystem
+      .remove(path.join(checkoutRoot, leftover))
+      .pipe(Effect.mapError((cause) => new HermesCheckoutWriteError({ cause })));
+  }
+  const [change, undo] = direction === "forward" ? [[], ["-R"]] : [["-R"], []];
+  const result = yield* runGit(checkoutRoot, ["apply", ...change, file]);
+  if (result.code === 1 && leftovers.length === 0) return false;
+  // Git only warns about a file it could not delete, so success is a change that can be undone.
+  const complete =
+    result.code === 0 &&
+    (yield* runGit(checkoutRoot, ["apply", "--check", ...undo, file])).code === 0;
+  if (!complete) return yield* new HermesCheckoutWriteError({ cause: result.stderr });
+  return true;
+});
+
+/** Records a change once it is on disk. When that fails, the change is undone too. */
+type RecordHermesPatches = (
+  ids: ReadonlyArray<HermesPatchId>,
+) => Effect.Effect<void, HermesCheckoutWriteError>;
+const recordNothing: RecordHermesPatches = () => Effect.void;
+
+class HermesPatchRefusedError extends Schema.TaggedError<HermesPatchRefusedError>()(
+  "HermesPatchRefusedError",
+  {},
+) {}
+
+/**
+ * Takes every applied patch off, top of the stack first. `lifted` is null, with nothing changed,
+ * unless together they lead exactly back to HEAD and git takes off every one; each then has to be
+ * proven on its own. `record` gets every applied patch.
+ */
+export const liftHermesPatchStack = Effect.fn("liftHermesPatchStack")(function* (
+  checkoutRoot: string,
+  patches: ReadonlyArray<HermesPatchDefinition>,
+  record: RecordHermesPatches = recordNothing,
+) {
+  const { applied, lifts, userEdits } = yield* readHermesPatchStack(
+    checkoutRoot,
+    patches,
+    () => false,
+  );
+  if (userEdits.size > 0) return { applied, lifted: null };
+  const files = yield* writeHermesPatchFiles(patches);
+  const lifted = yield* withRollback(checkoutRoot, (save) =>
+    Effect.forEach(lifts, ({ patch, version }) =>
+      applyVersionFile(checkoutRoot, files.get(patch.id)![version]!, "reverse", save).pipe(
+        Effect.flatMap((ok) => (ok ? Effect.succeed(patch) : new HermesPatchRefusedError())),
+      ),
+    ).pipe(Effect.tap(() => record([...applied]))),
+  ).pipe(Effect.catchTags({ HermesPatchRefusedError: () => Effect.succeed(null) }));
+  return { applied, lifted };
 }, Effect.scoped);
 
 /**
@@ -716,39 +973,47 @@ export const hermesReopenFollowsLaunch = Effect.fn("hermesReopenFollowsLaunch")(
 );
 
 /**
- * Applies (`forward`) or removes (`reverse`) one patch all-or-nothing, returning whether git
- * accepted it and the state it found. `patches` are those that may be applied alongside, so shared-file changes are told
- * apart.
+ * Applies (`forward`) or removes (`reverse`) patches one after another, and returns the ones that
+ * changed: one that does not fit is passed over. A write that fails is an error instead, and leaves
+ * the checkout as it was before the first. `patches` are those that may be applied alongside, so
+ * shared-file changes are told apart.
  */
-export const changeHermesPatch = Effect.fn("changeHermesPatch")(function* (
+export const changeHermesPatches = Effect.fn("changeHermesPatches")(function* (
+  checkoutRoot: string,
+  targets: ReadonlyArray<HermesPatchDefinition>,
+  direction: "forward" | "reverse",
+  patches: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCHES,
+  record: RecordHermesPatches = recordNothing,
+) {
+  const files = yield* writeHermesPatchFiles([
+    ...targets,
+    ...patches.filter((other) => targets.every((target) => target.id !== other.id)),
+  ]);
+  const expected: HermesPatchState = direction === "forward" ? "notApplied" : "applied";
+  return yield* withRollback(checkoutRoot, (save) =>
+    Effect.gen(function* () {
+      const changed: HermesPatchDefinition[] = [];
+      for (const patch of targets) {
+        const { state, file, leftovers } = yield* resolvePatchState(checkoutRoot, patch, files);
+        if (state !== expected || file === null) continue;
+        if (yield* applyVersionFile(checkoutRoot, file, direction, save, leftovers)) {
+          changed.push(patch);
+        }
+      }
+      yield* record(changed.map(({ id }) => id));
+      return changed;
+    }),
+  );
+}, Effect.scoped);
+
+/** `changeHermesPatches` for one patch: whether it changed. */
+export const changeHermesPatch = (
   checkoutRoot: string,
   patch: HermesPatchDefinition,
   direction: "forward" | "reverse",
-  patches: ReadonlyArray<HermesPatchDefinition> = HERMES_PATCHES,
-  prewrittenFiles?: ReadonlyMap<HermesPatchId, ReadonlyArray<string>>,
-) {
-  const files =
-    prewrittenFiles ??
-    (yield* writeHermesPatchFiles([patch, ...patches.filter((other) => other.id !== patch.id)]));
-  const { state, file, leftovers } = yield* resolvePatchState(checkoutRoot, patch, files);
-  const expected: HermesPatchState = direction === "forward" ? "notApplied" : "applied";
-  if (state !== expected || file === null) return { ok: false, state } as const;
-  if (direction === "reverse") {
-    const result = yield* runGit(checkoutRoot, ["apply", "-R", file]);
-    return { ok: result.code === 0, state } as const;
-  }
-  // Cleared so the version writes its own copy, and put back if git refuses.
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const cleared = yield* Effect.forEach(leftovers, (leftover) =>
-    fileSystem
-      .readFile(path.join(checkoutRoot, leftover))
-      .pipe(Effect.map((bytes) => [path.join(checkoutRoot, leftover), bytes] as const)),
+  patches?: ReadonlyArray<HermesPatchDefinition>,
+  record?: RecordHermesPatches,
+) =>
+  changeHermesPatches(checkoutRoot, [patch], direction, patches, record).pipe(
+    Effect.map((changed) => ({ ok: changed.length > 0 })),
   );
-  yield* Effect.forEach(cleared, ([target]) => fileSystem.remove(target));
-  const result = yield* runGit(checkoutRoot, ["apply", file]);
-  if (result.code !== 0) {
-    yield* Effect.forEach(cleared, ([target, bytes]) => fileSystem.writeFile(target, bytes));
-  }
-  return { ok: result.code === 0, state } as const;
-}, Effect.scoped);

@@ -18,6 +18,7 @@ Each patch shows one of three states:
     brings a version that fits.
   - **Local changes in the files this patch touches**: you have uncommitted edits where the patch
     goes. Commit or discard them in the Hermes checkout first.
+  - **Builds on patches listed before it**: apply those first, or use **Apply all**.
 
 **Apply all**, at the top of the list, applies every patch that fits, one after another, and stops
 at the first one that fails. **Remove** takes an applied patch back out. Applying or removing
@@ -28,6 +29,21 @@ the code it started with. When it started before your latest patch change, the p
 offers **Restart gateway**. Apply or remove everything you want first, then restart once: the
 gateway finishes the chats, tasks, and webhook runs it is working on before it restarts. A gateway
 started with `hermes gateway run` in a terminal does not run as a service, so restart it there.
+
+## When patches go missing
+
+Hermes can lose its patches without T3 Code being involved, for example when `hermes update` runs in
+a terminal and cannot put them back. T3 Code then says so in your Hermes chats, on every app, and
+names what is limited. **Apply patches** puts them all back and restarts the gateway once it has
+finished its current work. If the patches need a newer Hermes, the button is **Update Hermes**
+instead. T3 Code never changes the checkout on its own, and never touches files you have edited.
+
+If T3 Code cannot write to the checkout, because a folder is read-only or the disk is full, it puts
+every file back as it was and says what stopped it. Fix that, then try again.
+
+It leaves out patches you removed, and two that only some setups want (**Central SSH execution**
+and **Session reset policy**) unless you had applied them. **Don't show again** counts as removing
+the patches it named; apply them here if you change your mind.
 
 ## Update Hermes
 
@@ -50,6 +66,6 @@ its gateway while updating, before the patches are back, so restart it once more
 - Patches need Hermes installed from a git checkout, the same kind of install that can update
   itself. Package-manager and container installs show why the page has nothing to do.
 - Running `hermes update` yourself parks applied patches in a git stash and puts them back. When
-  that restore conflicts, Hermes leaves them in the stash and the page shows them as not applied;
-  apply them again here. If an update leaves a patch no longer fitting, the page shows it as
-  **Doesn't apply** rather than failing the update.
+  that restore conflicts, Hermes leaves them in the stash and T3 Code offers to
+  [apply them again](#when-patches-go-missing). If an update leaves a patch no longer fitting, the
+  page shows it as **Doesn't apply** rather than failing the update.

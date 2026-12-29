@@ -212,6 +212,7 @@ import {
 } from "./sendPresentation.ts";
 import { resolveComposerSendPresentation } from "./sendPresentation.ts";
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import { HermesPatchNotice } from "./HermesPatchNotice.tsx";
 import { useThreadContentInsets } from "./embedWidth.ts";
 import { PendingUserInputCard, StopOverlay } from "./RequestCards.tsx";
 import { useBarLineBeside } from "../../ui/bottomInsets.ts";
@@ -2033,6 +2034,13 @@ export const Composer = memo(function Composer(props: {
         >
           {advisory.message}
         </Text>
+      ) : null}
+      {local.provider?.status === "ready" && local.provider.patchAdvisory ? (
+        <HermesPatchNotice
+          environmentId={environmentId}
+          instanceId={local.provider.instanceId}
+          advisory={local.provider.patchAdvisory}
+        />
       ) : null}
       {modelUnavailable ? (
         <Pressable

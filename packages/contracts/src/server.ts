@@ -9,6 +9,7 @@ import {
 import { AuthClientPresentationMetadata, ServerAuthDescriptor } from "./auth.ts";
 import {
   ForwardCompatibleArray,
+  ForwardCompatibleOptional,
   IsoDateTime,
   NonNegativeInt,
   PositiveInt,
@@ -293,6 +294,19 @@ export const McpStartupFailure = Schema.Struct({
 });
 export type McpStartupFailure = typeof McpStartupFailure.Type;
 
+/**
+ * T3 Code's Hermes patches this install lacks, apart from ones the user removed. `remedy` is what
+ * brings them back: `apply` and `updateHermes` are one call (`hermes.patchRestore`), `t3Update`
+ * waits for a T3 Code release that fits this Hermes, and `localChanges` needs the user's own edits
+ * committed or discarded first.
+ */
+export const ServerProviderPatchAdvisory = Schema.Struct({
+  remedy: Schema.Literals(["apply", "updateHermes", "t3Update", "localChanges"]),
+  /** Titles, in the order the patches stack. */
+  missing: Schema.Array(TrimmedNonEmptyString),
+});
+export type ServerProviderPatchAdvisory = typeof ServerProviderPatchAdvisory.Type;
+
 export const ServerProvider = Schema.Struct({
   mcpStartupFailures: Schema.optionalKey(Schema.Array(McpStartupFailure)),
   // Only instanceId is stable enough for provider routing.
@@ -367,6 +381,7 @@ export const ServerProvider = Schema.Struct({
   usageLimits: Schema.optional(ServerProviderUsageLimits),
   versionAdvisory: Schema.optionalKey(ServerProviderVersionAdvisory),
   compatibilityAdvisory: Schema.optionalKey(ServerProviderCompatibilityAdvisory),
+  patchAdvisory: ForwardCompatibleOptional(ServerProviderPatchAdvisory),
   updateState: Schema.optionalKey(ServerProviderUpdateState),
   /**
    * Stands for the machine slash commands and skills, which are then left out. Sent to clients

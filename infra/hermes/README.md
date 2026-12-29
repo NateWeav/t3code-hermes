@@ -30,6 +30,15 @@ applied, offering Remove, and Update Hermes takes it off without putting it back
 that has it is never left with changes T3 Code cannot name. Delete the entry once no supported
 checkout can still carry it.
 
+T3 Code tells people whose Hermes lacks a patch, unless they removed it. A patch that changes what
+Hermes does, rather than what T3 Code can show or how fast it is, sets `"optional": true` and is
+only ever put back for someone who had it.
+
+[`added-blobs.json`](./added-blobs.json) lists every file any version ever added, by content.
+`hermes update` can drop the patches and leave those files behind, where they would block applying
+newer versions; the list lets T3 Code tell them from the user's own files after the version that
+wrote them is deleted. The generator appends to it. Never remove entries.
+
 [`hermes-patches.yml`](../../.github/workflows/hermes-patches.yml) keeps the newest versions
 current. Every three hours it checks each live (not retired) one against Hermes `main`: it must
 apply (alone, or on the patches before it when it builds on them), must not reverse-apply (which

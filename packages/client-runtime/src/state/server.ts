@@ -2119,6 +2119,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:hermes-patch-update-hermes",
       tag: WS_METHODS.hermesPatchUpdateHermes,
     }),
+    hermesPatchRestore: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-patch-restore",
+      tag: WS_METHODS.hermesPatchRestore,
+    }),
+    hermesPatchDismiss: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-patch-dismiss",
+      tag: WS_METHODS.hermesPatchDismiss,
+    }),
     hermesGatewayRestart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:hermes-gateway-restart",
       tag: WS_METHODS.hermesGatewayRestart,

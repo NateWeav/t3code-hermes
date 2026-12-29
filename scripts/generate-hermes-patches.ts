@@ -9,6 +9,9 @@ import * as NodePath from "node:path";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "..");
 const sourceDir = NodePath.join(repoRoot, "infra/hermes");
+// Every blob a version ever wrote to a path it adds. Append-only: versions are deleted after 30
+// days, but the files an interrupted update left behind from them still have to be recognised.
+const addedBlobsFile = NodePath.join(sourceDir, "added-blobs.json");
 const target = NodePath.join(repoRoot, "apps/server/src/hermes/hermesPatchFiles.generated.ts");
 
 const fail = (message: string): never => {
@@ -36,11 +39,12 @@ if (!Array.isArray(patches) || patches.length === 0) fail("expected a non-empty 
 const ids = new Set<string>();
 const listed = new Set<string>();
 const generated = (patches as ReadonlyArray<Record<string, unknown>>).map((patch) => {
-  const { id, title, neededFor, versions, retired } = patch;
+  const { id, title, neededFor, versions, retired, optional } = patch;
   if (!isText(id) || !isText(title) || !isText(neededFor)) {
     return fail(`every patch needs an id, title, and neededFor (${JSON.stringify(id)})`);
   }
   if (retired !== undefined && retired !== true) fail(`${id}: retired must be true or absent`);
+  if (optional !== undefined && optional !== true) fail(`${id}: optional must be true or absent`);
   if (ids.has(id)) fail(`duplicate patch id ${id}`);
   ids.add(id);
   if (!Array.isArray(versions) || versions.length === 0) fail(`${id} has no versions`);
@@ -73,12 +77,39 @@ const generated = (patches as ReadonlyArray<Record<string, unknown>>).map((patch
       content: NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8"),
     };
   });
-  return { id, title, neededFor, ...(retired === true ? { retired } : {}), versions: embedded };
+  return {
+    id,
+    title,
+    neededFor,
+    ...(retired === true ? { retired } : {}),
+    ...(optional === true ? { optional } : {}),
+    versions: embedded,
+  };
 });
 
 for (const file of patchFilesOnDisk(sourceDir)) {
   if (!listed.has(file)) fail(`${file} is not listed in the manifest`);
 }
+
+const addedBlobs = new Map<string, Set<string>>(
+  Object.entries(
+    JSON.parse(NodeFS.readFileSync(addedBlobsFile, "utf8")) as Record<string, string[]>,
+  ).map(([file, blobs]) => [file, new Set(blobs)]),
+);
+const addedFile = /^diff --git a\/\S+ b\/(\S+)\nnew file mode \d+\nindex 0+\.\.([0-9a-f]{10})/gm;
+for (const { versions } of generated) {
+  for (const { content } of versions) {
+    for (const [, file, blob] of content.matchAll(addedFile)) {
+      addedBlobs.set(file!, (addedBlobs.get(file!) ?? new Set()).add(blob!));
+    }
+  }
+}
+const sortedBlobs = Object.fromEntries(
+  [...addedBlobs]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([file, blobs]) => [file, [...blobs].sort()]),
+);
+NodeFS.writeFileSync(addedBlobsFile, `${JSON.stringify(sortedBlobs, null, 2)}\n`);
 
 NodeFS.writeFileSync(
   target,
@@ -101,11 +132,16 @@ NodeFS.writeFileSync(
     "  readonly neededFor: string;",
     "  /** No longer applied, only removed: current Hermes does not run its code. */",
     "  readonly retired?: true;",
+    "  /** Changes what Hermes does, so it is applied only on request. */",
+    "  readonly optional?: true;",
     "  /** Newest first. */",
     "  readonly versions: ReadonlyArray<HermesPatchFileVersion>;",
     "}",
     "",
     `export const HERMES_PATCH_FILES: ReadonlyArray<HermesPatchFile> = ${JSON.stringify(generated)};`,
+    "",
+    "/** Blobs any version, deleted ones included, wrote to a path it added. */",
+    `export const HERMES_PATCH_ADDED_BLOBS: Readonly<Record<string, ReadonlyArray<string>>> = ${JSON.stringify(sortedBlobs)};`,
     "",
   ].join("\n"),
 );

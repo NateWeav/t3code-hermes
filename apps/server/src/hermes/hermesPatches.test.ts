@@ -9,7 +9,7 @@ import { HermesPatchId } from "@t3tools/contracts/hermesPatches";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import { HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";
+import { HERMES_PATCH_ADDED_BLOBS, HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";
 import {
   changeHermesPatch,
   HERMES_PATCHES,
@@ -116,6 +116,7 @@ describe("hermes patches", () => {
         title: string;
         neededFor: string;
         retired?: true;
+        optional?: true;
         versions: ReadonlyArray<{ hermesCommit: string; hermesCommitDate: string; file: string }>;
       }>;
     };
@@ -128,6 +129,10 @@ describe("hermes patches", () => {
     }));
     // Regenerate with `node scripts/generate-hermes-patches.ts`.
     assert.deepStrictEqual(HERMES_PATCH_FILES, expected);
+    assert.deepStrictEqual(
+      HERMES_PATCH_ADDED_BLOBS,
+      JSON.parse(NodeFS.readFileSync(NodePath.join(INFRA_HERMES, "added-blobs.json"), "utf8")),
+    );
     // A version saved under infra/hermes but left out of the manifest would
     // otherwise never ship, and nothing else in CI would say so.
     const onDisk = NodeFS.readdirSync(INFRA_HERMES, { recursive: true, encoding: "utf8" })
@@ -607,11 +612,12 @@ describe("hermes patches", () => {
         git(root, "rm", "--quiet", "--cached", "helper.py");
         return version;
       };
-      // The leftover can be an older version's copy of the file.
-      const patch = definition([
-        adding("def helper(): return 2\n"),
-        adding("def helper(): pass\n"),
-      ]);
+      // The leftover can be the copy of an older version, one no longer shipped included.
+      const shipped = definition([adding("def helper(): return 2\n")]);
+      const former = adding("def helper(): pass\n");
+      assert.strictEqual(yield* stateOf(root, shipped), "doesNotApply");
+      const blob = /^index 0+\.\.([0-9a-f]+)$/m.exec(former.content)![1]!;
+      const patch = { ...shipped, addedBlobs: { "helper.py": [blob] } };
 
       assert.strictEqual(yield* stateOf(root, patch), "notApplied");
       assert.isTrue((yield* changeHermesPatch(root, patch, "forward")).ok);
@@ -794,8 +800,14 @@ describe("hermes patches", () => {
       };
       git(root, "reset", "--quiet", "--hard");
       const patches = [beneath, top];
+      const statuses = readHermesPatches(root, patches).pipe(
+        Effect.map((read) => read.map(({ state, reason }) => reason ?? state)),
+      );
+      assert.deepStrictEqual(yield* statuses, ["notApplied", "needsEarlierPatches"]);
       assert.isTrue((yield* changeHermesPatch(root, beneath, "forward", patches)).ok);
       assert.isTrue((yield* changeHermesPatch(root, top, "forward", patches)).ok);
+      // The top one rewrote the line beneath it, which is still applied and nobody's own edit.
+      assert.deepStrictEqual(yield* statuses, ["applied", "applied"]);
 
       assert.isTrue((yield* changeHermesPatch(root, top, "reverse", patches)).ok);
       assert.strictEqual(NodeFS.readFileSync(file, "utf8"), "remote_cwd = configured()\n");

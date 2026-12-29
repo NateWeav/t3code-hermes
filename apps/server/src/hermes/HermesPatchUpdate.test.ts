@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { HermesPatchId } from "@t3tools/contracts/hermesPatches";
+import { type HermesPatchError, HermesPatchId } from "@t3tools/contracts/hermesPatches";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
@@ -19,6 +19,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { providerUpdateLock } from "../provider/providerMaintenanceCommandCoordinator.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { makeHermesPatchAdvisoryReader } from "./hermesPatchAdvisory.ts";
 import {
   HERMES_UPDATE_LOCK_KEY,
   type HermesPatchDefinition,
@@ -120,7 +121,7 @@ const makeHermesWith = (options: { readonly updateHelp: string }) =>
         `if [ "$2" = "--help" ]; then echo "${options.updateHelp}"; exit 0; fi`,
         `echo "$@" >> "${log}"`,
         // Signals through a FIFO that the update is underway, then hangs.
-        `if [ -p "${NodePath.join(base, "started")}" ]; then echo started > "${NodePath.join(base, "started")}"; exec sleep 60; fi`,
+        `if [ -p "${NodePath.join(base, "started")}" ]; then echo started > "${NodePath.join(base, "started")}"; if [ -p "${NodePath.join(base, "resume")}" ]; then cat "${NodePath.join(base, "resume")}" > /dev/null; else exec sleep 60; fi; fi`,
         `if [ -f "${NodePath.join(base, "noisy")}" ]; then yes "resolving dependency" | head -c 2000000 >&2; fi`,
         `if [ -f "${NodePath.join(base, "fail")}" ]; then echo "network unreachable" >&2; exit 1; fi`,
         // A release channel lands detached at the release commit.
@@ -183,6 +184,14 @@ const withService = (
               driver: ProviderDriverKind.make("hermes"),
               enabled: true,
               config: { binaryPath },
+              // Beside the checkout, so a Hermes gateway running on this machine is never read.
+              environment: [
+                {
+                  name: "HERMES_HOME",
+                  value: NodePath.resolve(binaryPath, "../../../.."),
+                  sensitive: false,
+                },
+              ],
             },
           },
         }),
@@ -250,6 +259,51 @@ describe("HermesPatchService.updateHermes", () => {
           "update --yes --no-gateway-restart",
         );
         assert.strictEqual(git(hermes.root, "stash", "list"), "");
+      }).pipe(withService(hermes.binaryPath, [patch]));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("notices patches an update outside T3 Code dropped, and puts them back", () =>
+    Effect.gen(function* () {
+      const hermes = yield* makeHermes;
+      const patch = hermes.patch([hermes.newerVersion, hermes.olderVersion]);
+      const instanceId = ProviderInstanceId.make("hermes");
+      yield* Effect.gen(function* () {
+        const service = yield* HermesPatchService;
+        const advisory = yield* makeHermesPatchAdvisoryReader({
+          binaryPath: hermes.binaryPath,
+          env: process.env,
+          patches: [patch],
+        });
+        yield* service.apply({ patchId: patch.id });
+        assert.isNull(yield* advisory);
+
+        // The autostash clashes with the new Hermes and stays parked, so the patch is gone.
+        NodeChildProcess.execFileSync(hermes.binaryPath, ["update", "--yes"]);
+        assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = None\n");
+        assert.deepStrictEqual(yield* advisory, { remedy: "apply", missing: ["Remote cwd"] });
+        yield* service.restore({ instanceId });
+        assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = configured()\n");
+        assert.isNull(yield* advisory);
+
+        // The user's own edits where the patch goes are reported, never touched.
+        const mine = "backend = resolve()\nremote_cwd = mine()\n";
+        NodeFS.writeFileSync(NodePath.join(hermes.root, "session.py"), mine);
+        assert.strictEqual((yield* advisory)?.remedy, "localChanges");
+        assert.strictEqual(
+          (yield* Effect.flip(service.restore({ instanceId }))).reason,
+          "wrongState",
+        );
+        assert.strictEqual(hermes.read(), mine);
+        git(hermes.root, "checkout", "--quiet", ".");
+
+        // Removed on purpose, by Remove or by dismissing the notice: no notice, and it stays off.
+        assert.strictEqual((yield* advisory)?.remedy, "apply");
+        yield* service.dismiss({ instanceId });
+        assert.isNull(yield* advisory);
+        yield* service.apply({ patchId: patch.id });
+        yield* service.revert({ patchId: patch.id });
+        assert.isNull(yield* advisory);
       }).pipe(withService(hermes.binaryPath, [patch]));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -368,13 +422,47 @@ describe("HermesPatchService.updateHermes", () => {
         assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = None\n");
         assert.strictEqual(
           result.parkedLocalChanges,
-          git(hermes.root, "rev-parse", "--short", "refs/stash").trim(),
+          git(hermes.root, "rev-parse", "refs/stash").trim(),
         );
         // The edit and the patch it sits in are both kept there.
         assert.strictEqual(
           git(hermes.root, "show", `${result.parkedLocalChanges}:session.py`),
           "backend = mine\nremote_cwd = configured()\n",
         );
+      }).pipe(withService(hermes.binaryPath, [patch]));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("keeps patches off files whose edits Hermes parked, so they can be restored", () =>
+    Effect.gen(function* () {
+      const hermes = yield* makeHermes;
+      const file = NodePath.join(hermes.root, "config.py");
+      const lines = Array.from({ length: 20 }, (_, index) => `line_${index + 1} = None`);
+      const withLine = (from: ReadonlyArray<string>, number: number, text: string) =>
+        from.map((line, index) => (index + 1 === number ? text : line));
+      NodeFS.writeFileSync(file, `${lines.join("\n")}\n`);
+      const head = commit(hermes.root, "config", OLDER_DATE);
+      const patched = withLine(lines, 2, "line_2 = patched");
+      const patch = hermes.patch([
+        versionAt(hermes.root, "config.py", `${patched.join("\n")}\n`, head, OLDER_DATE),
+      ]);
+      yield* Effect.gen(function* () {
+        const service = yield* HermesPatchService;
+        yield* service.apply({ patchId: patch.id });
+        // One edit beside the patch, and one the update clashes with, which parks both.
+        const mine = `${withLine(lines, 18, "line_18 = mine").join("\n")}\n`;
+        NodeFS.writeFileSync(file, `${withLine(patched, 18, "line_18 = mine").join("\n")}\n`);
+        NodeFS.writeFileSync(
+          NodePath.join(hermes.root, "session.py"),
+          "backend = mine\nremote_cwd = None\n",
+        );
+
+        const result = yield* service.updateHermes;
+        assert.isDefined(result.parkedLocalChanges);
+        assert.deepStrictEqual(result.reapplied, []);
+        assert.deepStrictEqual(result.notReapplied, [patch.id]);
+        assert.strictEqual(git(hermes.root, "status", "--porcelain"), "");
+        assert.strictEqual(git(hermes.root, "show", "refs/stash:config.py"), mine);
       }).pipe(withService(hermes.binaryPath, [patch]));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -476,41 +564,233 @@ describe("HermesPatchService.updateHermes", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("lifts a patch built on another off first, and puts both back in stack order", () =>
+  it.effect("lifts patches built on each other off, and puts them back in stack order", () =>
     Effect.gen(function* () {
       const hermes = yield* makeHermes;
       const beneath = hermes.patch([hermes.olderVersion]);
       const file = NodePath.join(hermes.root, "session.py");
-      NodeFS.writeFileSync(file, "backend = local\nremote_cwd = configured()\n");
-      git(hermes.root, "add", "session.py");
-      const top: HermesPatchDefinition = {
-        id: HermesPatchId.make("strict-cwd"),
-        title: "Strict cwd",
-        neededFor: "Tests.",
-        versions: [
-          versionAt(
-            hermes.root,
-            "session.py",
-            "backend = local\nremote_cwd = configured(strict)\n",
-            hermes.older,
-            OLDER_DATE,
-          ),
-        ],
+      // Three deep on one line: no patch can be proven against a single neighbour.
+      const above = (id: string, under: string, content: string): HermesPatchDefinition => {
+        NodeFS.writeFileSync(file, `backend = local\nremote_cwd = ${under}\n`);
+        git(hermes.root, "add", "session.py");
+        return {
+          id: HermesPatchId.make(id),
+          title: id,
+          neededFor: "Tests.",
+          versions: [
+            versionAt(
+              hermes.root,
+              "session.py",
+              `backend = local\nremote_cwd = ${content}\n`,
+              hermes.older,
+              OLDER_DATE,
+            ),
+          ],
+        };
       };
+      const stack = [
+        beneath,
+        above("strict-cwd", "configured()", "configured(strict)"),
+        above("logged-cwd", "configured(strict)", "configured(strict, log)"),
+      ];
       git(hermes.root, "reset", "--quiet", "--hard");
       NodeFS.writeFileSync(NodePath.join(hermes.base, "fail"), "");
       yield* Effect.gen(function* () {
         const service = yield* HermesPatchService;
-        yield* service.apply({ patchId: beneath.id });
-        yield* service.apply({ patchId: top.id });
+        for (const { id } of stack) yield* service.apply({ patchId: id });
 
         const result = yield* service.updateHermes;
         assert.isTrue(result.updateFailed);
-        assert.deepStrictEqual(result.reapplied, [beneath.id, top.id]);
-        assert.strictEqual(hermes.read(), "backend = local\nremote_cwd = configured(strict)\n");
-      }).pipe(withService(hermes.binaryPath, [beneath, top]));
+        assert.deepStrictEqual(
+          result.reapplied,
+          stack.map(({ id }) => id),
+        );
+        assert.strictEqual(
+          hermes.read(),
+          "backend = local\nremote_cwd = configured(strict, log)\n",
+        );
+      }).pipe(withService(hermes.binaryPath, stack));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
+
+  // Root writes anywhere, so these prove nothing there.
+  describe.skipIf(process.getuid?.() === 0)("when the checkout cannot be written", () => {
+    /** Two patches: one fits a writable file, the next changes and adds files in `locked/`. */
+    const makeLockable = Effect.gen(function* () {
+      const hermes = yield* makeHermes;
+      const { root } = hermes;
+      const at = (file: string) => NodePath.join(root, file);
+      const locked = at("locked");
+      yield* Effect.addFinalizer(() => Effect.sync(() => NodeFS.chmodSync(locked, 0o755)));
+      NodeFS.mkdirSync(locked);
+      NodeFS.writeFileSync(at("a.py"), "one\n\n\n\n\ntwo\n", { mode: 0o755 });
+      NodeFS.writeFileSync(at("locked/b.py"), "one\n");
+      commit(root, "files", OLDER_DATE);
+      NodeFS.writeFileSync(at("a.py"), "ONE\n\n\n\n\ntwo\n");
+      NodeFS.writeFileSync(at("locked/b.py"), "ONE\n");
+      NodeFS.mkdirSync(at("added"));
+      NodeFS.writeFileSync(at("added/new.py"), "new\n");
+      NodeFS.writeFileSync(at("locked/new.py"), "new\n");
+      git(root, "add", "--all");
+      const wide: HermesPatchDefinition = {
+        id: HermesPatchId.make("wide"),
+        title: "Wide",
+        neededFor: "Tests.",
+        versions: [
+          {
+            hermesCommit: hermes.older,
+            hermesCommitDate: OLDER_DATE,
+            content: git(root, "diff", "--cached"),
+          },
+        ],
+      };
+      git(root, "reset", "--quiet", "--hard");
+      const first = hermes.patch([hermes.newerVersion, hermes.olderVersion]);
+      const snapshot = () => {
+        const read = (folder: string): ReadonlyArray<string> =>
+          NodeFS.readdirSync(folder, { withFileTypes: true })
+            .filter(({ name }) => name !== ".git" && name !== "venv")
+            .flatMap((entry) => {
+              const path = NodePath.join(folder, entry.name);
+              if (entry.isDirectory()) return [path, ...read(path)];
+              const { mode } = NodeFS.statSync(path);
+              return [`${path} ${mode} ${NodeFS.readFileSync(path, "utf8")}`];
+            });
+        return read(root);
+      };
+      return {
+        hermes,
+        at,
+        first,
+        wide,
+        snapshot,
+        lock: (mode = 0o555) => NodeFS.chmodSync(locked, mode),
+        /** Runs a command while git writes `added/new.py`, once it deleted every file of the patch. */
+        whileWriting: (command: string) => {
+          NodeFS.writeFileSync(at(".git/info/attributes"), "added/new.py filter=trap\n");
+          git(root, "config", "filter.trap.clean", "cat");
+          git(root, "config", "filter.trap.required", "true");
+          git(root, "config", "filter.trap.smudge", command);
+        },
+        originals: () =>
+          NodeFS.readdirSync(at(".git")).filter((name) => name.startsWith("t3-code-originals-")),
+      };
+    });
+
+    it.effect("leaves every file alone and says so, whichever way a patch is changed", () =>
+      Effect.gen(function* () {
+        const { hermes, at, first, wide, snapshot, lock, originals } = yield* makeLockable;
+        const instanceId = ProviderInstanceId.make("hermes");
+        yield* Effect.gen(function* () {
+          const service = yield* HermesPatchService;
+          // The user's own edit in a file the patch changes elsewhere.
+          NodeFS.writeFileSync(at("a.py"), "one\n\n\n\n\ntwo, mine\n");
+          const refuse = Effect.fnUntraced(function* (
+            attempt: Effect.Effect<unknown, HermesPatchError>,
+          ) {
+            const before = snapshot();
+            lock();
+            const error = yield* Effect.flip(Effect.asVoid(attempt));
+            lock(0o755);
+            assert.include(error.detail, `cannot write to ${at("locked")}`);
+            assert.deepStrictEqual(snapshot(), before);
+            assert.deepStrictEqual(originals(), []);
+          });
+          yield* refuse(service.apply({ patchId: wide.id }));
+          // The first patch fits and could be written. It comes off again with the failed one.
+          yield* refuse(service.restore({ instanceId }));
+          assert.isFalse(NodeFS.existsSync(at(".git/t3-code-patches.json")));
+
+          git(hermes.root, "checkout", "--quiet", "a.py");
+          yield* service.restore({ instanceId });
+          assert.isTrue((yield* service.list).patches.every(({ state }) => state === "applied"));
+          yield* refuse(service.revert({ patchId: wide.id }));
+          // Before Hermes is touched: with the patches on, its update could park them for good.
+          yield* refuse(service.updateHermes);
+          assert.isFalse(NodeFS.existsSync(hermes.log));
+        }).pipe(withService(hermes.binaryPath, [first, wide]));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    );
+
+    it.effect("puts files git already deleted back when a later write fails", () =>
+      Effect.gen(function* () {
+        const { hermes, at, first, wide, snapshot, lock, whileWriting, originals } =
+          yield* makeLockable;
+        const before = snapshot();
+        yield* Effect.gen(function* () {
+          const service = yield* HermesPatchService;
+          const restore = service.restore({ instanceId: ProviderInstanceId.make("hermes") });
+          whileWriting("false");
+          NodeFS.utimesSync(at("a.py"), 1_000_000_000, 1_000_000_000);
+          assert.include((yield* Effect.flip(restore)).detail, "put every file back");
+          assert.deepStrictEqual(snapshot(), before);
+          assert.deepStrictEqual(originals(), []);
+          // A new time would read as a gateway on outdated code.
+          assert.strictEqual(NodeFS.statSync(at("a.py")).mtimeMs, 1_000_000_000_000);
+
+          // All of them written, but what the user wants cannot be recorded.
+          whileWriting(`chmod a-w ${at(".git")}; cat`);
+          assert.include((yield* Effect.flip(restore)).detail, "put every file back");
+          assert.deepStrictEqual(snapshot(), before);
+          NodeFS.chmodSync(at(".git"), 0o755);
+          for (const name of originals()) NodeFS.rmSync(at(`.git/${name}`), { recursive: true });
+
+          // Nor when git can no longer say where.
+          whileWriting(`chmod a-r ${at(".git/HEAD")}; cat`);
+          yield* Effect.flip(restore);
+          NodeFS.chmodSync(at(".git/HEAD"), 0o644);
+          assert.deepStrictEqual(snapshot(), before);
+
+          // A record that cannot be read is not an empty one to save over.
+          const record = at(".git/t3-code-patches.json");
+          NodeFS.writeFileSync(record, "{}", { mode: 0o200 });
+          yield* Effect.flip(restore);
+          yield* Effect.flip(service.apply({ patchId: first.id }));
+          assert.deepStrictEqual(snapshot(), before);
+          NodeFS.chmodSync(record, 0o600);
+          assert.strictEqual(NodeFS.readFileSync(record, "utf8"), "{}");
+
+          // `locked/b.py` is deleted by then, and its folder no longer takes it back.
+          whileWriting(`chmod a-w ${at("locked")}; cat`);
+          const { detail } = yield* Effect.flip(restore);
+          assert.include(detail, "could not be undone");
+          assert.include(detail, "into the checkout: locked/b.py.");
+          const [kept] = originals();
+          assert.include(detail, at(`.git/${kept}`));
+          lock(0o755);
+          NodeFS.cpSync(at(`.git/${kept}`), hermes.root, { recursive: true });
+          assert.deepStrictEqual(snapshot(), before);
+        }).pipe(withService(hermes.binaryPath, [first, wide]));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    );
+
+    it.effect("says so when Hermes was updated but its patches could not go back on", () =>
+      Effect.gen(function* () {
+        const { hermes, at, first, wide, originals } = yield* makeLockable;
+        yield* Effect.gen(function* () {
+          const service = yield* HermesPatchService;
+          yield* service.apply({ patchId: first.id });
+          yield* service.apply({ patchId: wide.id });
+          NodeFS.appendFileSync(hermes.binaryPath, `\nchmod a-w "${at("locked")}"\n`);
+          const error = yield* Effect.flip(service.updateHermes);
+          assert.match(error.detail, /^Hermes was updated\. .* cannot write to /);
+          // The new Hermes with none of its patches, which the notice then offers to put back.
+          assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = None\n");
+          assert.strictEqual(git(hermes.root, "status", "--porcelain"), "");
+          assert.deepStrictEqual(originals(), []);
+          const advisory = yield* makeHermesPatchAdvisoryReader({
+            binaryPath: hermes.binaryPath,
+            env: process.env,
+            patches: [first, wide],
+          });
+          assert.deepStrictEqual(yield* advisory, {
+            remedy: "apply",
+            missing: ["Remote cwd", "Wide"],
+          });
+        }).pipe(withService(hermes.binaryPath, [first, wide]));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    );
+  });
 
   it.effect("keeps only the end of a long failed update's output", () =>
     Effect.gen(function* () {
@@ -555,6 +835,35 @@ describe("HermesPatchService.updateHermes", () => {
         assert.strictEqual(hermes.read(), patched);
         assert.strictEqual(hermes.head(), hermes.older);
         yield* Fiber.join(changed);
+      }).pipe(withService(hermes.binaryPath, [patch]));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("finishes a restore whose client disconnects while Hermes updates", () =>
+    Effect.gen(function* () {
+      const hermes = yield* makeHermes;
+      // Fits only the newer Hermes, so restoring it means updating first.
+      const patch = hermes.patch([hermes.newerVersion]);
+      const started = NodePath.join(hermes.base, "started");
+      const resume = NodePath.join(hermes.base, "resume");
+      NodeChildProcess.execFileSync("mkfifo", [started, resume]);
+      yield* Effect.gen(function* () {
+        const service = yield* HermesPatchService;
+        const changed = yield* service.changes.pipe(
+          Stream.take(1),
+          Stream.runDrain,
+          Effect.forkChild,
+        );
+        const restore = yield* service
+          .restore({ instanceId: ProviderInstanceId.make("hermes") })
+          .pipe(Effect.forkChild);
+        yield* Effect.promise(() => NodeFSP.readFile(started, "utf8"));
+        yield* Fiber.interrupt(restore);
+        yield* Effect.promise(() => NodeFSP.writeFile(resume, "go"));
+
+        yield* Fiber.join(changed);
+        assert.strictEqual(hermes.head(), hermes.newer);
+        assert.strictEqual(hermes.read(), "backend = resolve()\nremote_cwd = configured()\n");
       }).pipe(withService(hermes.binaryPath, [patch]));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

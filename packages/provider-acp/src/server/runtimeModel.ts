@@ -9,9 +9,14 @@ import {
   mergeAcpChangedPaths,
   type AcpChangedPaths,
 } from "./clientPolicy.ts";
-import type { OrchestrationV2ProviderThreadNativeMetadata } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2FileSearchResult,
+  OrchestrationV2ProviderThreadNativeMetadata,
+  OrchestrationV2WebSearchResult,
+} from "@t3tools/contracts/orchestrationV2";
 import type {
   ThreadTokenUsageSnapshot,
+  ToolActivitySurface,
   ToolLifecycleItemType,
 } from "@t3tools/contracts/providerRuntime";
 import type { ServerProviderSlashCommand } from "@t3tools/contracts/server";
@@ -45,6 +50,18 @@ export interface AcpToolCallState {
   readonly changedPaths?: AcpChangedPaths;
   /** Full verbatim command kept in memory for ID-only approval cards while `data.rawInput` stays bounded. */
   readonly approvalCommand?: string;
+  /**
+   * Set only by a flavor's `normalizeToolCall`, for an agent that sends a search as text: the row
+   * shows these instead of what the shared projection guesses.
+   */
+  readonly webSearch?: {
+    readonly query: string;
+    readonly results: ReadonlyArray<OrchestrationV2WebSearchResult>;
+  };
+  /** As `webSearch`, for a file search whose text lists the files it found. */
+  readonly foundFiles?: ReadonlyArray<OrchestrationV2FileSearchResult>;
+  /** Set only by a flavor's `normalizeToolCall`: the surface this tool drove. */
+  readonly toolSurface?: ToolActivitySurface;
 }
 
 export interface AcpAgentTerminalState {

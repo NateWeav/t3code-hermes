@@ -16,14 +16,19 @@ import {
   resolveHermesAcpBaseModelId,
   normalizeHermesT3McpToolCall,
   normalizeHermesTerminalResult,
-  normalizeHermesWebSearchQuery,
-  preserveHermesAgentActivityTitle,
   resolveHermesSessionModeId,
   stripHermesProjectedReasoning,
 } from "./HermesAcpSupport.ts";
+import { makeHermesTodoCallFilter, normalizeHermesToolCard } from "./HermesToolCards.ts";
+import {
+  agentActivityDisplayName,
+  classifyAgentActivity,
+} from "../../../../../packages/client-runtime/src/work-log/agentActivity.ts";
+import { parseGrepOutput } from "@t3tools/shared/grepOutput";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   extractMcpToolCallIdentity,
+  mergeToolCallState,
   parseSessionUpdateEvent,
   type AcpToolCallState,
 } from "@t3tools/provider-acp/server/runtimeModel";
@@ -432,32 +437,6 @@ describe("normalizeHermesTerminalResult", () => {
   });
 });
 
-describe("normalizeHermesWebSearchQuery", () => {
-  const search = (text: string, kind = "fetch") => ({
-    toolCallId: "toolu_1",
-    kind,
-    status: "pending" as const,
-    data: { content: [{ type: "content" as const, content: { type: "text" as const, text } }] },
-  });
-
-  it("reads the whole query from Hermes's start text", () => {
-    expect(
-      normalizeHermesWebSearchQuery(search("Searching the web for: FIFA World Cup ticket pricing"))
-        .data.rawInput,
-    ).toEqual({ query: "FIFA World Cup ticket pricing" });
-  });
-
-  it("leaves results, other fetches and tools that name their input alone", () => {
-    for (const toolCall of [
-      search("Web results: 5"),
-      search("Searching the web for: x", "read"),
-      { ...search("Searching the web for: x"), data: { rawInput: { query: "y" } } },
-    ]) {
-      expect(normalizeHermesWebSearchQuery(toolCall)).toBe(toolCall);
-    }
-  });
-});
-
 describe("makeHermesEditApprovalCards", () => {
   const diff = {
     type: "diff" as const,
@@ -556,30 +535,154 @@ describe("makeHermesEditApprovalCards", () => {
   });
 });
 
-describe("preserveHermesAgentActivityTitle", () => {
-  const parsed = (title: string, kind: "read" | "edit" | "other") => {
-    const event = parseSessionUpdateEvent({
-      sessionId: "s",
-      update: { sessionUpdate: "tool_call", toolCallId: "tc-1", title, kind, status: "pending" },
-    }).events[0];
-    if (event?._tag !== "ToolCallUpdated") throw new Error("expected a tool call");
-    return event.toolCall;
+describe("normalizeHermesToolCard", () => {
+  const text = (value: string) => [
+    { type: "content" as const, content: { type: "text" as const, text: value } },
+  ];
+  /** A call's start and result, each merged and read as the adapter does. */
+  const card = (title: string, kind: EffectAcpSchema.ToolKind, start: string, result: string) => {
+    const updates: ReadonlyArray<EffectAcpSchema.SessionUpdate> = [
+      { sessionUpdate: "tool_call", toolCallId: "tc-1", title, kind, content: text(start) },
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tc-1",
+        kind,
+        status: "completed",
+        content: text(result),
+      },
+    ];
+    let state: AcpToolCallState | undefined;
+    for (const update of updates) {
+      const event = parseSessionUpdateEvent({ sessionId: "s", update }).events[0];
+      if (event?._tag !== "ToolCallUpdated") throw new Error("expected a tool call");
+      state = normalizeHermesToolCard(mergeToolCallState(state, event.toolCall));
+    }
+    return state!;
   };
 
-  it("keeps the skill or memory name the shared summary would flatten", () => {
-    for (const [title, kind] of [
-      ["skill view (pr-review)", "read"],
-      ["skill patch: pr-review", "edit"],
-      ["memory add: user", "edit"],
-    ] as const) {
-      const toolCall = parsed(title, kind);
-      expect(preserveHermesAgentActivityTitle(toolCall).title).toBe(title);
-    }
+  it.each([
+    [
+      'session_search: recall: "how do the tool cards..."',
+      "other",
+      "Searching past sessions for: how do the tool cards look",
+      "Session search results for `how do the tool cards look`",
+      "Searched past sessions: how do the tool cards look",
+    ],
+    [
+      "session_search",
+      "other",
+      "Loading recent sessions",
+      "Session search results",
+      "Browsed recent sessions",
+    ],
+    [
+      'memory: +user: "User prefers short answer..." (2 more)',
+      "other",
+      "Memory manage (user)",
+      "✅ Memory memory saved (user)",
+      "Saved to the user profile",
+    ],
+    [
+      'memory: -memory: "Old fact"',
+      "other",
+      "Memory manage (memory)",
+      "✅ Memory memory saved (memory)",
+      "Removed from memory",
+    ],
+    [
+      "skill_view: pdf → references/forms.md",
+      "read",
+      "Loading skill 'pdf' (references/forms.md)",
+      "**Skill loaded**",
+      "Read skill file pdf/references/forms.md",
+    ],
+    [
+      "skills_list: devops",
+      "read",
+      '{\n  "category": "devops"\n}',
+      "✅ skills_list completed",
+      "Listed skills in devops",
+    ],
+    [
+      "skill_manage: demo",
+      "edit",
+      "Running skill_manage action 'edit' on skill 'demo' (SKILL.md)",
+      "**✅ Skill updated**\n\n- **Action:** `edit`\n- **Skill:** `demo`",
+      "Updated skill demo",
+    ],
+  ] as const)("names %s for the clients", (title, kind, start, result, label) => {
+    const activity = classifyAgentActivity(card(title, kind, start, result).title);
+    expect(activity && agentActivityDisplayName(activity, "completed")).toBe(label);
   });
 
-  it("leaves other tools on their shared summary", () => {
-    const toolCall = parsed("read_file: src/app.ts", "read");
-    expect(preserveHermesAgentActivityTitle(toolCall)).toBe(toolCall);
+  it("reads a file search's matches back as one result per line", () => {
+    const { rawInput, rawOutput } = card(
+      "search_files: alpha",
+      "search",
+      "Searching for 'alpha' (content) in src",
+      "Search results\nFound 14 matches; showing 2.\n\n- src/a.ts:1\n  const alpha = 1;\n- src/b.ts:9\n  use(alpha);\n\nResults truncated. Narrow the search, add file_glob, or use offset to page.",
+    ).data;
+    expect(rawInput).toEqual({ pattern: "alpha", path: "src" });
+    expect(parseGrepOutput(rawOutput as string, "src")).toEqual([
+      { fileName: "src/a.ts", line: 1, preview: "const alpha = 1;" },
+      { fileName: "src/b.ts", line: 9, preview: "use(alpha);" },
+      {
+        fileName: "src",
+        preview: "(Results truncated. Narrow the search, add file_glob, or use offset to page.)",
+      },
+    ]);
+  });
+
+  it("lists each file a search by name found", () => {
+    const listed = (counts: string) =>
+      card(
+        "search_files: *.ts",
+        "search",
+        "Searching for '*.ts' (files) in src",
+        `File search results\nFound ${counts}.\n\n- src/a.ts\n- src/my dir/b.ts`,
+      ).foundFiles;
+    const files = [{ fileName: "src/a.ts" }, { fileName: "src/my dir/b.ts" }];
+    expect(listed("2 files; showing 2")).toEqual(files);
+    expect(listed("90 files; showing 2")).toEqual([
+      ...files,
+      { fileName: "src", preview: "(Found 90 files; showing 2.)" },
+    ]);
+  });
+
+  it("shows an MCP tool's own result, and a summary of several fields whole", () => {
+    const issue = '{"id": "T3-1", "title": "Fix the cards"}';
+    const start = '{\n  "id": "T3-1"\n}';
+    const result = (body: string) =>
+      card(
+        "mcp__issue-tracker__get_issue",
+        "other",
+        start,
+        `mcp__issue-tracker__get_issue result\n${body}`,
+      ).data.content;
+    expect(result(`- **result:** ${issue}`)).toEqual(text(issue));
+    const several = `- **result:** ${issue}\n- **structuredContent:**\n  - **id:** T3-1`;
+    expect(result(several)).toEqual(text(`mcp__issue-tracker__get_issue result\n${several}`));
+  });
+});
+
+describe("makeHermesTodoCallFilter", () => {
+  it("drops a todo call its plan update shows, and keeps one that failed", () => {
+    const ignored = (result: string) => {
+      const ignore = makeHermesTodoCallFilter();
+      return [
+        { sessionUpdate: "tool_call", toolCallId: "tc-1", title: "todo_list: planning 1 task(s)" },
+        {
+          sessionUpdate: "tool_call_update",
+          toolCallId: "tc-1",
+          status: "completed",
+          content: [{ type: "content", content: { type: "text", text: result } }],
+        },
+      ].map((update) =>
+        ignore({ sessionId: "s", update: update as EffectAcpSchema.SessionUpdate }),
+      );
+    };
+    expect(ignored("todo_list result\n- **todos:** 1 item")).toEqual([true, true]);
+    expect(ignored("todo_list failed: todos must be a list")).toEqual([true, false]);
   });
 });
 

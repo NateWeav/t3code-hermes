@@ -194,9 +194,11 @@ import { assertOpenCodePlanQuestionsOutput } from "./plan_questions/opencode_out
 import { planQuestionsInput } from "./plan_questions/input.ts";
 import { hermesPlanQuestionsInput } from "./hermes_plan_questions/input.ts";
 import { hermesTodoListInput } from "./hermes_todo_list/input.ts";
+import { assertHermesTodoListDetails } from "./hermes_todo_list/output.ts";
 import { hermesCompressNoopInput } from "./hermes_compress_noop/input.ts";
 import { assertHermesCompressNoopOutput } from "./hermes_compress_noop/output.ts";
 import { hermesCompactAfterPeerTurnInput } from "./hermes_compact_after_peer_turn/input.ts";
+import { assertHermesCompactAfterPeerTurnDetails } from "./hermes_compact_after_peer_turn/output.ts";
 import { hermesCompactAfterResumeWakeInput } from "./hermes_compact_after_resume_wake/input.ts";
 import { acpTitledMultiSelectInput } from "./acp_titled_multiselect/input.ts";
 import { assertAcpTitledMultiSelectOutput } from "./acp_titled_multiselect/output.ts";
@@ -321,6 +323,7 @@ import { assertClaudeWebSearchOutput } from "./web_search/claude_output.ts";
 import { assertWebSearchOutput } from "./web_search/codex_output.ts";
 import { webSearchInput } from "./web_search/input.ts";
 import { assertProviderNeutralWebSearchOutput } from "./web_search/output.ts";
+import { assertHermesWebSearchDetails } from "./web_search/hermes_output.ts";
 import {
   ACP_REGISTRY_MODEL_SELECTION,
   assertPromptReply,
@@ -511,6 +514,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         ),
         modelSelection: HERMES_MODEL_SELECTION,
         assertOutput: assertCompactAfterPeerTurnOutput,
+        assertProviderDetails: assertHermesCompactAfterPeerTurnDetails,
       },
     ],
   },
@@ -2102,6 +2106,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: HERMES_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertTodoListOutput,
+        assertProviderDetails: assertHermesTodoListDetails,
       },
     ],
   },
@@ -2128,6 +2133,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./web_search/hermes_transcript.ndjson", import.meta.url),
         modelSelection: HERMES_MODEL_SELECTION,
         assertOutput: assertProviderNeutralWebSearchOutput,
+        assertProviderDetails: assertHermesWebSearchDetails,
       },
     ],
   },

@@ -8,7 +8,7 @@ T3 Hermes runs coding agents on your computer (or server) and lets you control t
 
 You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch T3 Hermes first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
 
-`npx t3-hermes@nightly` needs Node.js only to run npm itself; the CLI it installs is a self-contained executable. SSH hosts and WSL backends need Node.js 22.16+ (22.x), 23.11+ (23.x), or 24.10 and later. The native desktop app includes its server runtime.
+`npx t3-hermes@nightly` needs Node.js only to run npm itself; the CLI it installs is a self-contained executable. SSH hosts and WSL backends need Node.js 24.24+ (24.x) or 26.15 and later. The native desktop app includes its server runtime.
 
 ## Run without installing
 

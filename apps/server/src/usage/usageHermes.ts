@@ -9,7 +9,6 @@ import {
 import type { HermesSettings } from "@t3tools/contracts/settings";
 import type { UsageSummary } from "@t3tools/contracts/usage";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageReader,
   ProviderUsageScan,
@@ -20,6 +19,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
+import { canonicalHermesHome } from "../hermes/hermesCronState.ts";
+import { hermesInstanceEnvironment, resolveHermesLaunch } from "../hermes/hermesLaunch.ts";
 import { readDirectoryVolumeId } from "./usageTranscriptReader.ts";
 
 interface HermesSessionRow {
@@ -177,21 +178,18 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
     const homeDirectory = yield* HostProcess.HomeDirectory;
     const realPath = (target: string) =>
       fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => target));
-    const resolveHome = (environment: NodeJS.ProcessEnv) =>
-      realPath(
-        path.resolve(
-          expandHomePath(
-            environment["HERMES_HOME"]?.trim() || path.join(homeDirectory, ".hermes"),
-            homeDirectory,
-          ),
-        ),
-      );
 
     // Databases, not homes, are compared: a home can link to another home's state.db.
     const databaseOf = (home: string) => realPath(path.join(home, "state.db"));
 
     const configuredHomes = new Set<string>();
-    for (const { environment } of instances) configuredHomes.add(yield* resolveHome(environment));
+    for (const { config, environment } of instances) {
+      const folder =
+        config === undefined ? [] : resolveHermesLaunch(config, [], homeDirectory).environment;
+      configuredHomes.add(
+        yield* canonicalHermesHome(yield* mergeProviderInstanceEnvironment(folder, environment)),
+      );
+    }
     const databases = new Set<string>();
     for (const home of configuredHomes) databases.add(yield* databaseOf(home));
 
@@ -206,8 +204,11 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
     };
     for (const [id, instance] of Object.entries(providerInstances)) {
       if (instance.driver !== HERMES_DRIVER_KIND || allowedIds.has(id)) continue;
-      const home = yield* resolveHome(
-        yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
+      const home = yield* canonicalHermesHome(
+        yield* mergeProviderInstanceEnvironment(
+          hermesInstanceEnvironment(instance, homeDirectory),
+          hostEnvironment,
+        ),
       );
       unreadDatabases.add(yield* databaseOf(home));
     }

@@ -231,7 +231,8 @@ function deriveConfiguredUpstreams(
   const upstreams = new Set<string>();
   for (const { modelId } of modelState?.availableModels ?? []) {
     const provider = parseHermesModelSlug(modelId)?.provider;
-    if (!provider) continue;
+    // `auto` is Hermes's own routing of the configured model, not an account.
+    if (!provider || provider === "auto") continue;
     upstreams.add(
       provider.startsWith("custom:")
         ? provider.slice("custom:".length)

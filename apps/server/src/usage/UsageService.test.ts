@@ -833,8 +833,9 @@ describe("UsageService", () => {
           await NodeFSP.symlink(NodePath.join(target, "state.db"), NodePath.join(link, "state.db"));
         }
       });
-      const hermes = (usageAccess: "allowed" | "denied", hermesHome?: string) => ({
+      const hermes = (usageAccess: "allowed" | "denied", hermesHome?: string, homePath = "") => ({
         driver: ProviderDriverKind.make("hermes"),
+        config: { homePath },
         enabled: true,
         usageAccess,
         ...(hermesHome === undefined
@@ -865,14 +866,17 @@ describe("UsageService", () => {
       assert.strictEqual(
         yield* outputTokens({
           hermes: hermes("denied"),
-          own: hermes("allowed", ownHome),
+          own: hermes("allowed", defaultHome, ownHome),
           linked: hermes("allowed", NodePath.join(home, "hermes-link")),
           linkedDatabase: hermes("allowed", linkedDatabaseHome),
         }),
         100,
       );
       assert.strictEqual(
-        yield* outputTokens({ hermes: hermes("allowed"), work: hermes("denied", workHome) }),
+        yield* outputTokens({
+          hermes: hermes("allowed"),
+          work: hermes("denied", undefined, workHome),
+        }),
         1,
       );
       assert.strictEqual(

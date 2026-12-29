@@ -2,9 +2,16 @@
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { ProviderInstanceEnvironment } from "@t3tools/contracts/providerInstance";
-import type { HermesSettings } from "@t3tools/contracts/settings";
+import type {
+  ProviderInstanceConfig,
+  ProviderInstanceEnvironment,
+} from "@t3tools/contracts/providerInstance";
+import { HermesSettings } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+const decodeHermesSettings = Schema.decodeUnknownOption(HermesSettings);
 
 /**
  * What an instance's Hermes processes and file readers run with. Its config folder becomes
@@ -30,4 +37,15 @@ export function resolveHermesLaunch<Variable extends ProviderInstanceEnvironment
             },
           ],
   };
+}
+
+/** The variables of an instance as the settings store it, its config folder included. */
+export function hermesInstanceEnvironment(
+  instance: Pick<ProviderInstanceConfig, "config" | "environment">,
+  homedir: string,
+): ProviderInstanceEnvironment {
+  const config = decodeHermesSettings(instance.config ?? {});
+  return Option.isSome(config)
+    ? resolveHermesLaunch(config.value, instance.environment, homedir).environment
+    : (instance.environment ?? []);
 }

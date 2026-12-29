@@ -498,7 +498,10 @@ it.effect("reads each enabled Hermes instance's home, skipping unusable configs"
       (home) => ({
         providerInstances: {
           [ProviderInstanceId.make("hermes")]: hermes(),
-          [ProviderInstanceId.make("hermes_work")]: hermes("~/work"),
+          [ProviderInstanceId.make("hermes_work")]: {
+            ...hermes("~/off"),
+            config: { homePath: "~/work" },
+          },
           [ProviderInstanceId.make("hermes_shared")]: hermes(`${home}/work/`),
           [ProviderInstanceId.make("hermes_missing")]: hermes("~/missing"),
           [ProviderInstanceId.make("hermes_malformed")]: hermes("~/malformed"),

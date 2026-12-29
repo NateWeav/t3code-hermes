@@ -33,6 +33,7 @@ import { parse as parseToml } from "smol-toml";
 import { parseDocument } from "yaml";
 
 import { resolveHermesHome } from "../hermes/hermesCronState.ts";
+import { hermesInstanceEnvironment } from "../hermes/hermesLaunch.ts";
 import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
@@ -359,7 +360,8 @@ export const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
       (instance) => variable(instance, "COPILOT_HOME") || copilotHome,
     ),
   ].map((folder) => path.join(folder, "mcp-config.json"));
-  const hermesFiles = enabledInstances(providerInstances, "hermes").map((instance) => {
+  const hermesFiles = enabledInstances(providerInstances, "hermes").map((stored) => {
+    const instance = { ...stored, environment: hermesInstanceEnvironment(stored, home) };
     const configured = variable(instance, "HERMES_HOME");
     // Hermes's Windows default, which its installer leaves without a HERMES_HOME.
     const folder =

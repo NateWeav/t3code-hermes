@@ -17,7 +17,9 @@ Set **Command** in Hermes's settings if `hermes` is somewhere T3 Code doesn't fi
 
 ## Models
 
-The model picker lists the models of every provider Hermes has credentials for. Run `hermes model` again to add a provider. Hermes keeps credentials in its own home folder (`~/.hermes`), which the Hermes command line and gateway share. To use another one, add `HERMES_HOME` under **Environment variables** in Hermes's settings.
+The model picker lists the models of every provider Hermes has credentials for. Run `hermes model` again to add a provider. Hermes keeps credentials in its own home folder (`~/.hermes`), which the Hermes command line and gateway share. To use another one, set **Config folder** in Hermes's settings. It wins over a `HERMES_HOME` environment variable set there.
+
+For a second account, add another Hermes with **Add provider** and give it its own **Config folder**. It then has its own sign-in, default model, and **Show in Usage** permission.
 
 See [reasoning effort](./hermes-reasoning.md) and [fast mode](./hermes-fast-mode.md) for the controls beside the picker.
 

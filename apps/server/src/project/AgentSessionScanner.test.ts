@@ -1494,7 +1494,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           claudeHomePath: emptyHome,
           codexHomePath: emptyHome,
           providerInstances: {
-            [HERMES]: hermesInstance(hermes.home),
+            [HERMES]: { ...hermesInstance(emptyHome), config: { homePath: hermes.home } },
             [ProviderInstanceId.make("hermes-shared-home")]: hermesInstance(defaultHome),
           },
         };

@@ -224,11 +224,13 @@ describe("withVendorCliInstallPath", () => {
           Path: "C:\\Windows;c:\\users\\ada\\.local\\bin",
           USERPROFILE: "C:\\Users\\ada",
           LOCALAPPDATA: "D:\\Local",
+          HERMES_HOME: "D:\\Work",
         }),
       ).toEqual({
-        Path: "C:\\Windows;c:\\users\\ada\\.local\\bin;D:\\Local\\Programs\\OpenAI\\Codex\\bin;D:\\Local\\agy\\bin;D:\\Local\\hermes\\bin",
+        Path: "C:\\Windows;c:\\users\\ada\\.local\\bin;D:\\Local\\Programs\\OpenAI\\Codex\\bin;D:\\Local\\agy\\bin;D:\\Work\\bin;D:\\Local\\hermes\\bin",
         USERPROFILE: "C:\\Users\\ada",
         LOCALAPPDATA: "D:\\Local",
+        HERMES_HOME: "D:\\Work",
       });
     }).pipe(Effect.provideService(HostProcess.Platform, "win32")),
   );

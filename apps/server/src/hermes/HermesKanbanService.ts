@@ -169,7 +169,9 @@ const make = Effect.gen(function* () {
           preferences.get(entry.slug),
         );
         // The legacy default board always exists and is usually empty; list it only in use.
-        return entry.slug === HERMES_KANBAN_DEFAULT_BOARD && summary.taskCount === 0
+        return entry.slug === HERMES_KANBAN_DEFAULT_BOARD &&
+          summary.readable &&
+          summary.taskCount === 0
           ? []
           : [summary];
       }),

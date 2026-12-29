@@ -39,6 +39,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as ServerConfig from "../config.ts";
@@ -127,6 +128,7 @@ interface TrackedRun {
   created: boolean;
   cursor: number;
   lastMessageAt: number | null;
+  /** Newest session the thread shows; the run may have moved on to a later one. */
   latestSessionId: string;
   /** Whether the thread shows the run as between turns. */
   idle: boolean;
@@ -200,6 +202,7 @@ const make = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const positions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
   const projectService = yield* ProjectService.ProjectService;
+  const random = yield* SecureRandom.SecureRandom;
 
   const statePath = path.join(config.stateDir, STATE_FILENAME);
   const enabledRef = yield* Ref.make<ReadonlyArray<EnabledSource>>([]);
@@ -222,9 +225,8 @@ const make = Effect.gen(function* () {
     fs.readFileString(filePath).pipe(Effect.orElseSucceed(() => null as string | null));
 
   /** The enabled Hermes instance and every profile under its home, or null when Hermes is off. */
-  const hermesContext = Effect.gen(function* () {
-    const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => null));
-    const instance = settings === null ? null : resolveEnabledHermesInstance(settings);
+  const readHermesContext = Effect.gen(function* () {
+    const instance = resolveEnabledHermesInstance(yield* settingsService.getSettings);
     if (instance === null) return null;
     const root = resolveHermesHome(yield* mergeProviderInstanceEnvironment(instance.environment));
     const profiles: HermesProfileHome[] = [{ profile: DEFAULT_HERMES_PROFILE, home: root }];
@@ -238,8 +240,10 @@ const make = Effect.gen(function* () {
       if (Option.isSome(info) && info.value.type === "Directory")
         profiles.push({ profile: name, home });
     }
-    return { instanceId: instance.instanceId, profiles };
+    return { instanceId: instance.instanceId, root, profiles };
   });
+  /** For the settings list, where unreadable settings show Hermes as off. */
+  const hermesContext = readHermesContext.pipe(Effect.orElseSucceed(() => null));
 
   const readHintFile = Effect.fn("HermesRunService.readHintFile")(function* (
     home: string,
@@ -451,6 +455,13 @@ const make = Effect.gen(function* () {
     });
 
   /**
+   * Unlocks the thread's replies. A failed read is recorded as a rejection, which would swallow
+   * every retry under the same id, so each try has its own.
+   */
+  const endHermesRun = (run: TrackedRun) =>
+    Effect.flatMap(random.uuidV4(), (attempt) => setHermesRun(run, false, `ended:${attempt}`));
+
+  /**
    * Writes the entries whose item is new or has moved on from running. Event
    * ids derive from the item and its status, and an item is only skipped once
    * the thread holds it, so a failed write is retried next pass as it was.
@@ -512,7 +523,7 @@ const make = Effect.gen(function* () {
     reason: string,
   ) {
     yield* writeEntries(run, [{ item: hermesRunNoticeItem(run.ids, reason, yield* DateTime.now) }]);
-    yield* setHermesRun(run, false, "ended");
+    yield* endHermesRun(run);
   });
 
   const createThread = Effect.fn("HermesRunService.createThread")(function* (
@@ -595,8 +606,13 @@ const make = Effect.gen(function* () {
     const dbPath = path.join(run.profile.home, "state.db");
     const chain = yield* Effect.sync(() => readHermesRunChain(dbPath, run.rootSessionId));
     if (chain === null) {
-      // Unreadable is usually a lock and passes; a missing store never will.
-      const exists = yield* fs.exists(dbPath).pipe(Effect.orElseSucceed(() => true));
+      // Unreadable is usually a lock and passes; a missing store never will, nor will one whose
+      // folder is now a file (`BadResource`).
+      const exists = yield* fs.exists(dbPath).pipe(
+        Effect.catchTags({
+          PlatformError: (error) => Effect.succeed(error.reason._tag !== "BadResource"),
+        }),
+      );
       if (exists) return false;
       if (run.created) yield* closeRun(run, "Its Hermes profile no longer exists.");
       return true;
@@ -606,11 +622,13 @@ const make = Effect.gen(function* () {
       return true;
     }
     const root = chain[0]!;
-    run.latestSessionId = chain.at(-1)!.id;
-    const project = Option.getOrUndefined(
-      yield* projectService.getShell(run.projectId).pipe(Effect.orElseSucceed(() => Option.none())),
-    );
-    if (project === undefined) return true;
+    const tip = chain.at(-1)!;
+    // A failed read fails the pass, so the run is retried rather than taken for orphaned.
+    const project = Option.getOrUndefined(yield* projectService.getShell(run.projectId));
+    if (project === undefined) {
+      if (run.created) yield* closeRun(run, "Its project no longer exists.");
+      return true;
+    }
 
     const sessionIds = chain.map((session) => session.id);
     const rows: HermesMessageRow[] = [];
@@ -621,6 +639,8 @@ const make = Effect.gen(function* () {
       rows.push(...page.rows);
       cursor = page.lastId;
       if (!page.full) break;
+      // Reads are synchronous: a long backlog must not hold the event loop throughout.
+      yield* Effect.yieldNow;
     }
     const lastMessageAt = rows.at(-1)?.timestamp ?? run.lastMessageAt;
     const over = isHermesRunOver(chain, nowSeconds, lastMessageAt);
@@ -633,6 +653,7 @@ const make = Effect.gen(function* () {
       // Only runs that did something become threads, and never a silent one.
       if (!usedTools) return over;
       if (over && isSilentReport(report?.content ?? null)) return true;
+      run.latestSessionId = tip.id;
       yield* createThread(run, root, project);
       // A thread this pass created holds nothing yet.
       run.written ??= new Map();
@@ -652,22 +673,25 @@ const make = Effect.gen(function* () {
 
     if (!over) {
       const idle = isHermesRunIdle(chain);
-      if (idle !== run.idle) {
-        // Command ids are idempotent, so each change needs its own.
-        const stamp = `${chain.at(-1)?.lastActivityAt ?? 0}:${cursor}`;
-        yield* setHermesRun({ ...run, idle }, true, `live:${idle ? "idle" : "busy"}:${stamp}`);
+      if (idle !== run.idle || tip.id !== run.latestSessionId) {
+        // As in endHermesRun: a retry of a rejected update must reach the thread.
+        yield* setHermesRun(
+          { ...run, idle, latestSessionId: tip.id },
+          true,
+          `live:${yield* random.uuidV4()}`,
+        );
         run.idle = idle;
-      } else if (chain.length > 1) {
-        yield* setHermesRun(run, true, `live:${run.latestSessionId}`);
+        run.latestSessionId = tip.id;
       }
       return false;
     }
 
-    const tip = chain.at(-1)!;
+    run.latestSessionId = tip.id;
     if (isSilentReport(run.finalReport)) {
       yield* dispatch({
         type: "thread.delete",
-        commandId: CommandId.make(`${run.ids.prefix}:delete`),
+        // As in endHermesRun: a rejected delete must not leave the thread live.
+        commandId: CommandId.make(`${run.ids.prefix}:delete:${yield* random.uuidV4()}`),
         threadId: run.ids.threadId,
       });
       return true;
@@ -684,7 +708,7 @@ const make = Effect.gen(function* () {
       );
       yield* writeEntries(run, [{ item: hermesRunNoticeItem(run.ids, failure, endedAt) }]);
     }
-    yield* setHermesRun(run, false, "ended");
+    yield* endHermesRun(run);
     return true;
   });
 
@@ -765,7 +789,7 @@ const make = Effect.gen(function* () {
   const resumeLiveRuns = Effect.fn("HermesRunService.resumeLiveRuns")(function* (
     context: {
       readonly instanceId: ProviderInstanceId;
-      readonly profiles: ReadonlyArray<HermesProfileHome>;
+      readonly root: string;
     } | null,
   ) {
     for (const thread of yield* projections.getLiveHermesRunThreads()) {
@@ -773,10 +797,14 @@ const make = Effect.gen(function* () {
       if (hermesRun?.live !== true) continue;
       const prefix = hermesRunIdPrefix(hermesRun);
       if (runs.has(prefix)) continue;
-      const profile = context?.profiles.find((entry) => entry.profile === hermesRun.profile);
+      const { profile } = hermesRun;
+      const home =
+        context === null || profile === DEFAULT_HERMES_PROFILE
+          ? (context?.root ?? "")
+          : path.join(context.root, "profiles", profile);
       const run: TrackedRun = {
         ids: { threadId: thread.id, prefix },
-        profile: profile ?? { profile: hermesRun.profile, home: "" },
+        profile: { profile, home },
         instanceId: context?.instanceId ?? thread.providerInstanceId,
         sourceKey: hermesRun.sourceKey,
         projectId: thread.projectId,
@@ -793,39 +821,34 @@ const make = Effect.gen(function* () {
         written: null,
       };
       // A run that can never be read again is closed rather than left
-      // holding its source's replies.
+      // holding its source's replies. `advance` does so for a missing profile.
       if (context === null) {
         yield* closeRun(run, HERMES_OFF_REASON);
         continue;
       }
-      if (profile === undefined) {
-        yield* closeRun(run, "Its Hermes profile no longer exists.");
-        continue;
-      }
       runs.set(prefix, run);
     }
-    resumedLiveRuns = true;
   });
 
   /** One pass. Returns whether any followed run is still live. */
   const tick = Effect.gen(function* () {
-    const context = yield* hermesContext;
+    // A failed read fails the pass: taken for Hermes being off, it would end every live run.
+    const context = yield* readHermesContext;
     if (context === null) {
       // With Hermes off, its runs can't be followed: end them once per off
       // period so nothing stays reply-locked. One read, then idle.
       if (!closedWhileOff) {
-        for (const run of runs.values()) {
-          if (run.created) yield* closeRun(run, HERMES_OFF_REASON);
-        }
+        // Before anything can fail: Hermes may be back on by the next pass.
+        resumedLiveRuns = false;
         runs.clear();
         yield* resumeLiveRuns(null);
-        resumedLiveRuns = false;
         closedWhileOff = true;
       }
       return false;
     }
     closedWhileOff = false;
     if (!resumedLiveRuns) yield* resumeLiveRuns(context);
+    resumedLiveRuns = true;
     if ((yield* Ref.get(enabledRef)).length > 0) yield* discover(context);
     const nowSeconds = (yield* Clock.currentTimeMillis) / 1000;
     for (const [prefix, run] of runs) {

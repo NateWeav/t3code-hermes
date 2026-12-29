@@ -6,6 +6,7 @@
  */
 import { CommandId, EventId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
+  HermesChatLinkSaveError,
   HermesChatSeenError,
   type HermesChatHubsResult,
   type HermesChatLinkInput,
@@ -99,9 +100,12 @@ const PersistedStateJson = Schema.fromJsonString(PersistedState);
 const decodePersistedState = Schema.decodeUnknownEffect(PersistedStateJson);
 const encodePersistedState = Schema.encodeEffect(PersistedStateJson);
 
-interface ManualLink {
+interface DetachedLink {
   readonly threadId: ThreadId;
   readonly sessionKey: string;
+}
+
+interface ManualLink extends DetachedLink {
   /** ISO. */
   readonly linkedAt: string;
 }
@@ -178,9 +182,13 @@ export class HermesChatHubService extends Context.Service<
     /** Every configured hub, with how many conversations currently sit in its thread. */
     readonly listHubs: Effect.Effect<HermesChatHubsResult>;
     /** Links a gateway conversation's card into a thread. */
-    readonly link: (input: HermesChatLinkInput) => Effect.Effect<HermesChatLinksResult>;
+    readonly link: (
+      input: HermesChatLinkInput,
+    ) => Effect.Effect<HermesChatLinksResult, HermesChatLinkSaveError>;
     /** Detaches a conversation's card; every thread's when threadId is omitted. */
-    readonly unlink: (input: HermesChatUnlinkInput) => Effect.Effect<HermesChatLinksResult>;
+    readonly unlink: (
+      input: HermesChatUnlinkInput,
+    ) => Effect.Effect<HermesChatLinksResult, HermesChatLinkSaveError>;
     /** Every link that currently holds, manual and hub-derived. */
     readonly links: Effect.Effect<HermesChatLinksResult>;
     /** The links that currently hold: manual plus hub-derived, newest activity first. */
@@ -217,27 +225,22 @@ const make = Effect.gen(function* () {
   const statePath = path.join(config.stateDir, STATE_FILENAME);
   const seenPath = path.join(config.stateDir, HERMES_CHAT_SEEN_FILENAME);
   const seenMutex = yield* Semaphore.make(1);
-  const stateMutex = yield* Semaphore.make(1);
+  /** Held by whatever changes the links: a watcher pass, a link, or an unlink. */
+  const passMutex = yield* Semaphore.make(1);
   const wake = yield* Queue.sliding<void>(1);
 
   /** Manual links, keyed `${threadId}\u0000${sessionKey}`. Hub links are never stored. */
-  const manualLinks = new Map<string, ManualLink>();
+  let manualLinks = new Map<string, ManualLink>();
   /**
-   * Hub derivations the user detached, same keys. Without this an auto-linking
-   * hub would derive the conversation straight back on the next pass.
+   * Conversations taken out of a thread, same keys, until they are linked again. Keeps an
+   * auto-linking hub from deriving one straight back, and its card due for takedown until the
+   * thread holds it as detached.
    */
-  const detachedLinks = new Map<
-    string,
-    { readonly threadId: ThreadId; readonly sessionKey: string }
-  >();
-  /** Manual links removed since the last pass, whose cards still need taking down. */
-  const unlinkedCards = new Map<
-    string,
-    { readonly threadId: ThreadId; readonly sessionKey: string }
-  >();
+  let detachedLinks = new Map<string, DetachedLink>();
+  /** Whether links-file changes still need saving. */
+  let linksUnsaved = false;
   /** Cards each thread already holds: item id → activity key. Seeded from the projection. */
   const writtenCards = new Map<ThreadId, Map<string, string>>();
-  let unreadCounter = 0;
   const chats = makeHermesChatReader();
 
   // A missing or unreadable file means no links, the quiet side.
@@ -287,32 +290,45 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const saveState = stateMutex.withPermits(1)(
-    Effect.gen(function* () {
-      const links = [...manualLinks.values()].map((link) => ({
-        threadId: link.threadId as string,
-        sessionKey: link.sessionKey,
-        linkedAt: link.linkedAt,
-      }));
-      const detached = [...detachedLinks.values()].map((link) => ({
-        threadId: link.threadId as string,
-        sessionKey: link.sessionKey,
-      }));
-      const contents = yield* encodePersistedState({ version: 1, links, detached });
-      yield* writeFileStringAtomically({ filePath: statePath, contents: `${contents}\n` }).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-      );
-    }).pipe(
-      // The in-memory links stay authoritative for this process; a failed save
-      // only costs them across a restart, so it is logged, not surfaced.
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Could not save Hermes chat links").pipe(
-          Effect.annotateLogs({ statePath, cause }),
-        ),
-      ),
-    ),
-  );
+  const saveLinks = Effect.fn("HermesChatHubService.saveLinks")(function* (
+    manual: ReadonlyMap<string, ManualLink>,
+    detached: ReadonlyMap<string, DetachedLink>,
+  ) {
+    const contents = yield* encodePersistedState({
+      version: 1,
+      links: [...manual.values()],
+      detached: [...detached.values()],
+    });
+    yield* writeFileStringAtomically({ filePath: statePath, contents: `${contents}\n` }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
+  });
+
+  /** Applies `change` to the links, and adopts the result only once it is saved. */
+  const changeLinks = (
+    change: (
+      manual: Map<string, ManualLink>,
+      detached: Map<string, DetachedLink>,
+    ) => Effect.Effect<void>,
+  ) =>
+    passMutex.withPermits(1)(
+      Effect.gen(function* () {
+        const manual = new Map(manualLinks);
+        const detached = new Map(detachedLinks);
+        yield* change(manual, detached);
+        yield* saveLinks(manual, detached).pipe(
+          Effect.mapError((cause) => new HermesChatLinkSaveError({ cause })),
+          Effect.tap(() =>
+            Effect.sync(() => {
+              manualLinks = manual;
+              detachedLinks = detached;
+            }),
+          ),
+          Effect.uninterruptible,
+        );
+      }),
+    );
 
   // Settings plus the Hermes home they resolve to, or null when settings fail.
   // `home` is null when Hermes is off: hubs still list, but nothing links.
@@ -505,13 +521,13 @@ const make = Effect.gen(function* () {
   const link: HermesChatHubService["Service"]["link"] = Effect.fn("HermesChatHubService.link")(
     function* (input) {
       const linkedAt = DateTime.formatIso(yield* DateTime.now);
-      detachedLinks.delete(linkKey(input.threadId, input.sessionKey));
-      manualLinks.set(linkKey(input.threadId, input.sessionKey), {
-        threadId: input.threadId,
-        sessionKey: input.sessionKey,
-        linkedAt,
-      });
-      yield* saveState;
+      const key = linkKey(input.threadId, input.sessionKey);
+      yield* changeLinks((manual, detached) =>
+        Effect.sync(() => {
+          detached.delete(key);
+          manual.set(key, { threadId: input.threadId, sessionKey: input.sessionKey, linkedAt });
+        }),
+      );
       // The card appears on the next pass; wake it now rather than waiting.
       yield* Queue.offer(wake, undefined);
       return yield* linksResult;
@@ -521,26 +537,23 @@ const make = Effect.gen(function* () {
   const unlink: HermesChatHubService["Service"]["unlink"] = Effect.fn(
     "HermesChatHubService.unlink",
   )(function* (input) {
-    // Hub-derived links are recomputed every pass, so detaching one has to be
-    // remembered, or the hub would link the conversation straight back.
-    const current = yield* effectiveLinks;
-    for (const link of current) {
-      if (link.sessionKey !== input.sessionKey) continue;
-      if (input.threadId !== undefined && link.threadId !== input.threadId) continue;
-      if (link.source === "hub") {
-        detachedLinks.set(linkKey(link.threadId, link.sessionKey), {
-          threadId: link.threadId,
-          sessionKey: link.sessionKey,
-        });
-      }
-    }
-    for (const [key, link] of manualLinks) {
-      if (link.sessionKey !== input.sessionKey) continue;
-      if (input.threadId !== undefined && link.threadId !== input.threadId) continue;
-      manualLinks.delete(key);
-      unlinkedCards.set(key, { threadId: link.threadId, sessionKey: link.sessionKey });
-    }
-    yield* saveState;
+    yield* changeLinks((manual, detached) =>
+      Effect.gen(function* () {
+        // A named thread is detached whether or not a link still holds: a card outlives its link
+        // when newer conversations push it past the hub's cap.
+        const threadIds =
+          input.threadId !== undefined
+            ? [input.threadId]
+            : (yield* effectiveLinks)
+                .filter((link) => link.sessionKey === input.sessionKey)
+                .map((link) => link.threadId);
+        for (const threadId of threadIds) {
+          const key = linkKey(threadId, input.sessionKey);
+          manual.delete(key);
+          detached.set(key, { threadId, sessionKey: input.sessionKey });
+        }
+      }),
+    );
     // The card comes down on the next pass; wake it now rather than waiting.
     yield* Queue.offer(wake, undefined);
     return yield* linksResult;
@@ -576,14 +589,16 @@ const make = Effect.gen(function* () {
   /**
    * Cards a thread already holds: item id → activity key, or DETACHED_CARD.
    * Seeded from the projection on first use, so a restart never rewrites a
-   * card the thread already has.
+   * card the thread already has. Null for a thread that does not exist: it
+   * must not hold up every other thread's cards.
    */
   const writtenFor = Effect.fn("HermesChatHubService.writtenFor")(function* (threadId: ThreadId) {
     const known = writtenCards.get(threadId);
     if (known !== undefined) return known;
-    const records = yield* projections.getThreadRecords(threadId, ["turnItems"], {
-      turnItemRunIds: [null],
-    });
+    const records = yield* projections
+      .getThreadRecords(threadId, ["turnItems"], { turnItemRunIds: [null] })
+      .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
+    if (records === null) return null;
     const seeded = new Map(
       records.turnItems
         .filter((item) => item.id.startsWith(`${threadId}${CARD_ID_PREFIX}`))
@@ -606,19 +621,22 @@ const make = Effect.gen(function* () {
   const pass = Effect.gen(function* () {
     const context = yield* settingsContext;
     if (context === null) return false;
-    const hubSettings = context.settings.integrations.hermesHubs;
-    // With no hub configured there is nothing to link, tail, or write.
-    if (hubSettings.length === 0 || context.home === null) return false;
-    const home = context.home;
+    // With Hermes off nothing is read from it, but a detached card still comes down.
+    const home = context.home ?? "";
+    const hubSettings = context.home === null ? [] : context.settings.integrations.hermesHubs;
 
     let changed = false;
-    let stateDirty = false;
-    const rows = yield* channelsWindow(home);
+    // With no hub, only links made by hand have cards to write.
+    const rows =
+      hubSettings.length > 0 || (context.home !== null && manualLinks.size > 0)
+        ? yield* channelsWindow(home)
+        : [];
 
     // Links-file lines become manual links to the named hub's thread. Guards:
     // the hub must exist and have a thread, and for links the conversation
     // must sit in the window with a channel the hub names.
-    const tail = linksTailer(home).read();
+    // With no hub the file is left unread, so its lines wait for one.
+    const tail = hubSettings.length === 0 ? { lines: [], skipped: 0 } : linksTailer(home).read();
     if (tail.skipped > 0) {
       yield* Effect.logWarning("Hermes hub links file had unreadable lines").pipe(
         Effect.annotateLogs({ filePath: path.join(home, LINKS_FILENAME), skipped: tail.skipped }),
@@ -641,8 +659,8 @@ const make = Effect.gen(function* () {
       if (line.action === "unlink") {
         const key = linkKey(hub.threadId, line.sessionKey);
         if (manualLinks.delete(key)) {
-          unlinkedCards.set(key, { threadId: hub.threadId, sessionKey: line.sessionKey });
-          stateDirty = true;
+          detachedLinks.set(key, { threadId: hub.threadId, sessionKey: line.sessionKey });
+          linksUnsaved = true;
           changed = true;
         }
         continue;
@@ -663,10 +681,24 @@ const make = Effect.gen(function* () {
         sessionKey: line.sessionKey,
         linkedAt,
       });
-      stateDirty = true;
+      linksUnsaved = true;
       changed = true;
     }
-    if (stateDirty) yield* saveState;
+    if (linksUnsaved) {
+      // Nobody waits on these lines, so they apply now and the save is retried next pass.
+      yield* saveLinks(manualLinks, detachedLinks).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            linksUnsaved = false;
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not save Hermes chat links").pipe(
+            Effect.annotateLogs({ statePath, cause }),
+          ),
+        ),
+      );
+    }
 
     // Cards: one per effective link, written or edited only when its
     // conversation's activity moved since the thread last held it.
@@ -681,13 +713,15 @@ const make = Effect.gen(function* () {
     const nowMillis = yield* Clock.currentTimeMillis;
     const pending: Array<{ readonly item: OrchestrationV2TurnItem; readonly activityKey: string }> =
       [];
-    const unreadThreads = new Set<ThreadId>();
+    /** Each thread with news, and the event that carries it. */
+    const unreadThreads = new Map<ThreadId, EventId>();
     for (const link of links) {
       const row = rows.find((entry) => entry.sessionKey === link.sessionKey);
       if (row === undefined) continue;
       const activityKey = row.lastActivityAt.toFixed(3);
       const itemId = TurnItemId.make(`${link.threadId}${CARD_ID_PREFIX}${link.sessionKey}`);
       const written = yield* writtenFor(link.threadId);
+      if (written === null) continue;
       const previous = written.get(itemId);
       if (previous === activityKey) continue;
 
@@ -721,32 +755,30 @@ const make = Effect.gen(function* () {
         ...(preview === null ? {} : { detail: clip(oneLine(preview)) }),
       };
       const placed = yield* positions.normalize(item);
+      // A re-link can land on the activity a card had before it was
+      // detached, so its event id needs more than the content to be new.
+      const eventId = EventId.make(
+        `${itemId}:${activityKey}:${fnv1a(`${summary}|${preview ?? ""}`)}${
+          previous === DETACHED_CARD ? `:relinked:${nowMillis}` : ""
+        }`,
+      );
       events.push({
-        // A re-link can land on the activity a card had before it was
-        // detached, so its event id needs more than the content to be new.
-        id: EventId.make(
-          `${itemId}:${activityKey}:${fnv1a(`${summary}|${preview ?? ""}`)}${
-            previous === DETACHED_CARD ? `:relinked:${nowMillis}` : ""
-          }`,
-        ),
+        id: eventId,
         type: "turn-item.updated",
         threadId: link.threadId,
         occurredAt: placed.updatedAt,
         payload: placed,
       });
       pending.push({ item: placed, activityKey });
-      unreadThreads.add(link.threadId);
+      unreadThreads.set(link.threadId, eventId);
     }
-    // Detached and unlinked conversations: take their cards down. Turn items
-    // cannot be deleted, so the card is rewritten as `cancelled`, which
-    // clients leave out of the timeline.
-    const holding = new Set(links.map((link) => linkKey(link.threadId, link.sessionKey)));
-    const takedowns = new Map([...detachedLinks, ...unlinkedCards]);
-    unlinkedCards.clear();
-    for (const [key, target] of takedowns) {
-      if (holding.has(key)) continue;
+    // Detached conversations: take their cards down. Turn items cannot be
+    // deleted, so the card is rewritten as `cancelled`, which clients leave
+    // out of the timeline.
+    for (const target of detachedLinks.values()) {
       const itemId = TurnItemId.make(`${target.threadId}${CARD_ID_PREFIX}${target.sessionKey}`);
       const written = yield* writtenFor(target.threadId);
+      if (written === null) continue;
       const previous = written.get(itemId);
       if (previous === undefined || previous === DETACHED_CARD) continue;
       const records = yield* projections.getThreadRecords(target.threadId, ["turnItems"], {
@@ -777,10 +809,11 @@ const make = Effect.gen(function* () {
         const written = writtenCards.get(item.threadId);
         written?.set(item.id, activityKey);
       }
-      for (const threadId of unreadThreads) {
+      for (const [threadId, eventId] of unreadThreads) {
         yield* dispatch({
           type: "thread.mark-unread",
-          commandId: CommandId.make(`hermes-chat:unread:${threadId}:${(unreadCounter += 1)}`),
+          // The orchestrator drops a repeated command id, so it is as new as the card's event.
+          commandId: CommandId.make(`hermes-chat:unread:${eventId}`),
           threadId,
         });
       }
@@ -789,7 +822,6 @@ const make = Effect.gen(function* () {
     return changed;
   });
 
-  const passMutex = yield* Semaphore.make(1);
   const safePass = passMutex.withPermits(1)(
     pass.pipe(
       Effect.catchCause((cause) =>

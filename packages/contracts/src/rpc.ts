@@ -485,6 +485,7 @@ import {
   HermesChatTranscript,
   HermesChatTranscriptInput,
   HermesChatLinkInput,
+  HermesChatLinkSaveError,
   HermesChatLinksResult,
   HermesChatMarkSeenInput,
   HermesChatMarkSeenResult,
@@ -1598,14 +1599,14 @@ const WsHermesChatLinksRpc = Rpc.make(WS_METHODS.hermesChatLinks, {
 const WsHermesChatLinkRpc = Rpc.make(WS_METHODS.hermesChatLink, {
   payload: HermesChatLinkInput,
   success: HermesChatLinksResult,
-  error: EnvironmentAuthorizationError,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesChatLinkSaveError]),
 });
 
 /** Detaches a gateway conversation's card; every thread's when threadId is omitted. */
 const WsHermesChatUnlinkRpc = Rpc.make(WS_METHODS.hermesChatUnlink, {
   payload: HermesChatUnlinkInput,
   success: HermesChatLinksResult,
-  error: EnvironmentAuthorizationError,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesChatLinkSaveError]),
 });
 
 /** The conversations linked to one thread, with whether each is running or unseen. */

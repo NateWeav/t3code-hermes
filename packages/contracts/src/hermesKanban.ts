@@ -129,7 +129,7 @@ export type HermesKanbanFeature = typeof HermesKanbanFeature.Type;
 
 export const HermesKanbanListBoardsResult = Schema.Struct({
   availability: HermesKanbanAvailability,
-  /** `default` first when it holds cards, then by slug. */
+  /** `default` first when it holds cards or cannot be read, then by slug. */
   boards: ForwardCompatibleArray(HermesKanbanBoardSummary),
 });
 export type HermesKanbanListBoardsResult = typeof HermesKanbanListBoardsResult.Type;

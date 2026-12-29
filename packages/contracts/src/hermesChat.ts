@@ -133,6 +133,16 @@ export const HermesChatLinksResult = Schema.Struct({
 });
 export type HermesChatLinksResult = typeof HermesChatLinksResult.Type;
 
+/** A link change that could not be saved, and so was not made. */
+export class HermesChatLinkSaveError extends Schema.TaggedError<HermesChatLinkSaveError>()(
+  "HermesChatLinkSaveError",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Could not save the conversation's link. Nothing was changed.";
+  }
+}
+
 export const HermesChatThreadConversationsInput = Schema.Struct({
   threadId: ThreadId,
 });

@@ -2288,7 +2288,11 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     return yield* new TerminalProviderInstanceNotFoundError({ providerInstanceId });
   }
 
-  let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
+  const instanceEnvironment =
+    instance.driver === "hermes"
+      ? hermesInstanceEnvironment(instance, yield* HostProcess.HomeDirectory)
+      : instance.environment;
+  let resolved = yield* mergeProviderInstanceEnvironment(instanceEnvironment, input.env ?? {});
   let vendorCli = instance.driver === "antigravity" || instance.driver === "hermes";
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
@@ -2322,11 +2326,6 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
         Effect.provideService(Path.Path, input.path),
       );
     }
-  } else if (instance.driver === "hermes") {
-    resolved = yield* mergeProviderInstanceEnvironment(
-      hermesInstanceEnvironment(instance, yield* HostProcess.HomeDirectory),
-      input.env ?? {},
-    );
   }
   if (vendorCli) {
     // A sign-in terminal must find a CLI Set up just installed; Anthropic's installer leaves PATH
@@ -2339,7 +2338,7 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     // Install folders follow the env Set up installed with (host plus instance), not the request's.
     resolved = yield* withVendorCliInstallPath(
       hasPath ? resolved : { ...Object.fromEntries(hostPath), ...resolved },
-      yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
+      yield* mergeProviderInstanceEnvironment(instanceEnvironment, hostEnvironment),
     );
   }
 

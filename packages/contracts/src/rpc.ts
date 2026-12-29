@@ -509,6 +509,7 @@ import {
   HermesGatewayRestartInput,
   HermesGatewayRestartStatus,
   HermesGatewayRestartStatusInput,
+  HermesPatchAdvisoryInput,
   HermesPatchChangeInput,
   HermesPatchError,
   HermesPatchesSnapshot,
@@ -826,6 +827,8 @@ export const WS_METHODS = {
   hermesPatchApply: "hermes.patchApply",
   hermesPatchRevert: "hermes.patchRevert",
   hermesPatchUpdateHermes: "hermes.patchUpdateHermes",
+  hermesPatchRestore: "hermes.patchRestore",
+  hermesPatchDismiss: "hermes.patchDismiss",
   hermesGatewayRestart: "hermes.gatewayRestart",
   hermesGatewayRestartStatus: "hermes.gatewayRestartStatus",
   hindsightListBanks: "hindsight.listBanks",
@@ -1679,6 +1682,20 @@ const WsHermesPatchRevertRpc = Rpc.make(WS_METHODS.hermesPatchRevert, {
 const WsHermesPatchUpdateHermesRpc = Rpc.make(WS_METHODS.hermesPatchUpdateHermes, {
   payload: HermesPatchUpdateHermesInput,
   success: HermesPatchUpdateHermesResult,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesPatchError]),
+});
+
+/** Fixes what `patchAdvisory` reports, then restarts a gateway left on the old code. */
+const WsHermesPatchRestoreRpc = Rpc.make(WS_METHODS.hermesPatchRestore, {
+  payload: HermesPatchAdvisoryInput,
+  success: HermesPatchesSnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesPatchError]),
+});
+
+/** Records the patches `patchAdvisory` reports as removed by the user, so it stops. */
+const WsHermesPatchDismissRpc = Rpc.make(WS_METHODS.hermesPatchDismiss, {
+  payload: HermesPatchAdvisoryInput,
+  success: Schema.Void,
   error: Schema.Union([EnvironmentAuthorizationError, HermesPatchError]),
 });
 
@@ -3257,6 +3274,8 @@ export const HermesWsRpcGroup = RpcGroup.make(
   WsHermesPatchApplyRpc,
   WsHermesPatchRevertRpc,
   WsHermesPatchUpdateHermesRpc,
+  WsHermesPatchRestoreRpc,
+  WsHermesPatchDismissRpc,
   WsHermesGatewayRestartRpc,
   WsHermesGatewayRestartStatusRpc,
   WsHindsightListBanksRpc,

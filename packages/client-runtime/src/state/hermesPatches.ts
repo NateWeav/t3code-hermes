@@ -12,6 +12,8 @@ import {
   type HermesPatchesSnapshot,
   type HermesPatchUpdateHermesResult,
 } from "@t3tools/contracts/hermesPatches";
+import type { ServerProviderPatchAdvisory } from "@t3tools/contracts/server";
+import { type M, mSource, msg, part, plural } from "gt-i18n";
 
 export const HERMES_PATCH_STATE_LABELS: Record<HermesPatchState, string> = {
   applied: "Applied",
@@ -34,7 +36,98 @@ export const HERMES_PATCH_REASON_HINTS: Record<HermesPatchMisfitReason, string> 
     "Waiting for a T3 Code update. Hermes has moved past this patch, so it needs a rebased version.",
   localChanges:
     "Local changes in the files this patch touches. Commit or discard them in the Hermes checkout.",
+  needsEarlierPatches: "Builds on patches listed before it. Apply those first, or use Apply all.",
 };
+
+const ADVISORY_TITLES_SHOWN = 3;
+
+/**
+ * The notice shown where someone uses a Hermes that lacks its patches. `action` is the label of the
+ * one button that fixes it (`hermesPatchRestore`), or null when nothing in T3 Code can yet; only
+ * then is hiding it for now enough, since a fix may still arrive. `failureTitle` heads the error
+ * when that button fails.
+ */
+export function describeHermesPatchAdvisory(
+  advisory: ServerProviderPatchAdvisory,
+  resolve: M = mSource,
+): {
+  readonly title: string;
+  readonly message: string;
+  readonly action: string | null;
+  readonly failureTitle: string;
+} {
+  const count = advisory.missing.length;
+  const shown = advisory.missing.slice(0, ADVISORY_TITLES_SHOWN).join(", ");
+  const features =
+    count > ADVISORY_TITLES_SHOWN ? `${shown} +${count - ADVISORY_TITLES_SHOWN}` : shown;
+  const title = resolve(
+    msg`Hermes is missing ${plural({ count }, { one: part`${{ count }} T3 Code patch`, other: part`${{ count }} T3 Code patches` })}`,
+  );
+  // The update itself may have worked, so this does not say that it failed.
+  const failureTitle =
+    advisory.remedy === "updateHermes"
+      ? resolve(msg("Hermes update not finished"))
+      : resolve(msg("Hermes patches not applied"));
+  switch (advisory.remedy) {
+    case "apply":
+      return {
+        title,
+        failureTitle,
+        message: resolve(
+          msg`Limited until fixed: ${{ features }}. Applying restarts the Hermes gateway once its current work is done.`,
+        ),
+        action: resolve(msg("Apply patches")),
+      };
+    case "updateHermes":
+      return {
+        title,
+        failureTitle,
+        message: resolve(
+          msg`Limited until fixed: ${{ features }}. This needs a newer Hermes. Updating restarts the Hermes gateway once its current work is done.`,
+        ),
+        action: resolve(msg("Update Hermes")),
+      };
+    case "localChanges":
+      return {
+        title,
+        failureTitle,
+        message: resolve(
+          msg`Limited until fixed: ${{ features }}. Your own edits are in the same files. Commit or discard them in the Hermes checkout.`,
+        ),
+        action: null,
+      };
+    case "t3Update":
+      return {
+        title,
+        failureTitle,
+        message: resolve(
+          msg`Limited until fixed: ${{ features }}. Hermes has moved past these patches. A T3 Code update will bring ones that fit.`,
+        ),
+        action: null,
+      };
+  }
+}
+
+/**
+ * Shown beside "Don't show again", which takes one tap and has no undo of its own. For clients that
+ * have the Patches page.
+ */
+export const describeHermesPatchDismissal = (resolve: M = mSource): string =>
+  resolve(
+    msg(
+      "“Don't show again” leaves these patches off. You can still apply them in Settings → Hermes.",
+    ),
+  );
+
+/** Identifies one advisory, so hiding it lasts until what is missing changes. */
+export const hermesPatchAdvisoryKey = (instanceId: string, advisory: ServerProviderPatchAdvisory) =>
+  [instanceId, "patches", advisory.remedy, ...advisory.missing].join("\u0000");
+
+/** What is left to do by hand after a restore, or null: a gateway T3 Code cannot restart. */
+export const describeHermesRestoreFollowUp = (snapshot: HermesPatchesSnapshot) =>
+  snapshot.gateway?.state === "outdated" && !snapshot.gateway.canRestart
+    ? (describeHermesGateway(snapshot.gateway, null)?.text ?? null)
+    : null;
 
 /** What the patch is for, or that current Hermes no longer needs it. */
 export function describeHermesPatchNeed(patch: HermesPatch): string {

@@ -90,6 +90,8 @@ export interface EnabledHermesInstance {
  */
 export function resolveEnabledHermesInstance(
   settings: ServerSettings,
+  /** Only this instance, when given. */
+  only?: ProviderInstanceId,
 ): EnabledHermesInstance | null {
   const defaultId = defaultInstanceIdForDriver(HERMES_DRIVER_KIND);
   const candidates: Array<readonly [ProviderInstanceId, ProviderInstanceConfig]> = [
@@ -102,8 +104,10 @@ export function resolveEnabledHermesInstance(
     if (instanceId !== defaultId) candidates.push([ProviderInstanceId.make(instanceId), instance]);
   }
   const enabled = candidates.find(
-    ([, instance]) =>
-      instance.driver === HERMES_DRIVER_KIND && resolveProviderInstanceEnabled(instance),
+    ([instanceId, instance]) =>
+      (only === undefined || instanceId === only) &&
+      instance.driver === HERMES_DRIVER_KIND &&
+      resolveProviderInstanceEnabled(instance),
   );
   if (enabled === undefined) return null;
   const [instanceId, instance] = enabled;

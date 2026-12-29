@@ -16,6 +16,7 @@ import * as ServerConfig from "../../config.ts";
 import { prefetchHermesReleaseTag } from "../../hermes/hermesFastUpdate.ts";
 import { readHermesComposerSkills } from "../../hermes/hermesComposerSkills.ts";
 import { HERMES_UPDATE_LOCK_KEY, resolveHermesGitCheckout } from "../../hermes/hermesPatches.ts";
+import { makeHermesPatchAdvisoryReader } from "../../hermes/hermesPatchAdvisory.ts";
 import { applyHermesT3SubagentsOnly } from "../../hermes/hermesSubagentsConfig.ts";
 import { makeHermesTextGeneration } from "../../textGeneration/HermesTextGeneration.ts";
 import { hermesUsageReader, type HermesUsageReaderEnv } from "../../usage/usageHermes.ts";
@@ -194,8 +195,22 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
     );
     const textGeneration = yield* makeHermesTextGeneration(effectiveConfig, processEnv);
 
-    const checkProvider = checkHermesProviderStatus(effectiveConfig, processEnv).pipe(
-      Effect.map(stampIdentity),
+    const readPatchAdvisory = yield* makeHermesPatchAdvisoryReader({
+      binaryPath: effectiveConfig.binaryPath,
+      env: processEnv,
+    });
+    const checkProvider = Effect.all(
+      [
+        checkHermesProviderStatus(effectiveConfig, processEnv),
+        enabled ? readPatchAdvisory : Effect.succeed(null),
+      ],
+      { concurrency: "unbounded" },
+    ).pipe(
+      Effect.map(([draft, patchAdvisory]) =>
+        stampIdentity(patchAdvisory === null ? draft : { ...draft, patchAdvisory }),
+      ),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
       Effect.provideService(SecureRandom.SecureRandom, random),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     );

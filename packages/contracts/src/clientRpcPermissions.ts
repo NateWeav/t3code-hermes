@@ -101,6 +101,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Seen state is shared by every device, so a read-only client never clears it.
   [WS_METHODS.hermesChatMarkSeen]: AuthOrchestrationOperateScope,
   // A board's linked project and icon are T3 Code preferences shared by every client.
+  [WS_METHODS.hermesPatchRestore]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesPatchDismiss]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesKanbanSetBoardProject]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesKanbanSetBoardIcon]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,

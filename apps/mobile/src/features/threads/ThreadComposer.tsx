@@ -95,6 +95,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { HermesPatchNotice } from "../hermes/HermesPatchNotice";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAddSecretSheet } from "./ComposerAddSecretSheet";
 import { useSecurePastedKeys } from "./useSecurePastedKeys";
@@ -1084,11 +1085,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             className={
               selectedProviderStatus.compatibilityAdvisory.status === "broken"
                 ? "bg-danger px-3 py-2 text-xs text-danger-foreground"
-                : "px-3 py-2 text-xs text-foreground"
+                : "bg-card px-3 py-2 text-xs text-foreground"
             }
           >
             {selectedProviderStatus.compatibilityAdvisory.message}
           </Text>
+        ) : null}
+        {selectedProviderStatus?.status === "ready" && selectedProviderStatus.patchAdvisory ? (
+          <HermesPatchNotice
+            environmentId={props.environmentId}
+            instanceId={selectedProviderStatus.instanceId}
+            advisory={selectedProviderStatus.patchAdvisory}
+          />
         ) : null}
         {/* The menu owns the popover. Let silence wait, but keep other errors dismissible. */}
         {dictationError && !showsCommandMenu ? (

@@ -1,3 +1,4 @@
+import { hermesPatchAdvisoryKey } from "@t3tools/client-runtime/state/hermes-patches";
 import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
 import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
@@ -20,6 +21,7 @@ import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { HermesPatchNotice } from "./HermesPatchNotice";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -43,7 +45,11 @@ export function getProviderStatusBannerKey(status: ServerProvider | null): strin
       incompatible.message ?? "",
     ].join("\u0000");
   }
-  if (status.status === "ready") return null;
+  if (status.status === "ready") {
+    return status.patchAdvisory === undefined
+      ? null
+      : hermesPatchAdvisoryKey(status.instanceId, status.patchAdvisory);
+  }
   // Antigravity validates credentials at session start; unknown restart auth is not failure.
   if (
     status.driver === "antigravity" &&
@@ -256,6 +262,20 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
           </AlertAction>
         </Alert>
       </div>
+    );
+  }
+  if (
+    status.status === "ready" &&
+    status.patchAdvisory !== undefined &&
+    getIncompatibleVersion(status) === null
+  ) {
+    return (
+      <HermesPatchNotice
+        environmentId={environmentId}
+        instanceId={status.instanceId}
+        advisory={status.patchAdvisory}
+        onHide={onDismiss}
+      />
     );
   }
   const isUnauthenticated = status.status === "error" && status.auth.status === "unauthenticated";

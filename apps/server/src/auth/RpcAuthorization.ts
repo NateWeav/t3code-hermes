@@ -179,6 +179,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.hermesPatchApply]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesPatchRevert]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesPatchUpdateHermes]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesPatchRestore]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesPatchDismiss]: AuthOrchestrationOperateScope,
   // Interrupts the gateway's in-flight chats, cron runs, and webhooks.
   [WS_METHODS.hermesGatewayRestart]: AuthOrchestrationOperateScope,
   [WS_METHODS.hindsightListBanks]: AuthOrchestrationReadScope,

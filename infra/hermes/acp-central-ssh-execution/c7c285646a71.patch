@@ -1,0 +1,260 @@
+diff --git a/gateway/session_mutation_policy.py b/gateway/session_mutation_policy.py
+index 883711f23e..fa400c957f 100644
+--- a/gateway/session_mutation_policy.py
++++ b/gateway/session_mutation_policy.py
+@@ -42,10 +42,17 @@ async def prepare_reasoning(authority, live, payload, prepared):
+ 
+ 
+ def workspace_terminal(policy, cwd, profile_home):
+-    """A group folder names a host directory. An isolated member terminal keeps its own cwd."""
+-    from gateway.session_policy import terminal_uses_host_cwd
+-    from terminal_backends.terminal_scope import build_profile_terminal_scope
++    """A group folder names a host directory. An isolated member terminal keeps its own cwd, and an ACP
++    session on ssh keeps the configured remote directory (``keeps_remote_cwd``)."""
++    from gateway.session_policy import keeps_remote_cwd, terminal_uses_host_cwd
++    from terminal_backends.terminal_scope import build_profile_terminal_scope, default_terminal_scope
+     terminal = json.loads(policy.terminal_json)
++    if keeps_remote_cwd(policy.source, terminal):
++        # Ask the profile too, as the resume refresh does: the stored TERMINAL_CWD may be an earlier move's
++        # folder rather than a configured remote cwd.
++        configured = default_terminal_scope() if policy.ignore_user_config else build_profile_terminal_scope(profile_home)
++        if keeps_remote_cwd(policy.source, configured):
++            return terminal
+     if policy.source != 'bot_room' or terminal_uses_host_cwd(terminal):
+         terminal['TERMINAL_CWD'] = cwd
+     elif terminal.get('TERMINAL_CWD') == policy.cwd:
+diff --git a/gateway/session_policy.py b/gateway/session_policy.py
+index 1e3cb9b382..13b6f65f83 100644
+--- a/gateway/session_policy.py
++++ b/gateway/session_policy.py
+@@ -574,6 +574,13 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
+                               client_env_rules_json=rules)
+ 
+ 
++def keeps_remote_cwd(source, terminal):
++    """An ACP editor's folder is a path on this host, which an ssh backend with a configured ``terminal.cwd``
++    does not have: its tools stay rooted in that remote directory when the editor moves the session."""
++    return (source == 'acp' and str(terminal.get('TERMINAL_ENV') or '').strip().lower() == 'ssh'
++            and bool(str(terminal.get('TERMINAL_CWD') or '').strip()))
++
++
+ def terminal_uses_host_cwd(terminal):
+     """Whether the terminal works in the session's host cwd: the local backend, or docker mounting it at
+     ``/workspace``. ssh, modal and the other sandboxes resolve their own cwd."""
+diff --git a/gateway/session_policy_refresh.py b/gateway/session_policy_refresh.py
+index d488d6cb13..165c0e8462 100644
+--- a/gateway/session_policy_refresh.py
++++ b/gateway/session_policy_refresh.py
+@@ -82,11 +82,12 @@ def _settings(policy, config, live, picked):
+ 
+ 
+ def _terminal(policy, terminal, picked):
+-    from gateway.session_policy import terminal_uses_host_cwd
++    from gateway.session_policy import keeps_remote_cwd, terminal_uses_host_cwd
+     terminal, request = dict(terminal), json.loads(policy.request_json)
+     # The session's own folder, where it now is, under build_policy's rule; a committed Move to project is
+     # the user's pick on every backend (it rewrote the policy, never the launch request).
+-    if request.get('cwd_explicit') is True or 'workspace' in picked or terminal_uses_host_cwd(terminal):
++    if not keeps_remote_cwd(policy.source, terminal) and (
++            request.get('cwd_explicit') is True or 'workspace' in picked or terminal_uses_host_cwd(terminal)):
+         terminal['TERMINAL_CWD'] = policy.cwd
+     return terminal
+ 
+diff --git a/terminal_backends/ssh.py b/terminal_backends/ssh.py
+index 12592d7217..ba52b8f9ad 100644
+--- a/terminal_backends/ssh.py
++++ b/terminal_backends/ssh.py
+@@ -63,9 +63,9 @@ def _drop_login_shell_preamble(proc: subprocess.Popen) -> None:
+     threading.Thread(target=_pump, name="ssh-stdout-preamble", daemon=True).start()
+ 
+ 
+-def _ensure_ssh_available() -> None:
+-    """Fail fast with a clear error when the SSH client is unavailable."""
+-    for tool in ("ssh", "scp"):
++def _ensure_ssh_available(*, require_scp: bool = True) -> None:
++    """Fail fast with a clear error when the SSH client is unavailable (scp is only used by file sync)."""
++    for tool in ("ssh", "scp") if require_scp else ("ssh",):
+         if not shutil.which(tool):
+             raise RuntimeError(f"{tool.upper()} is not installed or not in PATH. "
+                                "Install OpenSSH client: apt install openssh-client")
+@@ -189,7 +189,7 @@ class SSHEnvironment(BaseEnvironment):
+         self._sync_manager = None  # cleanup() reads it; set before anything below can raise
+         self._pending_remote_kills: list[subprocess.Popen] = []  # cleanup() lets these land first
+         try:
+-            _ensure_ssh_available()
++            _ensure_ssh_available(require_scp=sync_files)
+             self._establish_connection()
+         except BaseException:
+             if self._socket_ref_held:
+diff --git a/tests/acp_adapter/test_gateway_ssh_workspace.py b/tests/acp_adapter/test_gateway_ssh_workspace.py
+new file mode 100644
+index 0000000000..aebb0ecba5
+--- /dev/null
++++ b/tests/acp_adapter/test_gateway_ssh_workspace.py
+@@ -0,0 +1,39 @@
++"""An editor's folder never retargets an ssh backend's configured remote cwd (real ACP stdio, real gateway).
++
++The editor names a folder on the gateway's host; tools on an ssh backend run on the target, where that
++path need not exist. ``session/load`` from another folder moves the session's own cwd, not the backend's.
++"""
++import json
++import sqlite3
++
++import pytest
++
++from tests.acp_adapter.test_gateway_sessions import editor
++from tests.fixtures.storage_holder import policy_key
++
++_SSH = {'terminal': {'backend': 'ssh', 'ssh_host': 'box.invalid', 'ssh_user': 'me', 'cwd': '/srv/app'}}
++
++
++def _frozen(home, sid):
++    """``(cwd, TERMINAL_CWD)`` of the session's committed policy."""
++    with sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True) as conn:
++        (value,) = conn.execute('SELECT value FROM state_meta WHERE key=?', (policy_key(sid),)).fetchone()
++    policy = json.loads(value)['policy']
++    return policy['cwd'], json.loads(policy['terminal_json']).get('TERMINAL_CWD')
++
++
++@pytest.mark.platforms('linux')
++@pytest.mark.parametrize('daemon', [_SSH], indirect=True)
++@pytest.mark.asyncio
++async def test_loading_a_session_from_another_folder_keeps_the_ssh_remote_cwd(daemon, tmp_path, model_peer):
++    first, second = tmp_path / 'first', tmp_path / 'second'
++    first.mkdir()
++    second.mkdir()
++    async with editor(daemon, tmp_path) as acp:
++        await acp.rpc('initialize', protocolVersion=1, clientCapabilities={})
++        created = await acp.rpc('session/new', cwd=str(first), mcpServers=[])
++        sid = created['result']['sessionId']
++        assert _frozen(daemon[0], sid) == (str(first), '/srv/app')
++        loaded = await acp.rpc('session/load', cwd=str(second), sessionId=sid, mcpServers=[])
++        assert 'result' in loaded, loaded
++        assert _frozen(daemon[0], sid) == (str(second), '/srv/app')
+diff --git a/tests/gateway/test_session_resume_config_refresh.py b/tests/gateway/test_session_resume_config_refresh.py
+index d065892a77..812826eed0 100644
+--- a/tests/gateway/test_session_resume_config_refresh.py
++++ b/tests/gateway/test_session_resume_config_refresh.py
+@@ -277,6 +277,51 @@ async def test_resume_keeps_a_moved_workspace_on_a_backend_with_its_own_cwd(tmp_
+         store.close_all_db_handles()
+ 
+ 
++@pytest.mark.asyncio
++@pytest.mark.parametrize('source, remote_cwd, expected', [
++    ('acp', '/srv/app', '/srv/app'),
++    ('acp', 'first', 'first'),
++    ('acp', None, 'moved'),
++    ('cli', '/srv/app', 'moved'),
++])
++async def test_an_editor_move_keeps_an_ssh_backends_configured_remote_cwd(
++        tmp_path, monkeypatch, source, remote_cwd, expected):
++    """An ACP editor names a folder on the gateway host. An ssh backend configured with its own ``terminal.cwd``
++    keeps that remote directory through each move and the resume refresh that follows; the policy cwd still
++    moves. Without one, the terminal follows every move, not just the first. A configured remote cwd that
++    names the same path as the host folder (``first``) is still the configured one."""
++    home = _home(monkeypatch)
++    first, moved = tmp_path / 'first', tmp_path / 'project'
++    if remote_cwd == 'first':
++        remote_cwd = expected = str(first)
++    remote = 'terminal: {backend: ssh, ssh_host: box.invalid, ssh_user: me%s}\n' % (
++        f', cwd: {remote_cwd}' if remote_cwd else '')
++    (home / 'config.yaml').write_text(BEFORE.replace('terminal: {backend: local}\n', remote))
++    first.mkdir()
++    moved.mkdir()
++    store, authority = await _owner_authority(home)
++    owner = _connect(authority)
++    later = _connect(authority)
++    try:
++        sid = (await _call(owner, 'session.create', request_id='w', source=source, cwd=str(tmp_path)))['session_id']
++        for step, folder in enumerate((first, moved)):
++            await _mutate(owner, store, sid, f'move-{step}', 'workspace', {'cwd': str(folder)})
++            policy = _policy(authority, sid)
++            assert (policy.cwd, json.loads(policy.terminal_json).get('TERMINAL_CWD')) == (
++                str(folder), str(folder) if expected == 'moved' else expected)
++        (home / 'config.yaml').write_text(AFTER.replace('terminal: {backend: docker}\n', remote))
++        await _call(later, 'session.resume', session_id=sid)
++        policy = _policy(authority, sid)
++        assert policy.max_turns == 7  # the refresh ran
++        terminal = json.loads(policy.terminal_json)
++        assert (terminal['TERMINAL_ENV'], policy.cwd, terminal.get('TERMINAL_CWD')) == (
++            'ssh', str(moved), str(moved) if expected == 'moved' else expected)
++    finally:
++        for connection in (owner, later):
++            await connection.close()
++        store.close_all_db_handles()
++
++
+ @pytest.mark.asyncio
+ async def test_a_refresh_by_one_viewer_reaches_every_attached_viewer(tmp_path, monkeypatch):
+     """Viewer B's attach commits generation G+1; viewer A, attached at G, learns it from the fanout and its
+diff --git a/tests/terminal_backends/test_ssh_control_dir_root.py b/tests/terminal_backends/test_ssh_control_dir_root.py
+index 0d94049b68..87eb39a3c2 100644
+--- a/tests/terminal_backends/test_ssh_control_dir_root.py
++++ b/tests/terminal_backends/test_ssh_control_dir_root.py
+@@ -23,7 +23,7 @@ def shared_root(tmp_path, monkeypatch):
+     monkeypatch.setattr(ssh_mod, "socket_safe_tmpdir", lambda: str(root), raising=False)
+     monkeypatch.setattr(ssh_mod, "_SHORT_TMP_ROOT", str(root), raising=False)
+     monkeypatch.setattr(ssh_mod, "_CONTROL_DIR_MAX_BYTES", 4096, raising=False)  # tmp_path is deep
+-    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+     monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+     return root
+ 
+@@ -36,7 +36,7 @@ def test_every_candidate_leaves_room_for_the_openssh_listener(tmp_path, monkeypa
+     monkeypatch.setattr(ssh_mod.tempfile, "gettempdir", lambda: str(deep))
+     monkeypatch.setattr(ssh_mod, "socket_safe_tmpdir", lambda: str(deep), raising=False)
+     monkeypatch.setattr(ssh_mod, "ensure_owned_private_dir", os.fspath, raising=False)  # no real /tmp dir
+-    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+     monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+ 
+     env = ssh_mod.SSHEnvironment(host="9373:9b91:4480:558d:708e:e601:24e8:d8d0", user="u", probe_only=True)
+@@ -208,7 +208,7 @@ def test_trailing_component_does_not_trust_symlinked_xdg_runtime_dir(monkeypatch
+         monkeypatch.setenv("XDG_RUNTIME_DIR", f"{link}{suffix}")
+         monkeypatch.setattr(ssh_mod, "socket_safe_tmpdir", lambda: str(root))
+         monkeypatch.setattr(ssh_mod, "_SHORT_TMP_ROOT", str(root))
+-        monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++        monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+         monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+         assert len(os.fsencode(link / "hermes-ssh")) <= ssh_mod._CONTROL_DIR_MAX_BYTES
+ 
+diff --git a/tests/terminal_backends/test_ssh_environment.py b/tests/terminal_backends/test_ssh_environment.py
+index 43be93508d..d854984e89 100644
+--- a/tests/terminal_backends/test_ssh_environment.py
++++ b/tests/terminal_backends/test_ssh_environment.py
+@@ -320,6 +320,22 @@ class TestSSHPreflight:
+         assert env._sync_manager is None
+         env._before_execute()
+ 
++    def test_sync_disabled_does_not_require_scp(self, monkeypatch):
++        requested = []
++
++        def fake_which(name):
++            requested.append(name)
++            return "/usr/bin/ssh" if name == "ssh" else None
++
++        monkeypatch.setattr(ssh_env.shutil, "which", fake_which)
++        monkeypatch.setattr(ssh_env.SSHEnvironment, "_establish_connection", lambda self: None)
++        monkeypatch.setattr(ssh_env.SSHEnvironment, "_detect_remote_home", lambda self: "/home/alice")
++        monkeypatch.setattr(ssh_env.SSHEnvironment, "init_session", lambda self: None)
++
++        ssh_env.SSHEnvironment(host="example.com", user="alice", sync_files=False)
++
++        assert requested == ["ssh"]
++
+ 
+ @pytest.fixture
+ def _mock_ssh_runtime(monkeypatch, tmp_path):
+diff --git a/tests/terminal_backends/test_sync_back_gc_stall.py b/tests/terminal_backends/test_sync_back_gc_stall.py
+index 66a59735c4..89cf17ba12 100644
+--- a/tests/terminal_backends/test_sync_back_gc_stall.py
++++ b/tests/terminal_backends/test_sync_back_gc_stall.py
+@@ -27,7 +27,7 @@ from terminal_backends.file_sync import FileSyncManager
+ 
+ @pytest.fixture
+ def make_ssh_env(monkeypatch):
+-    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+     monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+     monkeypatch.setattr(ssh_mod.logger, "disabled", True)  # a captured record's traceback pins the env
+ 

@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { usageHubEndpointFingerprint } from "@t3tools/shared/usageLimits";
 
 import {
   applyPreferredCodexDefaultModel,
@@ -438,10 +439,16 @@ it("reports native quota only for an OpenAI login on a native route", () => {
     );
   }
   // The custom endpoint is what a usage-limit hub is matched against.
-  assert.strictEqual(codexCustomEndpoint(hub), "https://hub.example.com");
-  assert.strictEqual(
-    codexCustomEndpoint({ openai_base_url: "http://127.0.0.1:8317/v1" }),
-    "http://127.0.0.1:8317",
+  assert.deepStrictEqual(codexCustomEndpoint(hub), {
+    endpoint: "https://hub.example.com",
+    hubEndpointFingerprint: usageHubEndpointFingerprint("https://hub.example.com"),
+  });
+  assert.deepStrictEqual(
+    codexCustomEndpoint({ openai_base_url: "http://127.0.0.1:8317/team-b/v1/" }),
+    {
+      endpoint: "http://127.0.0.1:8317",
+      hubEndpointFingerprint: usageHubEndpointFingerprint("http://127.0.0.1:8317/team-b"),
+    },
   );
   assert.strictEqual(codexCustomEndpoint({ openai_base_url: "https://chatgpt.com/x" }), undefined);
   assert.strictEqual(codexCustomEndpoint({}), undefined);

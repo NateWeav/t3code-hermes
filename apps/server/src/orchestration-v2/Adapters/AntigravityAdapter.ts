@@ -45,7 +45,10 @@ import {
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import { antigravitySessionBelongsToOtherWorkspace } from "../../provider/acp/AntigravitySessionFiles.ts";
-import { watchAntigravityPromptOutcome } from "../../provider/acp/AntigravityTurnOutcome.ts";
+import {
+  readAntigravityTurnUsage,
+  watchAntigravityPromptOutcome,
+} from "../../provider/acp/AntigravityTurnOutcome.ts";
 import {
   antigravityApprovalOptions,
   antigravityApprovalPresentation,
@@ -524,6 +527,7 @@ export function makeAntigravityAcpAdapterFlavor(
           unsettledReplyVerifyGrace: "10 seconds",
           watchPromptOutcome: (sessionId, turnStart) =>
             watchAntigravityPromptOutcome(profileDirectory, sessionId, turnStart),
+          recoverTurnUsage: (input) => readAntigravityTurnUsage({ ...input, profileDirectory }),
           subagentsOutlivingPrompt: Effect.fn("AntigravityAdapter.subagentsOutlivingPrompt")(
             function* ({
               sessionId,
@@ -568,10 +572,11 @@ export function makeAntigravityAcpAdapterFlavor(
               profileDirectory,
               makeAntigravitySubagentTranscriptBatch(),
             ),
-          hasPendingReply: (sessionId: string) =>
+          hasPendingReply: (sessionId, promptSentAt) =>
             readAntigravityPendingReply({
               profileDirectory,
               sessionId,
+              promptSentAt,
             }),
           readPromptBackgroundActivity: (sessionId: string, agentStartedAt: number) =>
             readAntigravityPromptBackgroundActivity({

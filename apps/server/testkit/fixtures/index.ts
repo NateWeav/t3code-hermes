@@ -48,6 +48,8 @@ import {
   assertCompactAfterResumeWakeOutput,
   assertHermesCompactAfterResumeWakeDetails,
 } from "./claude_compact_after_resume_wake/output.ts";
+import { claudeCompactBetweenTurnsInput } from "./claude_compact_between_turns/input.ts";
+import { assertClaudeCompactBetweenTurnsOutput } from "./claude_compact_between_turns/output.ts";
 import { claudeIdleResumeInput } from "./claude_idle_resume/input.ts";
 import { assertHermesIdleResumeSession } from "./claude_idle_resume/hermes_output.ts";
 import {
@@ -506,6 +508,21 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         ),
         modelSelection: HERMES_MODEL_SELECTION,
         assertOutput: assertCompactAfterPeerTurnOutput,
+      },
+    ],
+  },
+  {
+    name: "claude_compact_between_turns",
+    buildInput: claudeCompactBetweenTurnsInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        transcriptFile: new URL(
+          "./claude_compact_between_turns/claude_transcript.ndjson",
+          import.meta.url,
+        ),
+        modelSelection: CLAUDE_MODEL_SELECTION,
+        assertOutput: assertClaudeCompactBetweenTurnsOutput,
       },
     ],
   },

@@ -1,4 +1,8 @@
-import { EasDeviceHostConfig, SimlockDeviceHostConfig } from "@t3tools/contracts/device";
+import {
+  EasDeviceHostConfig,
+  SimlockDeviceHostConfig,
+  X86SimDeviceHostConfig,
+} from "@t3tools/contracts/device";
 import {
   type ServerSettings,
   TextGeneratorConfig,
@@ -28,6 +32,7 @@ type SecretUseSettings = Pick<
   | "textGenerators"
   | "easDeviceHosts"
   | "simlockDeviceHosts"
+  | "x86simDeviceHosts"
   | "cloudSpeechCredentials"
 >;
 
@@ -115,6 +120,9 @@ export function secretProviderUses(
     ),
     ...settings.simlockDeviceHosts.flatMap((host) =>
       uses({ settingsSchema: SimlockDeviceHostConfig }, `simlock:${host.id}`, host.label, host),
+    ),
+    ...settings.x86simDeviceHosts.flatMap((host) =>
+      uses({ settingsSchema: X86SimDeviceHostConfig }, `x86sim:${host.id}`, host.label, host),
     ),
     ...CloudSpeechProvider.literals.flatMap((provider) => {
       const credential = settings.cloudSpeechCredentials[provider];

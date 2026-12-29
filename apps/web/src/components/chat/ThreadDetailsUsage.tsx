@@ -33,6 +33,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { threadTokenUsage } from "../../state/orchestration";
+import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
@@ -111,6 +112,10 @@ export function ThreadDetailsUsage({
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
     cwd,
   );
+  const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const otherEnvironmentSources = [...configs].flatMap(([id, config]) =>
+    id === environmentId ? [] : (config.usageLimitSources ?? []),
+  );
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
@@ -121,6 +126,7 @@ export function ThreadDetailsUsage({
     subagents,
     providers,
     sources,
+    otherEnvironmentSources,
     now,
   });
   const labeled = threadGroups.length > 1 || threadGroups[0]?.primary !== true;

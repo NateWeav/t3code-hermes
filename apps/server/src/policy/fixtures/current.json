@@ -155,7 +155,8 @@
     "workflowsEnabled": { "value": false, "locked": true },
     "worktreeCleanup": { "value": { "mode": "off" }, "locked": true },
     "worktreeSubmodules": { "value": "recursive", "locked": true },
-    "worktreesDirectory": { "value": "", "locked": true }
+    "worktreesDirectory": { "value": "", "locked": true },
+    "x86simDeviceHosts": { "value": [], "locked": true }
   },
   "limits": {
     "maxRuntimeMode": "auto-accept-edits",

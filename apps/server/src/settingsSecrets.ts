@@ -1,4 +1,8 @@
-import { EasDeviceHostConfig, SimlockDeviceHostConfig } from "@t3tools/contracts/device";
+import {
+  EasDeviceHostConfig,
+  SimlockDeviceHostConfig,
+  X86SimDeviceHostConfig,
+} from "@t3tools/contracts/device";
 import type {
   ProviderInstanceConfig,
   ProviderInstanceId,
@@ -51,6 +55,7 @@ const HINDSIGHT_API_KEY_SECRET_NAME = "hindsight-api-key";
 const PAPERCLIP_API_KEY_SECRET_NAME = "paperclip-api-key";
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
+const x86simDeviceHostSecretFields = secretSettingsFields(X86SimDeviceHostConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
 export interface SettingsSecret {
@@ -290,6 +295,17 @@ function mapSecretFieldGroups(
       ) as SimlockDeviceHostConfig,
   );
 
+  const x86simDeviceHosts = settings.x86simDeviceHosts.map(
+    (host) =>
+      mapFields(
+        host,
+        x86simDeviceHostSecretFields,
+        (field, serverHost) =>
+          `x86sim-device-host-${encode(host.id)}-${encode(field)}` +
+          (serverHost === null ? "" : `-${encode(serverHost)}`),
+      ) as X86SimDeviceHostConfig,
+  );
+
   return {
     ...settings,
     cloudSpeechCredentials: mapFields(
@@ -303,6 +319,7 @@ function mapSecretFieldGroups(
     textGenerators,
     easDeviceHosts,
     simlockDeviceHosts,
+    x86simDeviceHosts,
   };
 }
 
@@ -378,6 +395,7 @@ export function withoutRedirectedSecrets(
       : entry;
   };
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
+  const x86simHosts = new Map(current.x86simDeviceHosts.map((host) => [host.id, host]));
   return {
     ...next,
     providerInstances: Object.fromEntries(
@@ -414,6 +432,9 @@ export function withoutRedirectedSecrets(
     ) as ServerSettings["textGenerators"],
     simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>
       rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
+    ),
+    x86simDeviceHosts: next.x86simDeviceHosts.map((host) =>
+      rebound(host, x86simHosts.get(host.id), "token", "hubUrl"),
     ),
   };
 }

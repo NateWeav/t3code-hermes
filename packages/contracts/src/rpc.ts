@@ -395,6 +395,9 @@ import {
   DeviceSimlockIdentity,
   DeviceSimlockIdentityError,
   DeviceSimlockIdentityInput,
+  DeviceX86SimStatus,
+  DeviceX86SimStatusError,
+  DeviceX86SimStatusInput,
   DeviceHostSummary,
   DeviceOpenInput,
   DeviceServiceState,
@@ -726,6 +729,7 @@ export const WS_METHODS = {
   deviceTestHost: "device.testHost",
   deviceEasAccount: "device.easAccount",
   deviceSimlockIdentity: "device.simlockIdentity",
+  deviceX86SimStatus: "device.x86simStatus",
   deviceOpen: "device.open",
   deviceClose: "device.close",
   deviceShutdown: "device.shutdown",
@@ -2704,6 +2708,12 @@ const WsDeviceSimlockIdentityRpc = Rpc.make(WS_METHODS.deviceSimlockIdentity, {
   error: Schema.Union([DeviceSimlockIdentityError, EnvironmentAuthorizationError]),
 });
 
+const WsDeviceX86SimStatusRpc = Rpc.make(WS_METHODS.deviceX86SimStatus, {
+  payload: DeviceX86SimStatusInput,
+  success: DeviceX86SimStatus,
+  error: Schema.Union([DeviceX86SimStatusError, EnvironmentAuthorizationError]),
+});
+
 const WsDeviceListRpc = Rpc.make(WS_METHODS.deviceList, {
   payload: DeviceListInput,
   success: DeviceServiceState,
@@ -3505,6 +3515,7 @@ export const CoreWsRpcGroup = RpcGroup.make(
   WsDeviceTestHostRpc,
   WsDeviceEasAccountRpc,
   WsDeviceSimlockIdentityRpc,
+  WsDeviceX86SimStatusRpc,
   WsDeviceOpenRpc,
   WsDeviceCloseRpc,
   WsDeviceShutdownRpc,

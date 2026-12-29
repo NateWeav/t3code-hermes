@@ -124,7 +124,11 @@ the SSH backend drop a silent peer (`d2ecc0d4e7`) and kill timed-out commands on
 upstream passes `ssh_sync_files` to `SSHEnvironment` itself (`8c3de149ed`). Its `364f658202`
 version (`main`, 2026-12-18) drops the `terminal.ssh_sync_files` config key, its env bridge, and
 their tests, since upstream now defines and bridges the key on every surface (`9b57a85c8f`); it keeps
-the optional `scp` check and the ACP remote-cwd change.
+the optional `scp` check and the ACP remote-cwd change. Its `c7c285646a` version (`main`, 2026-12-29)
+keeps the remote directory in upstream's new `workspace_terminal`, which now decides what a moved
+session's terminal does (`592bee29c4`), beside upstream's login-shell handling in the SSH backend
+(`466a5a7289`, `5d65b1ea4a`). Two upstream SSH tests stub the `scp` check, so their stubs now take its
+new argument.
 
 After applying the patch, stop that home's gateway (`HERMES_HOME=<home> hermes gateway stop`) so the
 next `hermes acp` starts one with the patched code, and restart the T3 Code server. Terminal changes
@@ -236,7 +240,9 @@ schema is applied after that mapping. Its `0f69cbb382` version (`main`, 2026-12-
 beside the `request_id` upstream now passes to `delegate_task`, so a resent call returns its original receipt
 (`113c022353`). Its `50deabc208` version (`main`, 2026-12-24) is the same change beside the `fail_fast` argument
 upstream now passes there (`9f3d4bf261`). Its `000940c75f` version (`main`, 2026-12-25) is the same change
-after upstream removed that argument (`01d014afb4`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+after upstream removed that argument (`01d014afb4`). Its `bf905263d8` version (`main`, 2026-12-28) is the same
+change beside the longer wait upstream gave the calls that start an editor's MCP servers (`851f129ddd`,
+`b7febd05e6`). The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -325,7 +331,9 @@ channel config lookup upstream's `/model` now reads (`8da8ca8d7a`). Its `0e8e421
 (`main`, 2026-11-18) is the same change on upstream's `fallback_model_state` picker fallback
 (`730d593fe3`) and the `tier` argument its route gate now takes (`786314cef1`). Its `model_state`
 hunk starts below the `def` line, which `acp-model-picker-reuse` renames, so it still reverses with
-that patch installed.
+that patch installed. Its `e6b00677ca` version (`main`, 2026-12-26) is that same text, still correct
+there. Its `bf905263d8` version (`main`, 2026-12-28) is the same change beside the
+editor MCP wait constant upstream added to `acp_adapter/gateway_server.py` (`851f129ddd`).
 
 Restart the Hermes gateway and the T3 Code server after applying the patch: the gateway runs the
 fast-mode gate and the endpoint opt-in. The patch's `tests/acp_adapter/test_fast_mode.py` drives the real config, gate,
@@ -349,7 +357,8 @@ reasoning message upstream sends after a streamed reply. Its `ae2a81ccc00e` vers
 from `_show_reasoning_for_source`, where upstream moved it; that check now also stops a reply's live
 deltas when reasoning shows, so without the patch an ACP session with `show_reasoning` on would also
 stop streaming its answer. Its `da9c2bd62f` version (`main`, 2026-11-18) is the same, after upstream
-renamed the store refusal that check caught. Restart the Hermes gateway after applying it. Run
+renamed the store refusal that check caught. Its `e6b00677ca` version (`main`, 2026-12-26) is that same
+text, still correct there. Its `bf905263d8` version (`main`, 2026-12-28) is the same, beside a constant upstream added above that check (`559dd3bcf4`). Restart the Hermes gateway after applying it. Run
 the patch's `tests/gateway/test_local_viewer_reasoning.py` in a scratch checkout, as for
 `acp-delegation-progress`.
 
@@ -426,7 +435,9 @@ version (`main`, 2026-12-02) is the same on that patch's `2a99d9c5d7` version; i
 version (`main`, 2026-12-08) is the same on that patch's `9dcc0aec47` version, after upstream closed
 an editor's approval card when the prompt settles elsewhere (`48e5655532`); its `111c23a347` version
 (`main`, 2026-12-17) adds the capability after upstream's `slash-exec-attachments-v1` (`0aa5ca03ed`);
-its `ed5af24985` version (`main`, 2026-12-19) is the same on `acp-editor-delegation`'s `ed5af24985` version.
+its `ed5af24985` version (`main`, 2026-12-19) is the same on `acp-editor-delegation`'s `ed5af24985` version; its
+`bf905263d8` version (`main`, 2026-12-28) is the same after upstream moved the client's own toolsets to
+`client_surface_toolsets` (`a04f590095`) and gave `session.create` a longer wait (`851f129ddd`).
 Restart the Hermes gateway after applying it: the gateway decides the session's tools.
 Run the patch's `tests/acp_adapter/test_gateway_editor_clarify_toolset.py` in a scratch checkout,
 as for `acp-delegation-progress`.
@@ -486,6 +497,8 @@ Its `7243d96d4d` version (`main`, 2026-12-18) is the same change after upstream 
 collector in that `with` with one that carries all of a call's dispatch facts (`b3b4d4ab1a`).
 Its `0f69cbb382` version (`main`, 2026-12-22) is the same change after upstream moved that `with` into the
 dispatch step SDK execution wrappers call (`75106a929c`).
+Its `bf905263d8` version (`main`, 2026-12-28) is the same change beside the longer wait upstream gave the calls
+that start an editor's MCP servers (`b7febd05e6`).
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch
@@ -555,7 +568,8 @@ change beside the send id upstream now keeps on each steer (`23cac18d0b`, `3bc9a
 becomes after a text answer carries its id, and a refused steer gets none. Upstream's
 `test_steer_leftover_identity.py` steers between turns by hand, so it now opens intake first. Its
 `000940c75f` version (`main`, 2026-12-25) drops the classic CLI change and its test, since upstream now queues a
-refused `/steer` as the next message itself (`d3a41c3c07`).
+refused `/steer` as the next message itself (`d3a41c3c07`). Its `c7c285646a` version (`main`, 2026-12-29) is
+the same change after upstream advertised `embeddedContext` for editor selections (`fd23fb6110`).
 Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`
@@ -646,7 +660,10 @@ and moved the card's sandbox facts to `approval/boundary.py` (`a43cbad2e4`). Its
 (`main`, 2026-12-26) is the same change after upstream's approval cards learned to carry a guarded file
 write's diff (`18585f05a9`). It also makes "Allow for session" cover only the exact command or
 `execute_code` script the editor was shown: earlier versions saved it under Hermes's own flag, so it also
-covered other commands with that flag, and every later script.
+covered other commands with that flag, and every later script. Its `bf905263d8` version (`main`, 2026-12-28)
+is the same change beside the longer wait upstream gave the calls that start an editor's MCP servers
+(`851f129ddd`, `b7febd05e6`). Its `c7c285646a` version (`main`, 2026-12-29) is the same change after
+upstream advertised `embeddedContext` for editor selections (`fd23fb6110`).
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -668,8 +685,9 @@ spawned it. It builds on `acp-delegation-progress`, whose viewer file it changes
   runs on its launcher's model, so a nested subagent inherits its owner's. A managed scope
   (`/etc/hermes/config.yaml`) that pins `delegation.model`, `delegation.provider` or
   `delegation.base_url` wins: it is the administrator's policy, so `delegate_task` stops offering
-  `model` and refuses a task that names one. Only the default delegation backend offers it, since
-  another backend routes every task itself. A continued child keeps its task's model, after a
+  `model` and refuses a call that names another one. Only the default delegation backend offers it,
+  since another backend routes every task itself. A task that names the model its default route already
+  runs on keeps that route's endpoint. A continued child keeps its task's model, after a
   gateway restart too.
 - **Continue.** Versions before `ff2591a04602` add `continue` to Hermes that has none:
   `delegate_task(action="continue", subagent_id, message)` runs a finished top-level child again on
@@ -726,7 +744,17 @@ per-task `key` upstream reserved in `agent/delegation_provider.py` (`9f3d4bf261`
 (`main`, 2026-12-25) is the same change, with the snapshot re-baselined on upstream's `browser_exec` text for page
 refs (`b3def30087`, `c93b9375f8`). Its `000940c75f` version (`main`, 2026-12-25) is the same change after
 upstream dropped the reserved `key` (`01d014afb4`), with the snapshot re-baselined on its follow-through prompt
-text (`1b2d193279`, `5b76dc9379`, `f81e41cbb5`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
+text (`1b2d193279`, `5b76dc9379`, `f81e41cbb5`). Its `bf905263d8` version (`main`, 2026-12-28) is the same
+change, with the snapshot re-baselined after upstream reverted that `browser_exec` text (`258a970f18`,
+`70a37e4255`). Its `c7c285646a` version (`main`, 2026-12-29) works with upstream's refusal of a call that
+names a `model` or `provider` its tasks would not run on (`2870a0229a`, `f7c34286d4`, `8808ea38da`,
+`5be7958960`). A task's own `model` still picks its route, and one the profile cannot run still refuses that
+task alone. Where `model` is not offered (a managed pin, another backend, a profile route), upstream's check
+replaces the patch's own, so a conflicting name now refuses the whole call instead of its task. Upstream's
+`tests/tools/test_delegation_backends.py` expects the per-task rule on the default backend. Its snapshot is
+re-baselined on upstream's prompt text for GPT models (`dde78e1f27`). Its `92c0b28d45` version (`main`,
+2026-12-29) is the same change, with the snapshot re-baselined on upstream's `browser_exec` text for a
+conversation's own tab (`2abbd42ce0`). Run the patch's `tests/gateway/test_delegation_task_model.py` and
 `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -745,6 +773,8 @@ Verified against hermes-agent `90d6b98fd86d` (`main`, 2026-11-06), alone and aft
 patches. Its `ed5af24985` version (`main`, 2026-12-19) is the same change beside the
 `SessionCloseCapabilities` import upstream added (`2c2e5810f4`). Its `0f69cbb382` version (`main`,
 2026-12-22) is the same change beside the `AuthenticateResponse` import upstream added (`0c43b13594`).
+Its `c7c285646a` version (`main`, 2026-12-29) is the same change beside the `embeddedContext` capability
+upstream advertises (`fd23fb6110`).
 The change is in `hermes acp` only. The patch's
 `tests/acp_adapter/test_gateway_editor_http_mcp.py` drives a real gateway daemon and `hermes acp`:
 the model calls an HTTP MCP server's tool, which sees the editor's headers. Run it in a scratch

@@ -313,7 +313,11 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
     });
   const writePlannerStep = (
     index: number,
-    options?: { readonly status?: number; readonly withToolCall?: boolean },
+    options?: {
+      readonly status?: number;
+      readonly withToolCall?: boolean;
+      readonly metadata?: Uint8Array;
+    },
   ) =>
     Effect.sync(() => {
       const varint = (v: number) => {
@@ -338,14 +342,15 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
       const db = new NodeSqlite.DatabaseSync(dbPath);
       try {
         db.exec(
-          "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_format INTEGER, step_payload BLOB)",
+          "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_format INTEGER, step_payload BLOB, metadata BLOB)",
         );
-        db.prepare("INSERT INTO steps VALUES (?, ?, ?, ?, ?)").run(
+        db.prepare("INSERT INTO steps VALUES (?, ?, ?, ?, ?, ?)").run(
           index,
           15,
           options?.status ?? 3,
           0,
           field(20, body),
+          options?.metadata ?? null,
         );
       } finally {
         db.close();
@@ -2026,6 +2031,34 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
+  // regression: #49150 a wake an earlier turn left unread holds every later turn for two minutes
+  it.effect("ends a turn at once when an unread inbox wake predates its prompt", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("t3-agy-orphan-");
+      yield* profile.writeJson(SESSION_ID, "messages", "orphan.json", {
+        id: "orphan",
+        priority: "MESSAGE_PRIORITY_HIGH",
+        sender: `${SESSION_ID}/task-2297`,
+        timestamp: "1969-12-31T00:00:00.000Z",
+      });
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        runtime: {
+          onPrompt: (_payload, _options, ctrl) =>
+            ctrl
+              .emitSessionUpdate(u.msg("OK"))
+              .pipe(Effect.andThen(ctrl.emitSessionUpdate(AGY_USAGE)), Effect.as(END_TURN)),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("reply with OK");
+      const outcome = yield* Effect.raceFirst(
+        turn.awaitTerminal().pipe(Effect.map((terminal) => terminal.status)),
+        Queue.take(agy.scheduledFinalizes),
+      );
+      assert.equal(outcome, "completed");
+    }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("ends the run when t3_background_wait releases a running command", () =>
     Effect.gen(function* () {
       const agy = yield* openRunningCommand({ WaitMsBeforeAsync: 10000 });
@@ -3480,10 +3513,15 @@ describe("AntigravityAdapter update_steps checklist", () => {
 describe("AntigravityAdapter mid-turn restart recovery", () => {
   // regression: #47620 silent prompt after usage_update once native log finishes recycles runtime
   it.effect(
-    "completes a silent prompt after usage_update once the native log finishes and recycles the runtime",
+    "completes a silent prompt with the native log's token counts and recycles the runtime",
     () =>
       Effect.gen(function* () {
         const profile = yield* makeAgyProfile("t3-agy-silent-");
+        // Antigravity 1.6.4 planner metadata trimmed to completion times and numeric token counts.
+        yield* TestClock.setTime(Date.parse("2026-12-28T22:16:01.750Z"));
+        yield* profile.writePlannerStep(0, {
+          metadata: Buffer.from("420b088fbfcbd9061095cfab304a0d10eb13186b28e1e20848235048", "hex"),
+        });
         let pendingReply = true;
         const resumedSessions: Array<string> = [];
         const usageSent = yield* Deferred.make<void>();
@@ -3510,7 +3548,12 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
                 ? () => Effect.succeed(END_TURN)
                 : Effect.fn("silentVerify.onPrompt")(function* (_p, _o, ctrl) {
                     yield* ctrl.emitSessionUpdate(u.msg("Recovered reply."));
-                    yield* profile.writePlannerStep(0, { status: 3 });
+                    yield* profile.writePlannerStep(1, {
+                      metadata: Buffer.from(
+                        "420c08a8bfcbd90610bfb2b4ba024a1010eb2218c60228caf608488c0150ba01",
+                        "hex",
+                      ),
+                    });
                     yield* ctrl.emitSessionUpdate(AGY_USAGE);
                     yield* Deferred.succeed(usageSent, undefined);
                     return yield* Effect.never;
@@ -3525,7 +3568,12 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
 
         pendingReply = false;
         yield* agy.controller().emitSessionUpdate(u.msg(" Done."));
-        yield* profile.writePlannerStep(1, { status: 3 });
+        yield* profile.writePlannerStep(2, {
+          metadata: Buffer.from(
+            "420b08aebfcbd90610eefbdf5f4a1010c01b18af0228b4890948870150a801",
+            "hex",
+          ),
+        });
         yield* agy.controller().emitSessionUpdate(AGY_USAGE);
         yield* TestClock.adjust("10 seconds");
         yield* Deferred.await(replyVerified);
@@ -3535,6 +3583,25 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
         assert.equal(firstTerminal.status, "completed");
         assert.isNull(firstTerminal.failure);
         assert.equal(turn2.terminal.status, "completed");
+        assert.deepEqual(
+          agy.harness
+            .eventsOf("provider_turn.updated")
+            .filter(({ providerTurn }) => providerTurn.status === "completed")
+            .map(({ providerTurn }) => providerTurn.turnTokenUsage),
+          [
+            {
+              usageScope: "main_agent",
+              usageStatus: "partial",
+              hasSubagents: false,
+              inputTokens: 302_889,
+              outputTokens: 629,
+              cachedInputTokens: 294_910,
+              cacheCreationTokens: 0,
+              reasoningTokens: 275,
+            },
+            { usageScope: "main_agent", usageStatus: "unavailable", hasSubagents: false },
+          ],
+        );
         assert.equal(agy.spawnCount(), 2);
         assert.deepEqual(resumedSessions, [SESSION_ID]);
       }).pipe(Effect.provide(layerSession)),

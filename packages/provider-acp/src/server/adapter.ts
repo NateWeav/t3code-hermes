@@ -631,6 +631,12 @@ export interface AcpAdapterFlavor {
   readonly preferResumeSession?: boolean;
   /** How long an idle session stays open before T3 releases the agent process. */
   readonly idleTimeoutMs?: number;
+  /** Keeps the idle session of a thread someone has open for longer than the default. */
+  readonly viewedIdlePolicy?: () => ProviderAdapter.ViewedIdlePolicy;
+  /** Whether the agent changed on disk since this process launched. The next turn then reopens it. */
+  readonly programReplaced?: (
+    runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  ) => Effect.Effect<boolean>;
   /**
    * Cancel a freshly resumed session before its first restart-continuation prompt when no detached
    * subagents are running, clearing any auto-resume the agent started before `session/resume`
@@ -3213,6 +3219,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
     instanceId: options.instanceId,
     driver,
     checksVersionAtHandshake: flavor.checksVersionAtHandshake === true,
+    ...(flavor.viewedIdlePolicy === undefined ? {} : { viewedIdlePolicy: flavor.viewedIdlePolicy }),
     getCapabilities: Effect.fn("AcpAdapter.getCapabilities")(function* () {
       return yield* readCapabilities;
     }),
@@ -15028,6 +15035,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           },
           canResumeAfterRestart: canLoadSession || canResumeSession,
           ...(flavor.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: flavor.idleTimeoutMs }),
+          ...(flavor.programReplaced === undefined
+            ? {}
+            : { programReplaced: Effect.suspend(() => flavor.programReplaced!(runtime)) }),
           events: Stream.fromEffectRepeat(Queue.take(events)),
           // A closed runtime sees no wake turn, so nothing would release its marks. Until a wake or
           // an end does, the root run keeps ingesting so the roster's clear lands on it.

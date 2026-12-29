@@ -183,6 +183,7 @@ export function backgroundPolicyTestLayer(
   return Layer.succeed(BackgroundPolicy.BackgroundPolicy, {
     reportClientActivity: () => Effect.void,
     removeRpcClient: () => Effect.void,
+    clientActivity: Stream.never,
     snapshot: Effect.die(new Error("Unexpected call to BackgroundPolicy.snapshot")),
     shouldRunScopeWork: () => Effect.succeed(true),
     shouldRunOpportunisticWork: Effect.succeed(true),

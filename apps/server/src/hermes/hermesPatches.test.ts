@@ -13,6 +13,8 @@ import { HERMES_PATCH_ADDED_BLOBS, HERMES_PATCH_FILES } from "./hermesPatchFiles
 import {
   changeHermesPatch,
   HERMES_PATCHES,
+  hermesChangedSince,
+  hermesPatchedSourceFiles,
   readHermesPatches,
   resolveHermesGitCheckout,
   type HermesPatchDefinition,
@@ -834,6 +836,34 @@ describe("hermes patches", () => {
       const binary = NodePath.join(root, "venv", "bin", "hermes");
       assert.strictEqual(yield* resolveHermesGitCheckout(binary), root);
       assert.isNull(yield* resolveHermesGitCheckout("/usr/bin/hermes"));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("tells a running Hermes from before an update or a patch change", () =>
+    Effect.gen(function* () {
+      const { root } = yield* makeCheckout;
+      const binaryPath = NodePath.join(root, "venv", "bin", "hermes");
+      NodeFS.mkdirSync(NodePath.dirname(binaryPath), { recursive: true });
+      NodeFS.writeFileSync(binaryPath, "#!/usr/bin/python3\n", { mode: 0o755 });
+      const patched = NodePath.join(root, hermesPatchedSourceFiles()[0]!);
+      NodeFS.mkdirSync(NodePath.dirname(patched), { recursive: true });
+      NodeFS.writeFileSync(patched, "");
+      const headLog = NodePath.join(root, ".git", "logs", "HEAD");
+      const changedSince = (launchedAt: number) =>
+        hermesChangedSince({ binaryPath, environment: {}, launchedAt });
+      const touch = (file: string, seconds: number) => NodeFS.utimesSync(file, seconds, seconds);
+
+      touch(headLog, 1_000);
+      touch(patched, 1_000);
+      assert.isFalse(yield* changedSince(1_500_000));
+
+      touch(patched, 2_000);
+      assert.isTrue(yield* changedSince(1_500_000));
+
+      touch(patched, 1_000);
+      // An update from a terminal moves HEAD without T3 Code hearing of it.
+      git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "u");
+      assert.isTrue(yield* changedSince(1_500_000));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

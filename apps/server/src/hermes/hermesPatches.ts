@@ -103,6 +103,8 @@ export const hermesPatchedSourceFiles = (
   return [...files];
 };
 
+const PATCHED_SOURCE_FILES = hermesPatchedSourceFiles();
+
 /** A launcher is a few lines of shell; anything larger is the program itself. */
 const LAUNCHER_MAX_BYTES = 64 * 1024;
 const LAUNCHER_MAX_HOPS = 3;
@@ -951,6 +953,52 @@ export const liftHermesPatchStack = Effect.fn("liftHermesPatchStack")(function* 
   return { applied, lifted };
 }, Effect.scoped);
 
+/** The checkout the instance's Hermes command runs from, or null when it is not a git checkout. */
+const resolveInstanceCheckout = Effect.fn("resolveHermesInstanceCheckout")(function* (input: {
+  readonly binaryPath: string;
+  readonly environment: NodeJS.ProcessEnv;
+}) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const commandPath = yield* resolveCommandPath(input.binaryPath || "hermes", {
+    env: input.environment,
+  });
+  if (commandPath === null) return null;
+  return yield* resolveHermesGitCheckout(yield* fileSystem.realPath(commandPath));
+});
+
+/**
+ * Whether a `hermes acp` started at `launchedAt` predates an update or a patch change. It imports
+ * modules as it needs them, so it would run old and new code together. Git logs every move of HEAD,
+ * whoever made it, and a patch rewrites the files it touches. False when that cannot be told.
+ */
+export const hermesChangedSince = Effect.fn("hermesChangedSince")(
+  function* (input: {
+    readonly binaryPath: string;
+    readonly environment: NodeJS.ProcessEnv;
+    readonly launchedAt: number;
+  }) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const checkoutRoot = yield* resolveInstanceCheckout(input);
+    if (checkoutRoot === null) return false;
+    const changedAt = yield* Effect.forEach(
+      [path.join(".git", "logs", "HEAD"), ...PATCHED_SOURCE_FILES],
+      (file) =>
+        fileSystem.stat(path.join(checkoutRoot, file)).pipe(
+          Effect.map((info) => Option.getOrUndefined(info.mtime)?.getTime() ?? 0),
+          Effect.orElseSucceed(() => 0),
+        ),
+      { concurrency: "unbounded" },
+    );
+    return changedAt.some((mtime) => mtime >= input.launchedAt);
+  },
+  Effect.catchCause((cause) =>
+    Effect.logWarning("Could not tell whether Hermes changed since it launched.", { cause }).pipe(
+      Effect.as(false),
+    ),
+  ),
+);
+
 /**
  * Whether a `hermes acp` started at `launchedAt` gives a session it reopens its own `--yolo`
  * setting. False whenever that cannot be told, so callers never assume a bypass was revoked.
@@ -964,11 +1012,7 @@ export const hermesReopenFollowsLaunch = Effect.fn("hermesReopenFollowsLaunch")(
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const patches = HERMES_PATCHES.filter((patch) => patch.id === HERMES_LAUNCH_YOLO_PATCH_ID);
-    const commandPath = yield* resolveCommandPath(input.binaryPath || "hermes", {
-      env: input.environment,
-    });
-    if (commandPath === null) return false;
-    const checkoutRoot = yield* resolveHermesGitCheckout(yield* fileSystem.realPath(commandPath));
+    const checkoutRoot = yield* resolveInstanceCheckout(input);
     if (checkoutRoot === null) return false;
     const [status] = yield* readHermesPatches(checkoutRoot, patches);
     if (status?.state !== "applied") return false;

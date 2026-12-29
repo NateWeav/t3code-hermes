@@ -15,7 +15,9 @@ import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
+import * as Option from "effect/Option";
+import type * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
@@ -33,6 +35,8 @@ export class BackgroundPolicy extends Context.Service<
       rpcClientId: RpcClientId,
     ) => Effect.Effect<void>;
     readonly snapshot: Effect.Effect<BackgroundPolicySnapshot>;
+    /** Emits at once, then whenever a client reports, leaves, or lets its lease run out. */
+    readonly clientActivity: Stream.Stream<unknown>;
     readonly shouldRunScopeWork: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
     /** Host power and lock state only, for server-owned work that no client lease asks for. */
@@ -196,7 +200,15 @@ function computeSnapshot(input: {
 export const make = Effect.fn("background.policy.make")(function* () {
   const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
+  const leasesRef = yield* SubscriptionRef.make<ReadonlyMap<string, ClientActivityLease>>(
+    new Map(),
+  );
+
+  const dropLeases = (isDropped: (lease: ClientActivityLease) => boolean) =>
+    SubscriptionRef.updateSome(leasesRef, (leases) => {
+      const kept = new Map([...leases].filter(([, lease]) => !isDropped(lease)));
+      return kept.size === leases.size ? Option.none() : Option.some(kept);
+    });
 
   const backgroundActivitySettings = serverSettings.getSettings.pipe(
     Effect.map(resolveServerBackgroundActivitySettings),
@@ -206,7 +218,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
   const snapshot = Effect.gen(function* () {
     const [hostPower, leases, now, settings] = yield* Effect.all([
       hostPowerMonitor.snapshot,
-      Ref.get(leasesRef),
+      SubscriptionRef.get(leasesRef),
       DateTime.now,
       backgroundActivitySettings,
     ]);
@@ -233,22 +245,15 @@ export const make = Effect.fn("background.policy.make")(function* () {
       updatedAt: now,
       expiresAt,
     };
-    yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease, now));
+    yield* SubscriptionRef.update(leasesRef, (leases) =>
+      upsertClientActivityLease(leases, lease, now),
+    );
   });
 
   const removeRpcClient: BackgroundPolicy["Service"]["removeRpcClient"] = (
     sessionId,
     rpcClientId,
-  ) =>
-    Ref.update(leasesRef, (leases) => {
-      const next = new Map(leases);
-      for (const [key, lease] of next) {
-        if (lease.sessionId === sessionId && lease.rpcClientId === rpcClientId) {
-          next.delete(key);
-        }
-      }
-      return next;
-    });
+  ) => dropLeases((lease) => lease.sessionId === sessionId && lease.rpcClientId === rpcClientId);
 
   const shouldRunScopeWork: BackgroundPolicy["Service"]["shouldRunScopeWork"] = Effect.fn(
     "BackgroundPolicy.shouldRunScopeWork",
@@ -277,15 +282,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
       Effect.andThen(
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          yield* Ref.update(leasesRef, (leases) => {
-            const next = new Map(leases);
-            for (const [key, lease] of next) {
-              if (!isLeaseActive(lease, now)) {
-                next.delete(key);
-              }
-            }
-            return next;
-          });
+          yield* dropLeases((lease) => !isLeaseActive(lease, now));
         }),
       ),
     ),
@@ -295,6 +292,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
     reportClientActivity,
     removeRpcClient,
     snapshot,
+    clientActivity: SubscriptionRef.changes(leasesRef),
     shouldRunScopeWork,
     shouldRunOpportunisticWork,
     shouldRunHostWork,

@@ -143,6 +143,7 @@ const layerBackgroundPolicyAlwaysRun = Layer.succeed(
   BackgroundPolicy.BackgroundPolicy.of({
     reportClientActivity: () => Effect.void,
     removeRpcClient: () => Effect.void,
+    clientActivity: Stream.never,
     snapshot: Effect.succeed({
       hostPower: {
         source: "unknown",

@@ -6,7 +6,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { collectProviderUsageLimits, hasThreadUsageLimits } from "@t3tools/shared/usageLimits";
 import { useState } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -24,7 +24,6 @@ export function useUsageLimitsPanel(input: {
   readonly panelKey: string | null;
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
-  readonly providerDriver: ServerProvider["driver"] | null;
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
 }) {
@@ -35,7 +34,6 @@ export function useUsageLimitsPanel(input: {
     panelKey,
     providerInstanceId,
     model,
-    providerDriver,
     providers,
     sources,
   } = input;
@@ -83,8 +81,7 @@ export function useUsageLimitsPanel(input: {
         )
       : null;
   // Intercept /usage-limits only when Limits has selected-provider data.
-  const offered =
-    providerDriver !== null && hasProviderUsageLimits(providerDriver, providers, sources);
+  const offered = hasThreadUsageLimits(providerInstanceId, model, providers, sources);
 
   const open = useStableCallback(() => {
     const now = Date.now();

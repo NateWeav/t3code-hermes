@@ -22,6 +22,7 @@ import {
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
   collectThreadUsageLimits,
+  hasThreadUsageLimits,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 
@@ -1387,6 +1388,51 @@ describe("/usage-limits", () => {
         now,
       ),
     ).toBeNull();
+  });
+
+  it("shows a Hermes thread the hub accounts of its model's provider", () => {
+    const hermes = provider({
+      driver: ProviderDriverKind.make("hermes"),
+      instanceId: ProviderInstanceId.make("hermes"),
+      models: [
+        {
+          slug: "custom:cliproxyapi:gpt-6.1-sol",
+          name: "Sol",
+          isCustom: false,
+          capabilities: null,
+        },
+      ],
+    });
+    const model = "custom:cliproxyapi:gpt-6.1-sol";
+    // The local Codex login is not what Hermes spends, so only the hub's accounts are shown.
+    const providers = [hermes, selected];
+    const report = (shown: string | null) =>
+      collectProviderUsageLimits(hermes.instanceId, providers, sources, now, shown)?.accounts.map(
+        (account) => account.id,
+      );
+    expect(report(model)).toEqual(["hub:duplicate", "hub:oss"]);
+    expect(hasThreadUsageLimits(hermes.instanceId, model, providers, sources)).toBe(true);
+    expect(
+      withUsageLimitsCommands([hermes], sources)[0]?.slashCommands.map((command) => command.name),
+    ).toEqual(["usage-limits"]);
+    for (const unmatched of ["local-model", null]) {
+      expect(report(unmatched)).toBeUndefined();
+      expect(hasThreadUsageLimits(hermes.instanceId, unmatched, providers, sources)).toBe(false);
+    }
+    // Copilot bills its own plan for a model of the same name.
+    const copilot = { ...hermes, driver: ProviderDriverKind.make("githubCopilot") };
+    expect(
+      collectProviderUsageLimits(copilot.instanceId, [copilot], sources, now, model),
+    ).toBeNull();
+    expect(hasThreadUsageLimits(copilot.instanceId, model, [copilot], sources)).toBe(false);
+    expect(withUsageLimitsCommands([copilot], sources)[0]?.slashCommands).toEqual([]);
+    // Limits Hermes reports itself win over the hub guess.
+    const native = { ...hermes, usageLimits: limits };
+    expect(
+      collectProviderUsageLimits(native.instanceId, [native], sources, now, model)?.accounts.map(
+        (account) => account.id,
+      ),
+    ).toEqual(["hermes"]);
   });
 
   it("advertises global and workspace commands only for providers present in Limits", () => {

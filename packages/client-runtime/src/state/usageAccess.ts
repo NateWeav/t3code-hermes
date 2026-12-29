@@ -109,6 +109,8 @@ export function usageAccessReadsLabel(driver: string, resolve: M = mSource): str
       return resolve(msg("Usage database and Go key"));
     case "cursor":
       return resolve(msg("Account usage from Grok Build"));
+    case "hermes":
+      return resolve(msg("Session history of all profiles"));
     default:
       return resolve(msg("Session history"));
   }
@@ -125,6 +127,8 @@ export function usageAccessReadsSentence(driver: string, resolve: M = mSource): 
       return resolve(msg("Counts its usage history, and uses its Go key to check limits."));
     case "cursor":
       return resolve(msg("Gets your usage and limits from Grok Build."));
+    case "hermes":
+      return resolve(msg("Counts the session history of all its profiles on your Usage page."));
     case "codex":
     case "pi":
     case "muse":

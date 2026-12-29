@@ -344,7 +344,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   // upstream ~/.t3) is a live install. Left implicit, dev state goes to ~/.t3-hermes/dev.
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const isLiveHome = [".t3", ".t3-hermes"].some(
-    (name) => resolvedBaseDir === path.join(homeDirectory, name),
+    (name) => path.resolve(resolvedBaseDir) === path.resolve(homeDirectory, name),
   );
   if (configuredBaseDir !== undefined && !isLiveHome) {
     output.T3HERMES_HOME = resolvedBaseDir;

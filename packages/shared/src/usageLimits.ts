@@ -25,7 +25,7 @@ import * as DateTime from "effect/DateTime";
 import * as Hex from "effect/encoding/Hex";
 import { sha256 } from "@noble/hashes/sha2";
 
-import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
+import { isMachineLocalUrlHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
 
@@ -372,13 +372,7 @@ const hubRowKey = (
 function sharedHubAddress(endpoint: string | undefined): string | undefined {
   // The server supplies canonical endpoints; native URL polyfills can misparse IPv6 hosts.
   const host = endpoint?.match(/^https?:\/\/(\[[\da-f:.]+\]|[^:/?#@]+)(?::\d+)?(?:\/|$)/)?.[1];
-  const local =
-    !host ||
-    isLocalLoopbackHost(host) ||
-    isWildcardHost(host) ||
-    // Each machine resolves these to itself too; shared host classification leaves them out.
-    /\.localhost\.*$|^\[::ffff:(?:127\.|7f[\da-f]{2}:)/i.test(host);
-  return local ? undefined : endpoint;
+  return host && !isMachineLocalUrlHost(host) ? endpoint : undefined;
 }
 
 function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {

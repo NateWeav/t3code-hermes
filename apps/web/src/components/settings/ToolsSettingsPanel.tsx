@@ -63,6 +63,8 @@ import {
   GATEWAY_OFF_MESSAGES,
   gatewayOffImpact,
   groupMcpServers,
+  agentSourcesPastOffSwitch,
+  canSkipAgentMcpServer,
   isAgentMcpServerInT3,
   MCP_SERVER_GROUP_LABELS,
   mcpFailureKey,
@@ -1106,8 +1108,8 @@ function AgentMcpServerRows({
         title={<T>No MCP servers found</T>}
         description={
           <T>
-            None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity or fx names one in
-            its config.
+            None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity, fx or Hermes names
+            one in its config.
           </T>
         }
       />,
@@ -1167,8 +1169,11 @@ function AgentMcpServerRows({
         {servers.map((server, index) => {
           const added = isAgentMcpServerInT3(server, configs);
           const unsupported = server.transport === undefined;
-          const off = isAgentMcpServerOff(ownSettings, server.name);
-          const quiet = added || unsupported || off;
+          const off =
+            isAgentMcpServerOff(ownSettings, server.name) && canSkipAgentMcpServer(server);
+          // Another agent can still load a copy that is off for Claude.
+          const allOff = off && agentSourcesPastOffSwitch(server).length === 0;
+          const quiet = added || unsupported || allOff;
           const compactSources = formatAgentSourcesCompact(server.sources);
           const detailSources = formatAgentSourcesDetail(server.sources);
           const summary =
@@ -1219,10 +1224,9 @@ function AgentMcpServerRows({
                 </SharedTooltipTrigger>
               </div>
 
-              <div className="col-start-2 row-span-3 row-start-1 flex items-center justify-end @min-[42rem]/tools-table:col-start-4 @min-[42rem]/tools-table:row-span-1">
-                {off ? (
-                  turnedOff(server.name)
-                ) : added ? (
+              <div className="col-start-2 row-span-3 row-start-1 flex items-center justify-end gap-2 @min-[42rem]/tools-table:col-start-4 @min-[42rem]/tools-table:row-span-1">
+                {off ? turnedOff(server.name) : null}
+                {allOff ? null : added ? (
                   <SharedTooltipTrigger
                     render={
                       <span className="inline-flex cursor-default items-center gap-1 text-xs leading-5 text-muted-foreground" />

@@ -27,9 +27,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
+import { parseDocument } from "yaml";
 
+import { resolveHermesHome } from "../hermes/hermesCronState.ts";
 import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
@@ -243,10 +246,49 @@ export function parseCodexToml(text: string): ReadonlyArray<FoundMcpServer> {
   });
 }
 
+// The words Hermes takes in a quoted `enabled` or `disabled`; any other means the default.
+const HERMES_OFF = new Set(["false", "0", "no", "off"]);
+const HERMES_ON = new Set(["true", "1", "yes", "on"]);
+
+function hermesFlag(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  const word = stringOf(value)?.trim().toLowerCase() ?? "";
+  return HERMES_ON.has(word) || (!HERMES_OFF.has(word) && fallback);
+}
+
+/** Hermes's `config.yaml` `mcp_servers`, read as YAML 1.1 like Hermes does. */
+export function parseHermesYaml(text: string): ReadonlyArray<FoundMcpServer> {
+  // Hermes keeps the last of a repeated key, and checking for them is quadratic in the map size.
+  const document = parseDocument(text, { version: "1.1", merge: true, uniqueKeys: false });
+  if (document.errors.length > 0) return [];
+  const file: unknown = document.toJS();
+  if (!isRecord(file) || !isRecord(file.mcp_servers)) return [];
+  return Object.entries(file.mcp_servers).flatMap(([name, entry]) => {
+    if (!isRecord(entry)) return [];
+    const { transport, auth, ...rest } = entry;
+    return (
+      jsonEntry(name, {
+        ...rest,
+        // T3 signs in to OAuth servers by itself; any other method is named as left out.
+        ...(auth === undefined || auth === "oauth" ? {} : { auth }),
+        // Hermes connects to `url` when an entry has both, and ignores `type`.
+        ...("url" in entry ? { command: undefined } : {}),
+        type: transport === "sse" ? "sse" : undefined,
+        enabled: hermesFlag(entry.enabled, true) && !hermesFlag(entry.disabled, false),
+      }) ?? []
+    );
+  });
+}
+
+// Parsing YAML blocks the server, so a config far past any real one is skipped.
+const HERMES_CONFIG_MAX_BYTES = 512 * 1024;
+
 interface ConfigFile {
   readonly agent: string;
   readonly driver: ProviderDriverKind;
   readonly path: string;
+  readonly maxBytes?: number;
   readonly parse: (text: string) => ReadonlyArray<FoundMcpServer>;
 }
 
@@ -255,7 +297,7 @@ const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
 
 const enabledInstances = (
   providerInstances: ProviderInstanceConfigMap,
-  driver: "claudeAgent" | "codex" | "githubCopilot",
+  driver: "claudeAgent" | "codex" | "githubCopilot" | "hermes",
 ) =>
   Object.values(providerInstances).filter(
     (instance) => instance.driver === driver && resolveProviderInstanceEnabled(instance),
@@ -267,13 +309,16 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
   const path = yield* Path.Path;
   const home = yield* HostProcess.HomeDirectory;
   const env = yield* HostProcess.Environment;
+  const windows = yield* HostProcess.isWindows;
   const dir = (variable: string, fallback: string) => {
     const value = env[variable]?.trim();
     return value === undefined || value.length === 0 ? path.join(home, fallback) : value;
   };
   // An instance's own environment can move its home, as it does when T3 starts the agent.
   const variable = (instance: ProviderInstanceConfig, name: string) => {
-    const value = instance.environment?.findLast((entry) => entry.name === name)?.value;
+    const value = instance.environment?.findLast(
+      (entry) => (windows ? entry.name.toUpperCase() : entry.name) === name,
+    )?.value;
     return (
       (typeof value === "string" ? expandHomeVariable(name, value, home) : env[name])?.trim() ?? ""
     );
@@ -313,8 +358,20 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
       (instance) => variable(instance, "COPILOT_HOME") || copilotHome,
     ),
   ].map((folder) => path.join(folder, "mcp-config.json"));
+  const hermesFiles = enabledInstances(providerInstances, "hermes").map((instance) => {
+    const configured = variable(instance, "HERMES_HOME");
+    // Hermes's Windows default, which its installer leaves without a HERMES_HOME.
+    const folder =
+      windows && configured === ""
+        ? path.join(
+            variable(instance, "LOCALAPPDATA") || path.join(home, "AppData", "Local"),
+            "hermes",
+          )
+        : resolveHermesHome({ HERMES_HOME: configured }, home);
+    return path.join(folder, "config.yaml");
+  });
   const unique = (files: Array<string>) => [...new Set(files)];
-  return [
+  const files: ReadonlyArray<ConfigFile> = [
     ...unique(claudeFiles).map((file) => ({
       agent: "Claude",
       driver: ProviderDriverKind.make("claudeAgent"),
@@ -358,7 +415,15 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
       path: path.join(dir("FX_HOME", ".fx"), "mcp.json"),
       parse: parseMcpServersJson,
     },
-  ] satisfies ReadonlyArray<ConfigFile>;
+    ...unique(hermesFiles).map((file) => ({
+      agent: "Hermes",
+      driver: ProviderDriverKind.make("hermes"),
+      path: file,
+      maxBytes: HERMES_CONFIG_MAX_BYTES,
+      parse: parseHermesYaml,
+    })),
+  ];
+  return files;
 });
 
 /** Two files name the same server when everything T3 would save matches. */
@@ -395,7 +460,7 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
   const list = Effect.fn("AgentMcpServers.list")(function* () {
     // The instances the registry runs, project-enabled ones included. Unreadable settings name
-    // no Claude or Codex instance, so no file of theirs is offered.
+    // no Claude, Codex or Hermes instance, so no file of theirs is offered.
     const providerInstances = yield* serverSettings.getSettings.pipe(
       Effect.map(deriveProviderInstanceConfigMap),
       Effect.orElseSucceed((): ProviderInstanceConfigMap => ({})),
@@ -408,6 +473,15 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(AgentMcpServers, make);
+
+/** The file's text, or "" past `maxBytes`. The limit holds for a file that grows meanwhile. */
+const readAtMost = (fs: FileSystem.FileSystem, file: string, maxBytes: number) =>
+  Stream.runCollect(fs.stream(file, { bytesToRead: maxBytes + 1 })).pipe(
+    Effect.map((chunks) => {
+      const bytes = Buffer.concat(chunks);
+      return bytes.byteLength > maxBytes ? "" : bytes.toString("utf8");
+    }),
+  );
 
 const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
   fs: FileSystem.FileSystem,
@@ -429,7 +503,11 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
     }
   >();
   for (const config of yield* configFiles(providerInstances)) {
-    const text = yield* fs.readFileString(config.path).pipe(Effect.option);
+    const text = yield* (
+      config.maxBytes === undefined
+        ? fs.readFileString(config.path)
+        : readAtMost(fs, config.path, config.maxBytes)
+    ).pipe(Effect.option);
     if (Option.isNone(text)) continue;
     // A file the agent itself couldn't read either names nothing worth offering.
     const servers = yield* Effect.try({

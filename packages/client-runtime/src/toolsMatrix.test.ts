@@ -269,6 +269,50 @@ describe("tools matrix", () => {
     expect(targets(back, { ...draft, url: "https://new.example" }).complete).toBe(false);
   });
 
+  it("judges a turned-off name per agent, since only some apply the switch", () => {
+    const claude = copy("notes");
+    const hermes = { agent: "Hermes", driver: "hermes" as never, file: "~/.hermes/config.yaml" };
+    const rowWith = (servers: ReadonlyArray<AgentMcpServer>) =>
+      buildToolRows(
+        [
+          environment(
+            "a",
+            { disabledAgentMcpServers: ["notes"] },
+            { agents: read({ servers: [...servers] }) },
+          ),
+        ],
+        [],
+        null,
+      ).find(({ key }) => key === "notes")!;
+    const other: AgentMcpServer = {
+      ...claude,
+      transport: { type: "stdio", command: "hermes-notes", args: [], env: [] },
+      sources: [hermes],
+    };
+    // One server both agents share, then two different ones by the same name.
+    for (const [servers, added] of [
+      [[{ ...claude, sources: [...claude.sources, hermes] }], "docs"],
+      [[claude, other], "hermes-notes"],
+    ] as const) {
+      const row = rowWith(servers);
+      expect(row.cells[0]!.state).toEqual({
+        kind: "found",
+        agents: [{ driver: "hermes", label: "Hermes" }],
+      });
+      expect(toolCellActions(row, row.cells[0]!, false)).toMatchObject({
+        primary: "add",
+        menu: ["agent-on"],
+      });
+      expect(toolAddSource(row, [EnvironmentId.make("a")])).toMatchObject({
+        kind: "import",
+        server: { transport: { command: added } },
+      });
+    }
+    const off = rowWith([claude]);
+    expect(off.cells[0]!.state).toEqual({ kind: "off" });
+    expect(toolCellActions(off, off.cells[0]!, false).primary).toBe("agent-on");
+  });
+
   it("turns off every spelling of a name on a server that takes the whole list", async () => {
     const legacy = environment(
       "a",

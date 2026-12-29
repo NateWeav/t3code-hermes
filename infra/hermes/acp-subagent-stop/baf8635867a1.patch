@@ -1,0 +1,394 @@
+diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
+index 32df84fb10..6d9a971c1b 100644
+--- a/acp_adapter/gateway_server.py
++++ b/acp_adapter/gateway_server.py
+@@ -245,6 +245,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+         started, the way Codex's ``turn/steer`` takes it. ``{"steered": true}``: that turn reads it before
+         it ends. ``false``: no turn of this editor's took it (none runs, or the turn already read its last
+         steer), so the editor sends the text as its next prompt. Never chat text, unlike ``/steer``."""
++        from acp_adapter.gateway_subagent_stop import STOP_METHOD, stop_subagents
++        if method == STOP_METHOD:
++            return await stop_subagents(self, params)
+         if method != "hermes/steer":
+             raise acp.RequestError.method_not_found("_" + method)
+         session_id = self._aliases.get(params.get("sessionId"), params.get("sessionId"))
+diff --git a/acp_adapter/gateway_subagent_stop.py b/acp_adapter/gateway_subagent_stop.py
+new file mode 100644
+index 0000000000..53cc8adcd0
+--- /dev/null
++++ b/acp_adapter/gateway_subagent_stop.py
+@@ -0,0 +1,27 @@
++"""``_hermes/subagents_stop``: an editor's Stop for the background subagents of one session.
++
++``session/cancel`` ends the turn and the children it waits for. A detached child runs on in the gateway, so
++the editor asks for those here. ``{"stopped": true}`` only once the gateway says none of the session's runs;
++``false`` when one still does, or when the gateway cannot stop them (it predates ``subagent.stop_all``).
++"""
++import logging
++
++import acp
++
++from hermes_cli.gateway_client import GatewayRPCError
++
++logger = logging.getLogger(__name__)
++
++STOP_METHOD = "hermes/subagents_stop"
++
++
++async def stop_subagents(agent, params):
++    session_id = agent._aliases.get(params.get("sessionId"), params.get("sessionId"))
++    if session_id not in agent._snapshots:
++        raise acp.RequestError.invalid_params({"sessionId": params.get("sessionId")})
++    try:
++        result = await (await agent._client()).rpc("subagent.stop_all", session_id=session_id)
++    except GatewayRPCError:
++        logger.debug("ACP subagent stop refused for %s", session_id, exc_info=True)
++        return {"stopped": False}
++    return {"stopped": result.get("running") == 0}
+diff --git a/apps/shared/src/gateway-contract.generated.ts b/apps/shared/src/gateway-contract.generated.ts
+index 34aa228b3d..d70814310c 100644
+--- a/apps/shared/src/gateway-contract.generated.ts
++++ b/apps/shared/src/gateway-contract.generated.ts
+@@ -5388,6 +5388,13 @@ export interface AdmissionStatus {
+   cancelled_input_ids?: string[] | null
+   terminal_input_ids?: string[] | null
+ }
++export interface SubagentStopAllParams {
++  session_id: string
++  profile?: string | null
++}
++export interface SubagentStopAllResult {
++  running: number
++}
+ export interface PromptResolveUnknownParams {
+   session_id: string
+   admission_id: string
+@@ -8235,6 +8242,8 @@ export interface CanonicalRpcMethods {
+   'session.worktrees': { params: CanonicalSessionParams; result: SessionWorktreesResult }
+   /** Ink ``!cmd`` / ``{!cmd}`` on the shared owner: one safe command for a local session, in its frozen launch cwd (``gateway/session_shell.py``). */
+   'shell.exec': { params: CanonicalShellExecParams; result: ShellExecResult }
++  /** An editor's Stop: interrupt every background delegation this session dispatched, and count those that had not ended a few seconds later. */
++  'subagent.stop_all': { params: SubagentStopAllParams; result: SubagentStopAllResult }
+   /** Adopt a registered execution after verifying the live producer claim. */
+   'worker.adopt': { params: WorkerScopeParams; result: WorkerAdoption }
+   /** Sequence-fenced typed persistence write from an adopted worker. */
+@@ -8309,6 +8318,7 @@ export const CANONICAL_RPC_METHODS = [
+   'session.transcript',
+   'session.worktrees',
+   'shell.exec',
++  'subagent.stop_all',
+   'worker.adopt',
+   'worker.persist',
+   'worker.register'
+diff --git a/apps/shared/src/gateway-contract.openrpc.json b/apps/shared/src/gateway-contract.openrpc.json
+index 1c4b72ba30..57007b9dd8 100644
+--- a/apps/shared/src/gateway-contract.openrpc.json
++++ b/apps/shared/src/gateway-contract.openrpc.json
+@@ -52045,6 +52045,46 @@
+         "title": "SubagentSteerResult",
+         "type": "object"
+       },
++      "SubagentStopAllParams": {
++        "additionalProperties": false,
++        "properties": {
++          "session_id": {
++            "title": "Session Id",
++            "type": "string"
++          },
++          "profile": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "default": null,
++            "title": "Profile"
++          }
++        },
++        "required": [
++          "session_id"
++        ],
++        "title": "SubagentStopAllParams",
++        "type": "object"
++      },
++      "SubagentStopAllResult": {
++        "additionalProperties": false,
++        "properties": {
++          "running": {
++            "title": "Running",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "running"
++        ],
++        "title": "SubagentStopAllResult",
++        "type": "object"
++      },
+       "SubagentTailResult": {
+         "additionalProperties": false,
+         "description": "``available`` is false while the child has no live transcript yet (or it was cleaned up).",
+@@ -58909,6 +58949,24 @@
+         }
+       }
+     },
++    {
++      "name": "subagent.stop_all",
++      "summary": "An editor's Stop: interrupt every background delegation this session dispatched, and count those that had not ended a few seconds later.",
++      "params": [
++        {
++          "name": "params",
++          "schema": {
++            "$ref": "#/components/schemas/SubagentStopAllParams"
++          }
++        }
++      ],
++      "result": {
++        "name": "result",
++        "schema": {
++          "$ref": "#/components/schemas/SubagentStopAllResult"
++        }
++      }
++    },
+     {
+       "name": "worker.adopt",
+       "summary": "Adopt a registered execution after verifying the live producer claim.",
+diff --git a/gateway/session_ancillary.py b/gateway/session_ancillary.py
+index 617f10a7a7..33ad6a87a0 100644
+--- a/gateway/session_ancillary.py
++++ b/gateway/session_ancillary.py
+@@ -13,6 +13,7 @@ import sys
+ 
+ from gateway.session_busy_controls import authorize
+ from gateway.session_contract import SUBSCRIPTION_REQUIRED
++from gateway.session_subagent_stop import stop_all
+ from persistence.core.answering import answers_client, to_thread
+ from persistence.core.errors import AuthorityRefusal
+ 
+@@ -36,7 +37,8 @@ def handlers(connection):
+         'file.attach': partial(attach_file, connection), 'tools.show': partial(show_tools, connection),
+         'skills.reload': partial(reload_skills, connection),
+         **{name: partial(subagent_control, connection, steer=name == 'subagent.steer')
+-           for name in ('subagent.steer', 'subagent.interrupt')}}
++           for name in ('subagent.steer', 'subagent.interrupt')},
++        'subagent.stop_all': partial(stop_all, connection)}
+ 
+ 
+ async def subagent_control(connection, ref, params, *, steer):
+diff --git a/gateway/session_subagent_stop.py b/gateway/session_subagent_stop.py
+new file mode 100644
+index 0000000000..3c2ad8e5ef
+--- /dev/null
++++ b/gateway/session_subagent_stop.py
+@@ -0,0 +1,46 @@
++"""``subagent.stop_all``: an editor's Stop ends the background subagents its session dispatched.
++
++A detached ``delegate_task`` child runs in the gateway, so neither cancelling the prompt nor closing the
++viewer reaches it. This interrupts every delegation the session owns, as ``/stop`` does (which also cancels
++their automatic resumes and keeps their ends from starting a turn), without touching the session's
++processes, and answers once they ended or with how many still run.
++"""
++import asyncio
++import time
++
++from gateway.session_busy_controls import authorize
++from persistence.core.errors import AuthorityRefusal
++
++STOP_SECONDS = 6.0
++_POLL_SECONDS = 0.05
++
++
++def _stop(route, target):
++    from agent.subagents import background
++
++    def running():
++        return {r['delegation_id'] for r in background._session_records(background._LIVE_STATES, route, '', target)}
++
++    asked, live, deadline = None, running(), time.monotonic() + STOP_SECONDS
++    while True:
++        if asked is None or live - asked:  # once even with none running: a resume may still be promised
++            background.interrupt_for_session(session_key=route, parent_session_id=target, reason='editor_stop')
++            asked = (asked or set()) | live
++        live = running()
++        if not live or time.monotonic() >= deadline:
++            return {'running': len(live)}
++        time.sleep(_POLL_SECONDS)
++
++
++async def stop_all(connection, ref, params):
++    if set(params) - {'session_id', 'profile'} or not isinstance(ref.session_id, str) or not ref.session_id:
++        raise AuthorityRefusal('invalid_params')
++    authority = connection.authority
++    if ref.session_id not in authority.sessions:
++        raise AuthorityRefusal('not_found')
++    authorize(connection, ref, params, 'session:control')
++    from gateway.session_ancillary import physical_target
++    from gateway.session_managed_worker import managed_policy
++    if managed_policy(authority, ref) is not None:  # its delegations live in the worker's interpreter
++        raise AuthorityRefusal('unsupported_projection')
++    return await asyncio.to_thread(_stop, authority.sessions[ref.session_id].route, physical_target(authority, ref))
+diff --git a/tests/acp_adapter/test_gateway_subagent_stop.py b/tests/acp_adapter/test_gateway_subagent_stop.py
+new file mode 100644
+index 0000000000..8aa3e03e52
+--- /dev/null
++++ b/tests/acp_adapter/test_gateway_subagent_stop.py
+@@ -0,0 +1,131 @@
++"""An editor's Stop (``_hermes/subagents_stop``) ends the background subagents of its session, and only those.
++
++Real gateway daemon, real ``hermes acp`` stdio process, real parent and child agents against a loopback model.
++"""
++from http.server import BaseHTTPRequestHandler
++import asyncio
++import json
++import threading
++from unittest.mock import AsyncMock
++
++import pytest
++
++from acp_adapter.gateway_server import GatewayACPAgent
++from hermes_cli.gateway_client import GatewayRPCError
++from tests.acp_adapter.test_gateway_sessions import editor
++from tests.waiting import async_wait_until
++
++
++def _text(content):
++    if isinstance(content, list):
++        return "".join(part.get("text", "") for part in content if isinstance(part, dict))
++    return content or ""
++
++
++class Model(BaseHTTPRequestHandler):
++    """``DELEGATE <name>`` makes the root dispatch a child; a child hangs until its name is released."""
++
++    def log_message(self, *args):
++        pass
++
++    def do_GET(self):
++        self.send_response(200)
++        self.send_header("Content-Type", "application/json")
++        self.end_headers()
++        self.wfile.write(json.dumps({"data": [{"id": "local-wire-stub", "object": "model"}]}).encode())
++
++    def do_POST(self):
++        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
++        messages = [m for m in body.get("messages") or [] if m.get("role") != "system"]
++        first, last = _text(messages[0].get("content")), messages[-1]
++        message, finish = {"role": "assistant", "content": "ok"}, "stop"
++        if body.get("tools"):
++            child = next((name for name in self.server.children if f"CHILD {name}" in first), None)
++            if child is not None:
++                self.server.children[child]["started"].set()
++                self.server.children[child]["release"].wait(60)
++            else:
++                self.server.roots.append(json.dumps(messages))
++                if last.get("role") == "user" and _text(last.get("content")).startswith("DELEGATE "):
++                    goal = "CHILD " + _text(last["content"]).split()[1]
++                    call = {"tasks": [{"goal": goal, "group": "g"}], "background": True}
++                    message, finish = {"role": "assistant", "content": None, "tool_calls": [{
++                        "index": 0, "id": f"call-{len(self.server.roots)}", "type": "function",
++                        "function": {"name": "delegate_task", "arguments": json.dumps(call)}}]}, "tool_calls"
++        base = {"id": "local", "model": "local-wire-stub", "created": 1}
++        try:
++            self.send_response(200)
++            self.send_header("Content-Type", "text/event-stream" if body.get("stream") else "application/json")
++            self.end_headers()
++            if body.get("stream"):
++                for delta, end in [(message, None), ({}, finish)]:
++                    self.wfile.write(("data: " + json.dumps({**base, "object": "chat.completion.chunk", "choices": [
++                        {"index": 0, "delta": delta, "finish_reason": end}]}) + "\n\n").encode())
++                self.wfile.write(b"data: [DONE]\n\n")
++            else:
++                self.wfile.write(json.dumps({**base, "object": "chat.completion", "choices": [
++                    {"index": 0, "message": message, "finish_reason": finish}]}).encode())
++            self.wfile.flush()
++        except OSError:
++            pass  # a stopped child hung up
++
++
++@pytest.fixture
++def model(model_peer):
++    model_peer.RequestHandlerClass = Model
++    model_peer.roots = []
++    model_peer.children = {name: {"started": threading.Event(), "release": threading.Event()}
++                           for name in ("ALPHA", "BRAVO")}
++    yield model_peer
++    for child in model_peer.children.values():
++        child["release"].set()
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
++async def test_stop_ends_the_sessions_background_subagents_and_starts_no_turn(daemon, tmp_path, model):
++    async with editor(daemon, tmp_path) as acp:
++        assert "result" in await acp.rpc("initialize", protocolVersion=1, clientCapabilities={})
++
++        async def prompt(sid, text):
++            reply = await asyncio.wait_for(
++                acp.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": text}]), 60)
++            assert reply.get("result", {}).get("stopReason") == "end_turn", reply
++
++        async def delegating(name):
++            created = await acp.rpc("session/new", cwd=str(tmp_path), mcpServers=[])
++            sid = created["result"]["sessionId"]
++            await prompt(sid, f"DELEGATE {name}")  # the turn ends while the child runs
++            await async_wait_until(model.children[name]["started"].is_set, 30, what=f"{name}'s model call")
++            return sid
++
++        stopped, other = await delegating("ALPHA"), await delegating("BRAVO")
++        before = len(model.roots)
++        reply = await asyncio.wait_for(acp.rpc("_hermes/subagents_stop", sessionId=stopped), 30)
++        assert reply.get("result") == {"stopped": True}, reply
++
++        # Its model call hung up and its end is recorded, but starts no turn: only the user's prompt does.
++        await prompt(stopped, "hello")
++
++        # The other session's child was left alone, and its end still wakes its parent, a drain later than ALPHA's would have.
++        model.children["BRAVO"]["release"].set()
++        await async_wait_until(lambda: len(model.roots) > before + 1, 30, what="the other session's wake")
++        assert ["CHILD BRAVO" in call for call in model.roots[before:]] == [False, True]
++        # Nothing left to stop is a confirmed Stop.
++        assert (await acp.rpc("_hermes/subagents_stop", sessionId=other)).get("result") == {"stopped": True}
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("answer, stopped", [
++    ({"running": 0}, True),
++    ({"running": 1}, False),
++    (GatewayRPCError("unknown_method"), False),  # a gateway still running the code from before the patch
++])
++async def test_only_a_gateway_that_ended_them_all_confirms_the_stop(answer, stopped):
++    agent = GatewayACPAgent()
++    agent._snapshots["s"] = {}
++    client = AsyncMock()
++    client.rpc.side_effect = [answer]
++    agent._client = AsyncMock(return_value=client)
++    assert await agent.ext_method("hermes/subagents_stop", {"sessionId": "s"}) == {"stopped": stopped}
++    client.rpc.assert_awaited_once_with("subagent.stop_all", session_id="s")
+diff --git a/tui_gateway/contracts/canonical.py b/tui_gateway/contracts/canonical.py
+index 25f04222d8..1dd817200e 100644
+--- a/tui_gateway/contracts/canonical.py
++++ b/tui_gateway/contracts/canonical.py
+@@ -80,6 +80,20 @@ canonical_method("prompt.cancel", params=PromptCancelParams, result=AdmissionSta
+                  doc="Retire a queued admission; a started one is interrupted in the same call.")
+ 
+ 
++class SubagentStopAllParams(Params):
++    session_id: str
++    profile: str | None = None
++
++
++class SubagentStopAllResult(Result):
++    running: int
++
++
++canonical_method("subagent.stop_all", params=SubagentStopAllParams, result=SubagentStopAllResult,
++                 doc="An editor's Stop: interrupt every background delegation this session dispatched, and count "
++                     "those that had not ended a few seconds later.")
++
++
+ class PromptResolveUnknownParams(Params):
+     session_id: str
+     admission_id: str

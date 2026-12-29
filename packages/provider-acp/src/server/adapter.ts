@@ -342,6 +342,11 @@ export interface AcpAwaitableBackgroundTask {
   readonly taskId: string;
   readonly status: "running" | "ended";
   readonly description?: string;
+  /** How a reported task ended, when its end wakes the agent; the wake names it. */
+  readonly exit?: {
+    readonly outcome: BackgroundWorkReport["outcome"];
+    readonly exitCode?: number;
+  };
 }
 
 export interface AcpAdapterExtensionContext {
@@ -946,6 +951,19 @@ export interface AcpAdapterFlavor {
     runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
     sessionId: string,
   ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+  /**
+   * Subagents that run apart from the agent's turn and process, so neither `session/cancel` nor
+   * ending the process stops them. While one runs, Stop sends `stop`, which answers whether none
+   * still does. The ones it cannot confirm show `unconfirmedResult` instead of reading as stopped.
+   */
+  readonly detachedSubagents?: {
+    readonly isDetached: (nativeTaskId: string) => boolean;
+    readonly stop: (
+      runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+      sessionId: string,
+    ) => Effect.Effect<boolean, EffectAcpErrors.AcpError>;
+    readonly unconfirmedResult: string;
+  };
   /**
    * A tool the agent goes on running after its prompt ends, and reports on by itself when the
    * tool ends. With `deferFinalizeForBackgroundWork`, the turn stays open until then.
@@ -3039,6 +3057,8 @@ const emptySnapshotState = (): SnapshotMessageState => ({
 
 /** How long a Stop waits for the agent to confirm before the user is offered Force stop. */
 const ACP_STOP_CONFIRM_TIMEOUT_MS = 10_000;
+/** Short enough that the turn's own cancel still fits in the caller's Stop timeout. */
+const ACP_SUBAGENT_STOP_TIMEOUT_MS = 8_000;
 const TOOL_UPDATE_PERSIST_EVERY = 10;
 
 const OUTPUT_STORED_PER_CHUNK_CHARS = 16 * 1024;
@@ -3987,6 +4007,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             owed: options.owed === true ? new Set(owed).add(key) : owed,
           }));
         });
+        const dropWakeReport = (key: string) =>
+          Ref.update(wakeReports, (current) => {
+            if (!current.reports.has(key)) return current;
+            const without = (keys: ReadonlySet<string>) =>
+              new Set([...keys].filter((candidate) => candidate !== key));
+            return {
+              reports: new Map([...current.reports].filter(([candidate]) => candidate !== key)),
+              offered: without(current.offered),
+              owed: without(current.owed),
+            };
+          });
         const recordSubagentWake = (
           subagent: ActiveAcpSubagent,
           status: AcpAdapterSubagentUpdate["status"],
@@ -4383,7 +4414,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
           yield* emitProviderEvent({ type: "provider_thread.updated", driver, providerThread });
         });
+        // The commands a wake may be for that arrived before their exit reports: those name no later wake.
+        let wokenBeforeExitReport: ReadonlySet<string> = new Set();
         const releaseAwaitableBackgroundTasks = () => {
+          wokenBeforeExitReport = new Set();
           awaitableBackgroundTasks.clear();
           awaitedBackgroundTaskIds.clear();
         };
@@ -4426,9 +4460,33 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   reported: source === "report" || known?.reported === true,
                 });
               } else if (source === "report" || known?.reported !== true) {
+                if (known?.wakes === true) {
+                  const reportsStartedWake =
+                    wokenBeforeExitReport.has(task.taskId) &&
+                    ((yield* Ref.get(continuationRequested)) !== false ||
+                      (yield* Ref.get(activeTurn)) !== null);
+                  if (!reportsStartedWake && task.exit !== undefined) {
+                    // The wake follows, after the open turn if there is one.
+                    yield* recordWakeReport(
+                      task.taskId,
+                      {
+                        kind: "command",
+                        label: task.description ?? known.description,
+                        ...task.exit,
+                      },
+                      { owed: true },
+                    );
+                  }
+                }
                 // Only its own report ends a reported task: a tool result can say it moved on.
                 rosterChanged = awaitableBackgroundTasks.delete(task.taskId) || rosterChanged;
                 awaitedBackgroundTaskIds.delete(task.taskId);
+              } else {
+                // The agent saw it end or let go of it, so its end wakes nothing.
+                awaitableBackgroundTasks.set(task.taskId, { ...known, wakes: false });
+              }
+              if (task.status === "ended" && source === "toolResult") {
+                yield* dropWakeReport(task.taskId);
               }
             }
             if (rosterChanged) yield* emitAwaitedBackgroundRoster();
@@ -4458,16 +4516,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               Effect.ensuring(Effect.sync(() => (stoppingBackgroundTasks = null))),
             );
         });
-        const trackAwaitableBackgroundTasks = (toolCall: AcpToolCallState) =>
-          flavor.extractAwaitableBackgroundTasks === undefined
-            ? Effect.void
-            : applyAwaitableBackgroundTasks(
-                flavor.extractAwaitableBackgroundTasks(
-                  toolCall,
-                  new Set(awaitableBackgroundTasks.keys()),
-                ),
-                "toolResult",
-              );
+        const trackAwaitableBackgroundTasks = Effect.fnUntraced(function* (
+          toolCall: AcpToolCallState,
+        ) {
+          if (flavor.extractAwaitableBackgroundTasks === undefined) return;
+          // A result can show the end of a task whose exit was already reported.
+          const ended = (yield* Ref.get(wakeReports)).reports.keys();
+          yield* applyAwaitableBackgroundTasks(
+            flavor.extractAwaitableBackgroundTasks(
+              toolCall,
+              new Set([...awaitableBackgroundTasks.keys(), ...ended]),
+            ),
+            "toolResult",
+          );
+        });
         /** Lets a failed run stop reading. Send it after the last row of the command it kept. */
         const reportKeptCommandEnded = Effect.fnUntraced(function* (owner: ActiveAcpTurn) {
           if (owner.finalizedStatus !== "failed") return;
@@ -8551,20 +8613,22 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 (value) => value + 1,
               );
               // A command wake names no process, and Hermes batches completions that land together
-              // into one turn: it may follow the end of any tracked one, and only a lone one can be
-              // named. A subagent's end, buffered or owed from a turn it ended in, ends no command.
+              // into one turn: without a reported end, it may follow the end of any tracked one, and
+              // only a lone one can be named. A subagent's end, buffered or owed from a turn it ended
+              // in, ends no command.
               const pendingWake = yield* Ref.get(wakeReports);
-              const subagentWake =
+              const explained =
                 wokenBy === "subagent" ||
                 (yield* Ref.get(wakeBuffer)).some((frame) => subagentEndFrames.has(frame)) ||
-                [...pendingWake.reports].some(
-                  ([key, report]) => report.kind === "subagent" && !pendingWake.offered.has(key),
-                );
-              const woken = subagentWake
+                [...pendingWake.reports.keys()].some((key) => !pendingWake.offered.has(key));
+              const woken = explained
                 ? []
                 : [...awaitableBackgroundTasks].filter(([, task]) => task.wakes);
               // A reported task stays until its own end is reported.
               const released = woken.filter(([, task]) => !task.reported);
+              wokenBeforeExitReport = new Set(
+                woken.flatMap(([taskId, task]) => (task.reported ? [taskId] : [])),
+              );
               for (const [taskId] of released) {
                 awaitableBackgroundTasks.delete(taskId);
                 awaitedBackgroundTaskIds.delete(taskId);
@@ -10007,6 +10071,23 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           };
         });
 
+        /** Detached subagents the agent confirmed ended, by the lifecycle epoch it was asked in. */
+        const confirmedSubagentStops = new WeakMap<ActiveAcpSubagent, number>();
+        const runningDetachedSubagents = (subagents: Iterable<ActiveAcpSubagent>) =>
+          [...subagents].filter(
+            (subagent) =>
+              acpSubagentStatusBlocksTurnSettlement(subagent.task.status) &&
+              flavor.detachedSubagents?.isDetached(
+                subagent.task.nativeTaskRef?.nativeId ?? subagent.task.id,
+              ) === true,
+          );
+        /** How a stopped run's subagent ends: one that may still run must not read as stopped. */
+        const stoppedSubagentEnd = (subagent: ActiveAcpSubagent) =>
+          flavor.detachedSubagents === undefined ||
+          runningDetachedSubagents([subagent]).length === 0 ||
+          confirmedSubagentStops.get(subagent) === subagent.lifecycleEpoch
+            ? { status: "interrupted" as const, result: subagent.task.result }
+            : { status: "idle" as const, result: flavor.detachedSubagents.unconfirmedResult };
         const projectCarryoverSubagentStatus = Effect.fnUntraced(function* (
           subagent: ActiveAcpSubagent,
           status: OrchestrationV2Subagent["status"],
@@ -10358,7 +10439,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               }
               continue;
             }
-            yield* projectCarryoverSubagentStatus(subagent, status);
+            const end =
+              status === "interrupted"
+                ? stoppedSubagentEnd(subagent)
+                : { status, result: subagent.task.result };
+            yield* projectCarryoverSubagentStatus(subagent, end.status, end.result);
           }
         });
 
@@ -12036,6 +12121,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             if (subagent.task.status !== "running" && subagent.task.status !== "pending") {
               continue;
             }
+            const end =
+              status === "interrupted"
+                ? stoppedSubagentEnd(subagent)
+                : { status, result: subagent.task.result };
             yield* emitSubagent(
               context,
               {
@@ -12043,14 +12132,42 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 prompt: subagent.task.prompt,
                 title: subagent.task.title,
                 model: subagent.task.model,
-                status,
+                status: end.status,
                 childSessionId: subagent.childSessionId,
-                result: subagent.task.result,
+                result: end.result,
                 suppressNormalTool: true,
               },
               readTranscript,
             );
           }
+        });
+
+        /**
+         * Ends a stopped run's detached subagents. Call it once the prompt is over, so the turn can
+         * launch no more, and without the callback permit: their ends are delivered before the reply.
+         */
+        const stopDetachedSubagents = Effect.fnUntraced(function* (
+          subagents: Iterable<ActiveAcpSubagent>,
+        ) {
+          const sessionId = yield* Ref.get(activeSessionId);
+          const asked = runningDetachedSubagents(subagents).map(
+            (subagent) => [subagent, subagent.lifecycleEpoch] as const,
+          );
+          if (flavor.detachedSubagents === undefined || sessionId === null || asked.length === 0) {
+            return;
+          }
+          const confirmed = yield* flavor.detachedSubagents.stop(runtime, sessionId).pipe(
+            Effect.timeoutOption(ACP_SUBAGENT_STOP_TIMEOUT_MS),
+            Effect.map(Option.getOrElse(() => false)),
+            Effect.catchCause((cause) =>
+              Effect.logWarning("ACP Stop could not confirm the detached subagents ended", {
+                driver,
+                cause,
+              }).pipe(Effect.as(false)),
+            ),
+          );
+          if (!confirmed) return;
+          for (const [subagent, epoch] of asked) confirmedSubagentStops.set(subagent, epoch);
         });
 
         const terminalizeOpenRunOwnedItems = Effect.fnUntraced(function* (
@@ -13492,6 +13609,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 pendingWirePrompts.delete(pending);
               }),
           ).pipe(
+            Effect.exit,
+            Effect.tap(() =>
+              Ref.get(stoppedRunQuarantine).pipe(
+                Effect.flatMap((stopped) =>
+                  stopped && context.interrupted && !context.finalized && !superseded()
+                    ? stopDetachedSubagents(context.subagents.values())
+                    : Effect.void,
+                ),
+              ),
+            ),
+            Effect.flatten,
             // Settle the wire before the completion callback's permit so a settled-soft
             // Stop sees the native return. Capture usage only before finalize: a late
             // response must not flip a settled turn, and ACP v2 work-state settlement
@@ -13953,6 +14081,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }));
                 }
                 if (preserveBufferedContinuation) return wasRequested;
+                if (!isContinuationTurn) wokenBeforeExitReport = new Set();
                 yield* Ref.update(continuationGeneration, (value) => value + 1);
                 yield* Ref.set(continuationRequested, false);
                 yield* Ref.set(unassignedEndedDetachedAwaitedIds, new Set());
@@ -15491,6 +15620,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                           },
                         );
                         if (clearSettledBackgroundWork) {
+                          yield* restore(
+                            stopDetachedSubagents(
+                              (yield* Ref.get(carryoverSubagents))?.subagents ?? [],
+                            ),
+                          );
                           // Work that outlived its turn runs in the agent process, so Stop retires it.
                           yield* runtimeCallbackPermit.withPermit(
                             Effect.gen(function* () {
@@ -15535,6 +15669,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       yield* cancelPendingRuntimeRequests({ stopMcpCalls: !settledSoftInterrupt });
                       // Finalize before cancelling so projection catches up and concurrent interrupts see activeTurn cleared.
                       if ((context.promptSettled || settledSoftInterrupt) && !context.finalized) {
+                        if (turnInput.requestRuntimeRestart === true) {
+                          yield* stopDetachedSubagents(context.subagents.values());
+                        }
                         yield* finalizeTurn(context, "interrupted", undefined, {
                           keepsBackgroundWork: settledSoftInterrupt,
                         });

@@ -526,7 +526,23 @@ const HermesProcessReport = Schema.Struct({
   processId: Schema.String,
   command: Schema.String,
   status: Schema.Literals(["running", "exited"]),
+  exitCode: Schema.optional(Schema.NullOr(Schema.Number)),
+  reason: Schema.optional(Schema.String),
 });
+
+/** How a process ended, for an end Hermes wakes the agent for: not a kill, nor one it lost track of. */
+function hermesProcessExit(report: typeof HermesProcessReport.Type) {
+  if (report.reason === "killed" || report.reason === "lost") return {};
+  const exitCode = report.exitCode ?? undefined;
+  return exitCode === undefined
+    ? { exit: { outcome: "unknown" as const } }
+    : {
+        exit: {
+          outcome: exitCode === 0 ? ("completed" as const) : ("failed" as const),
+          exitCode,
+        },
+      };
+}
 
 /**
  * With the `acp-background-processes` patch, Hermes reports every background process the gateway
@@ -542,6 +558,7 @@ export const registerHermesProcessReports = ({
       taskId: report.processId,
       status: report.status === "running" ? "running" : "ended",
       ...(report.command.trim() === "" ? {} : { description: report.command }),
+      ...(report.status === "exited" ? hermesProcessExit(report) : {}),
     }),
   );
 
@@ -550,6 +567,28 @@ export const stopHermesReportedProcesses = (
   runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
   sessionId: string,
 ) => runtime.notify("_hermes/process_stop", { sessionId });
+
+const decodeHermesSubagentsStopped = Schema.decodeUnknownOption(
+  Schema.Struct({ stopped: Schema.Boolean }),
+);
+
+/**
+ * With the `acp-subagent-stop` patch, the gateway ends the session's background subagents and says
+ * whether none still runs. Any other Hermes does not know the method, so nothing confirms it.
+ */
+export const stopHermesSubagents = (
+  runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  sessionId: string,
+) =>
+  runtime.request("_hermes/subagents_stop", { sessionId }).pipe(
+    Effect.map((result) =>
+      Option.exists(decodeHermesSubagentsStopped(result), ({ stopped }) => stopped),
+    ),
+    Effect.catchIf(
+      (error) => error._tag === "AcpRequestError" && error.code === -32601,
+      () => Effect.succeed(false),
+    ),
+  );
 
 type HermesAcpRuntimeHermesSettings = Pick<HermesSettings, "binaryPath">;
 
@@ -1316,21 +1355,26 @@ export function discardLostHermesTurnsOnPrompt(
 ): AcpSessionRuntime.AcpSessionRuntime["Service"] {
   let pendingDiscardReplies = 0;
   let promptOutput = false;
-  const discard = (admissionIds: ReadonlyArray<string>) =>
+  // A Stop ends the recovery: nothing more is sent, and the next message starts it again.
+  let cancels = 0;
+  const stopped = Effect.succeed({ stopReason: "cancelled" as const });
+  const discard = (admissionIds: ReadonlyArray<string>, isStopped: () => boolean) =>
     Effect.forEach(
       admissionIds,
       (admissionId) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (isStopped()) return Effect.void;
           pendingDiscardReplies += 1;
-        }).pipe(
-          Effect.andThen(
-            runtime.prompt({ prompt: [{ type: "text", text: `/discard ${admissionId}` }] }),
-          ),
-        ),
+          return runtime.prompt({ prompt: [{ type: "text", text: `/discard ${admissionId}` }] });
+        }),
       { discard: true },
     );
   return {
     ...runtime,
+    cancel: Effect.suspend(() => {
+      cancels += 1;
+      return runtime.cancel;
+    }),
     handleSessionUpdate: (handler) =>
       runtime.handleSessionUpdate((notification) => {
         const update = notification.update;
@@ -1345,27 +1389,32 @@ export function discardLostHermesTurnsOnPrompt(
         return handler(notification);
       }),
     prompt: (payload, options) =>
-      Effect.sync(() => {
+      Effect.suspend(() => {
         promptOutput = false;
-      }).pipe(
-        Effect.andThen(runtime.prompt(payload, options)),
-        Effect.catchIf(
-          (error) => {
-            const refusal = lostTurnRefusal(error);
-            return refusal !== undefined && (!refusal.submitted || !promptOutput);
-          },
-          (error) => {
-            const refusal = lostTurnRefusal(error)!;
-            return discard(refusal.lostAdmissionIds).pipe(
-              Effect.andThen(
-                refusal.submitted
-                  ? Effect.succeed({ stopReason: "end_turn" as const })
-                  : runtime.prompt(payload, options),
-              ),
-            );
-          },
-        ),
-      ),
+        const cancelsAtSend = cancels;
+        const isStopped = () => cancels !== cancelsAtSend;
+        return runtime.prompt(payload, options).pipe(
+          Effect.catchIf(
+            (error) => {
+              const refusal = lostTurnRefusal(error);
+              return refusal !== undefined && (!refusal.submitted || !promptOutput);
+            },
+            (error) => {
+              const refusal = lostTurnRefusal(error)!;
+              return discard(refusal.lostAdmissionIds, isStopped).pipe(
+                Effect.andThen(
+                  Effect.suspend(() => {
+                    if (isStopped()) return stopped;
+                    return refusal.submitted
+                      ? Effect.succeed({ stopReason: "end_turn" as const })
+                      : runtime.prompt(payload, options);
+                  }),
+                ),
+              );
+            },
+          ),
+        );
+      }),
   };
 }
 

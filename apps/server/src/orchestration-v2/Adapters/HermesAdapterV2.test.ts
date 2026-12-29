@@ -30,6 +30,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -217,6 +218,13 @@ const runMockTurn = (input: {
   readonly afterContinuationUpdates?: ReadonlyArray<MockProcessReport>;
   /** What Hermes reports once it is sent `_hermes/process_stop`. */
   readonly stopReports?: ReadonlyArray<MockProcessReport>;
+  /** Hermes's answer to `_hermes/subagents_stop`; without `confirms` it does not know the method. */
+  readonly subagentsStop?: {
+    readonly confirms?: boolean;
+    readonly updates: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
+  };
+  /** Stops the first turn once its updates are in, and ends its prompt only when cancelled. */
+  readonly stopFirstTurn?: boolean;
   /** Runs after the first turn ends, before `idleUpdates`: what a caller does between runs. */
   readonly afterTurn?: (input: {
     readonly session: ProviderAdapterSessionRuntime;
@@ -266,6 +274,9 @@ const runMockTurn = (input: {
     const report = (sessionId: string, { process }: MockProcessReport) =>
       extensions.get("_hermes/process")!({ sessionId, ...process });
     const stops: Array<unknown> = [];
+    const subagentStops: Array<unknown> = [];
+    const updatesDelivered = yield* Deferred.make<void>();
+    const cancelled = yield* Deferred.make<void>();
     const adapter = yield* makeHermesAdapterV2({
       instanceId,
       settings,
@@ -302,6 +313,27 @@ const runMockTurn = (input: {
                             yield* report(sessionIdSeen!, update);
                           }
                         }),
+                  cancel: Deferred.succeed(cancelled, undefined).pipe(
+                    Effect.andThen(runtime.cancel),
+                  ),
+                  request: (method, payload) =>
+                    Effect.gen(function* () {
+                      if (method !== "_hermes/subagents_stop") {
+                        return yield* runtime.request(method, payload);
+                      }
+                      subagentStops.push(payload);
+                      for (const update of input.subagentsStop?.updates ?? []) {
+                        yield* deliver!({ sessionId: sessionIdSeen!, update });
+                      }
+                      if (input.subagentsStop?.confirms === undefined) {
+                        return yield* new EffectAcpErrors.AcpRequestError({
+                          code: -32601,
+                          errorMessage: "Method not found",
+                          method,
+                        });
+                      }
+                      return { stopped: input.subagentsStop.confirms };
+                    }),
                   prompt: () =>
                     Effect.gen(function* () {
                       const { sessionId } = yield* runtime.start();
@@ -334,6 +366,11 @@ const runMockTurn = (input: {
                         if (runtimeInput.onOutgoingResponse !== undefined) {
                           yield* runtimeInput.onOutgoingResponse(requestId);
                         }
+                      }
+                      if (input.stopFirstTurn === true) {
+                        yield* Deferred.succeed(updatesDelivered, undefined);
+                        yield* Deferred.await(cancelled);
+                        return { stopReason: "cancelled" as const };
                       }
                       return { stopReason: "end_turn" as const };
                     }),
@@ -375,6 +412,23 @@ const runMockTurn = (input: {
       }),
     );
     const untilTerminal = session.events.pipe(
+      Stream.tap((event) =>
+        input.stopFirstTurn === true &&
+        event.type === "provider_turn.updated" &&
+        event.providerTurn.status === "running"
+          ? Deferred.await(updatesDelivered).pipe(
+              Effect.andThen(
+                session.interruptTurn({
+                  providerThread,
+                  providerTurnId: event.providerTurn.id,
+                  requestRuntimeRestart: true,
+                }),
+              ),
+              Effect.orDie,
+              Effect.forkScoped,
+            )
+          : Effect.void,
+      ),
       Stream.tap((event) =>
         event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending"
           ? session
@@ -441,7 +495,7 @@ const runMockTurn = (input: {
       .trim()
       .split("\n")
       .map((line) => decodeRequestLine(line));
-    return { threadId, events, requests, stops, sessionId: sessionIdSeen };
+    return { threadId, events, requests, stops, subagentStops, sessionId: sessionIdSeen };
   });
 
 describe("HermesAdapterV2 flavor", () => {
@@ -1612,6 +1666,124 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 
+  // Patched Hermes re-reads its processes as the wake starts, so the exit is reported first.
+  it.effect.each([
+    { exitCode: 0, outcome: "completed", summary: 'Command "pnpm test" finished (exit 0)' },
+    { exitCode: 3, outcome: "failed", summary: 'Command "pnpm test" failed (exit 3)' },
+  ] as const)("names the command whose reported exit $exitCode woke Hermes", (row) =>
+    Effect.gen(function* () {
+      const offers = yield* Queue.unbounded<ProviderContinuationRequest>();
+      const tests = { toolCallId: "tc-tests", processId: TESTS_PROC, command: "pnpm test" };
+      const lint = { toolCallId: "tc-lint", processId: DEV_PROC, command: "pnpm lint" };
+      const { events } = yield* runMockTurn({
+        name: `background-exit-${row.exitCode}`,
+        mockEnvironment: {},
+        promptUpdates: [tests, lint].flatMap((process) => [
+          ...hermesBackgroundStart({ ...process, notify: true }),
+          { process: { ...process, status: "running" as const } },
+        ]),
+        idleUpdates: [
+          { process: { ...tests, status: "exited", exitCode: row.exitCode, reason: "exited" } },
+          {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "The tests are done." },
+          },
+        ],
+        continuationRequests: {
+          offer: (request) => Queue.offer(offers, request).pipe(Effect.asVoid),
+        },
+        runContinuation: true,
+      });
+      assert.deepEqual((yield* Queue.take(offers)).notification, {
+        source: { kind: "command", commandCount: 1 },
+        outcome: row.outcome,
+        summary: row.summary,
+      });
+      assert.deepEqual(providerThreadRosters(events).at(-1), [
+        { taskId: DEV_PROC, kind: "command", description: "pnpm lint" },
+      ]);
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  // They run in the Hermes gateway, which neither the turn's cancel nor its viewer's exit reaches.
+  it.effect.each([
+    { name: "reads as stopped once Hermes confirms it", confirms: true, status: "interrupted" },
+    {
+      name: "reads as stopped once Hermes confirms it, with the turn still running",
+      confirms: true,
+      running: true,
+      status: "interrupted",
+    },
+    { name: "never reads as stopped while Hermes says one runs", confirms: false, status: "idle" },
+    { name: "never reads as stopped without the patch", status: "idle" },
+  ] as const)("a background subagent $name on Stop", (row) =>
+    Effect.gen(function* () {
+      const dispatched = delegationFixture.cases.find((item) => item.name === "dispatched")!;
+      const settled = yield* Deferred.make<OrchestrationV2Subagent>();
+      const running = "running" in row;
+      const { events, subagentStops, sessionId } = yield* runMockTurn({
+        name: `subagent-stop-${row.name.replaceAll(" ", "-")}`,
+        mockEnvironment: {},
+        // As the driver wires it: without a sink nothing outlives the turn.
+        continuationRequests: { offer: () => Effect.void },
+        promptUpdates: [
+          { ...dispatched.start, rawInput: dispatched.args } as EffectAcpSchema.SessionUpdate,
+          { ...dispatched.complete, rawOutput: dispatched.result } as EffectAcpSchema.SessionUpdate,
+        ],
+        stopFirstTurn: running,
+        subagentsStop: {
+          ...("confirms" in row ? { confirms: row.confirms } : {}),
+          // Hermes sends each child's end ahead of its answer.
+          updates: !("confirms" in row && row.confirms)
+            ? []
+            : [
+                {
+                  sessionUpdate: "tool_call_update",
+                  toolCallId: dispatched.start.toolCallId,
+                  status: "in_progress",
+                  rawOutput: {
+                    hermesDelegation: {
+                      event: "subagent.complete",
+                      subagent_id: "sa-0-test1234",
+                      task_index: 0,
+                      status: "interrupted",
+                    },
+                  },
+                },
+              ],
+        },
+        afterTurn: ({ session, providerThread, events }) =>
+          Effect.gen(function* () {
+            if (running) return;
+            const turn = events.findLast((event) => event.type === "provider_turn.updated");
+            assert(turn?.type === "provider_turn.updated");
+            // The turn goes on settling past its terminal event.
+            yield* TestClock.adjust("1 second");
+            yield* session.interruptTurn({
+              providerThread,
+              providerTurnId: turn.providerTurn.id,
+              requestRuntimeRestart: true,
+            });
+            const ended = yield* session.events.pipe(
+              Stream.filter((event) => event.type === "subagent.updated"),
+              Stream.runHead,
+            );
+            assert(Option.isSome(ended));
+            yield* Deferred.succeed(settled, ended.value.subagent);
+          }).pipe(Effect.orDie),
+      });
+      const last = events.findLast((event) => event.type === "subagent.updated");
+      assert(last?.type === "subagent.updated");
+      const subagent = running ? last.subagent : yield* Deferred.await(settled);
+      assert.deepEqual(subagentStops, [{ sessionId }]);
+      assert.equal(subagent.status, row.status);
+      assert.equal(
+        subagent.result?.includes("may still be running") === true,
+        row.status === "idle",
+      );
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
   it.effect("keeps a running command listed when a background subagent wakes Hermes", () =>
     Effect.gen(function* () {
       const dispatched = delegationFixture.cases.find((item) => item.name === "dispatched")!;
@@ -2070,6 +2242,7 @@ describe("Hermes prompts blocked by a lost gateway turn", () => {
     discardLostHermesTurnsOnPrompt({
       prompt: ((payload, options) =>
         Effect.suspend(() => prompt(payload, options))) satisfies Runtime["prompt"],
+      cancel: Effect.void,
       handleSessionUpdate: () => Effect.void,
     } as unknown as Runtime);
 
@@ -2086,6 +2259,29 @@ describe("Hermes prompts blocked by a lost gateway turn", () => {
       const result = yield* runtime.prompt({ prompt: [{ type: "text", text: "continue" }] });
       assert.equal(result.stopReason, "end_turn");
       assert.deepEqual(sent, ["continue", "/discard lost-1", "continue"]);
+    }),
+  );
+
+  it.effect.each([
+    { during: "the refused prompt", at: 1, sent: ["continue"] },
+    { during: "the discard", at: 2, sent: ["continue", "/discard lost-1"] },
+  ])("sends nothing more after a Stop during $during", (row) =>
+    Effect.gen(function* () {
+      const sent: Array<string> = [];
+      const runtime: Runtime = fakeRuntime((payload) => {
+        sent.push(promptText(payload));
+        const refused = sent.length === 1;
+        return (sent.length === row.at ? runtime.cancel : Effect.void).pipe(
+          Effect.andThen(
+            refused
+              ? Effect.fail(hermesPromptError(lostTurnRefusal("nothing was submitted")))
+              : Effect.succeed({ stopReason: "end_turn" as const }),
+          ),
+        );
+      });
+      const result = yield* runtime.prompt({ prompt: [{ type: "text", text: "continue" }] });
+      assert.equal(result.stopReason, "cancelled");
+      assert.deepEqual(sent, row.sent);
     }),
   );
 

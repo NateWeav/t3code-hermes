@@ -226,6 +226,10 @@ function terminalStatus(status: unknown): HermesSubagentUpdate["status"] | undef
 const STOCK_DISPATCH_NOTE =
   "Dispatched in background; stock Hermes ACP does not report child completion.";
 
+/** Shown on a background subagent when Stop could not end it, or could not tell. */
+export const HERMES_SUBAGENT_STOP_UNCONFIRMED =
+  "Hermes did not confirm that this background subagent stopped, so it may still be running.";
+
 function childUpdate(
   toolCallId: string,
   child: Child | undefined,
@@ -292,6 +296,10 @@ export function makeHermesDelegation() {
   const spawnedTasks = new Map<string, SpawnedTask>();
   // Continue calls by call id: frames after the run settled carry no rawInput.
   const continuations = new Map<string, { readonly subagentId: string; readonly prompt: string }>();
+  // Calls that asked for the background: a Stop can come before Hermes says it dispatched them.
+  const backgroundCalls = new Map<string, true>();
+  // Subagents a continue call runs again: Hermes always runs those in the background.
+  const continuedTasks = new Map<string, true>();
   const lineages = new Map<string, Lineage>();
   const remember = <V>(map: Map<string, V>, key: string, value: V): V => {
     map.delete(key);
@@ -317,6 +325,9 @@ export function makeHermesDelegation() {
       children = remember(launches, tool.toolCallId, startChildren(tool));
     }
     const args = record(tool.data.rawInput);
+    if (children !== undefined && args.background === true) {
+      remember(backgroundCalls, tool.toolCallId, true);
+    }
     const named = text(args.subagent_id);
     const message = text(args.message);
     if (args.action === "continue" && named !== undefined && message !== undefined) {
@@ -334,6 +345,7 @@ export function makeHermesDelegation() {
       const spawned = spawnedTasks.get(subagentId);
       if (spawned !== undefined) {
         const continuation = { id: tool.toolCallId, prompt: continued.prompt };
+        remember(continuedTasks, `${spawned.toolCallId}:task:${spawned.index}`, true);
         const lineage = lineageOf(spawned.toolCallId);
         return settleDescendants(
           lineage,
@@ -358,6 +370,19 @@ export function makeHermesDelegation() {
      * call updates the finished child it names, matched by the `subagent_id` the spawn reported.
      */
     extractSubagentUpdates,
+    /** Whether a subagent, or the one that launched it, runs in the gateway apart from the turn. */
+    isDetached: (nativeTaskId: string): boolean => {
+      const toolCallId = /^(.*):(?:task|subagent):[^:]*$/s.exec(nativeTaskId)?.[1];
+      if (toolCallId === undefined) return false;
+      if (dispatched.has(toolCallId) || backgroundCalls.has(toolCallId)) return true;
+      const open = lineages.get(toolCallId)?.open;
+      let id: string | undefined = nativeTaskId;
+      for (let hops = 0; id !== undefined && hops <= (open?.size ?? 0); hops++) {
+        if (continuedTasks.has(id)) return true;
+        id = open?.get(id);
+      }
+      return false;
+    },
     /**
      * The subagent a patched Hermes (`acp-subagent-approvals`) names on a permission request it
      * raised, by native task id: the `delegate_task` call that reports it and its Hermes id.

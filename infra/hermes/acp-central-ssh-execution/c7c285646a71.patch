@@ -187,6 +187,37 @@ index d065892a77..812826eed0 100644
  @pytest.mark.asyncio
  async def test_a_refresh_by_one_viewer_reaches_every_attached_viewer(tmp_path, monkeypatch):
      """Viewer B's attach commits generation G+1; viewer A, attached at G, learns it from the fanout and its
+diff --git a/tests/terminal_backends/test_ssh_control_dir_root.py b/tests/terminal_backends/test_ssh_control_dir_root.py
+index 0d94049b68..87eb39a3c2 100644
+--- a/tests/terminal_backends/test_ssh_control_dir_root.py
++++ b/tests/terminal_backends/test_ssh_control_dir_root.py
+@@ -23,7 +23,7 @@ def shared_root(tmp_path, monkeypatch):
+     monkeypatch.setattr(ssh_mod, "socket_safe_tmpdir", lambda: str(root), raising=False)
+     monkeypatch.setattr(ssh_mod, "_SHORT_TMP_ROOT", str(root), raising=False)
+     monkeypatch.setattr(ssh_mod, "_CONTROL_DIR_MAX_BYTES", 4096, raising=False)  # tmp_path is deep
+-    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+     monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+     return root
+ 
+@@ -36,7 +36,7 @@ def test_every_candidate_leaves_room_for_the_openssh_listener(tmp_path, monkeypa
+     monkeypatch.setattr(ssh_mod.tempfile, "gettempdir", lambda: str(deep))
+     monkeypatch.setattr(ssh_mod, "socket_safe_tmpdir", lambda: str(deep), raising=False)
+     monkeypatch.setattr(ssh_mod, "ensure_owned_private_dir", os.fspath, raising=False)  # no real /tmp dir
+-    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+     monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+ 
+     env = ssh_mod.SSHEnvironment(host="9373:9b91:4480:558d:708e:e601:24e8:d8d0", user="u", probe_only=True)
+@@ -208,7 +208,7 @@ def test_trailing_component_does_not_trust_symlinked_xdg_runtime_dir(monkeypatch
+         monkeypatch.setenv("XDG_RUNTIME_DIR", f"{link}{suffix}")
+         monkeypatch.setattr(ssh_mod, "socket_safe_tmpdir", lambda: str(root))
+         monkeypatch.setattr(ssh_mod, "_SHORT_TMP_ROOT", str(root))
+-        monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++        monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+         monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+         assert len(os.fsencode(link / "hermes-ssh")) <= ssh_mod._CONTROL_DIR_MAX_BYTES
+ 
 diff --git a/tests/terminal_backends/test_ssh_environment.py b/tests/terminal_backends/test_ssh_environment.py
 index 43be93508d..d854984e89 100644
 --- a/tests/terminal_backends/test_ssh_environment.py
@@ -214,3 +245,16 @@ index 43be93508d..d854984e89 100644
  
  @pytest.fixture
  def _mock_ssh_runtime(monkeypatch, tmp_path):
+diff --git a/tests/terminal_backends/test_sync_back_gc_stall.py b/tests/terminal_backends/test_sync_back_gc_stall.py
+index 66a59735c4..89cf17ba12 100644
+--- a/tests/terminal_backends/test_sync_back_gc_stall.py
++++ b/tests/terminal_backends/test_sync_back_gc_stall.py
+@@ -27,7 +27,7 @@ from terminal_backends.file_sync import FileSyncManager
+ 
+ @pytest.fixture
+ def make_ssh_env(monkeypatch):
+-    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda: None)
++    monkeypatch.setattr(ssh_mod, "_ensure_ssh_available", lambda **_: None)
+     monkeypatch.setattr(ssh_mod.SSHEnvironment, "_establish_connection", lambda self: None)
+     monkeypatch.setattr(ssh_mod.logger, "disabled", True)  # a captured record's traceback pins the env
+ 

@@ -127,7 +127,8 @@ their tests, since upstream now defines and bridges the key on every surface (`9
 the optional `scp` check and the ACP remote-cwd change. Its `c7c285646a` version (`main`, 2026-12-29)
 keeps the remote directory in upstream's new `workspace_terminal`, which now decides what a moved
 session's terminal does (`592bee29c4`), beside upstream's login-shell handling in the SSH backend
-(`466a5a7289`, `5d65b1ea4a`).
+(`466a5a7289`, `5d65b1ea4a`). Two upstream SSH tests stub the `scp` check, so their stubs now take its
+new argument.
 
 After applying the patch, stop that home's gateway (`HERMES_HOME=<home> hermes gateway stop`) so the
 next `hermes acp` starts one with the patched code, and restart the T3 Code server. Terminal changes

@@ -60,7 +60,7 @@ import {
   assertIdleResumeConversation,
 } from "./claude_idle_resume/output.ts";
 import { claudeAutoModeInput } from "./claude_auto_mode/input.ts";
-import { assertClaudeAutoModeOutput } from "./claude_auto_mode/output.ts";
+import { assertAutoModeOutput } from "./claude_auto_mode/output.ts";
 import { claudeAutoModeBlockedInput } from "./claude_auto_mode_blocked/input.ts";
 import { assertClaudeAutoModeBlockedOutput } from "./claude_auto_mode_blocked/output.ts";
 import { claudeAutoModeUnavailableInput } from "./claude_auto_mode_unavailable/input.ts";
@@ -108,6 +108,8 @@ import {
 } from "./kiro_permission_modes/output.ts";
 import { kiroSubagentInterruptInput } from "./kiro_subagent_interrupt/input.ts";
 import { assertKiroSubagentInterruptOutput } from "./kiro_subagent_interrupt/output.ts";
+import { hermesAutoModeInput } from "./hermes_auto_mode/input.ts";
+import { assertHermesAutoModeDetails } from "./hermes_auto_mode/output.ts";
 import { hermesBackgroundSubagentAfterRootInput } from "./hermes_background_subagent_after_root/input.ts";
 import { hermesBackgroundSubagentLifecycleInput } from "./hermes_background_subagent_lifecycle/input.ts";
 import { assertHermesBackgroundSubagentLifecycleDetails } from "./hermes_background_subagent_lifecycle/output.ts";
@@ -606,7 +608,20 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./claude_auto_mode/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeAutoModeOutput,
+        assertOutput: assertAutoModeOutput,
+      },
+    ],
+  },
+  {
+    name: "hermes_auto_mode",
+    buildInput: hermesAutoModeInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("hermes"),
+        transcriptFile: new URL("./hermes_auto_mode/hermes_transcript.ndjson", import.meta.url),
+        modelSelection: HERMES_MODEL_SELECTION,
+        assertOutput: assertAutoModeOutput,
+        assertProviderDetails: assertHermesAutoModeDetails,
       },
     ],
   },

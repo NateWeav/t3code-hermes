@@ -219,7 +219,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     fileSystem.readDirectory(bin).pipe(
       Effect.map((names) =>
         names
-          .filter((name) => /^hermes(-acp)?(\.(exe|cmd|bat))?$/i.test(name))
+          .filter((name) => /^hermes(-acp|-agent)?(\.(exe|cmd|bat))?$/i.test(name))
           .map((name) => path.join(bin, name)),
       ),
       Effect.catchIf(

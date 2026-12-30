@@ -56,7 +56,7 @@ const makeHarness = Effect.fn("VendorCliInstallation.test.makeHarness")(function
 
 // Every case runs a POSIX shell script.
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInstallation", () => {
-  it.live("does not let the Hermes installer reset a checkout missing its launcher", () =>
+  it.live("does not let the Hermes installer replace a checkout or launcher it did not make", () =>
     Effect.gen(function* () {
       const { fs, home, service, env, finished } = yield* makeHarness('touch "$HOME/script-ran"');
       const root = home + "/second account";
@@ -66,6 +66,11 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
         env: { ...env, HERMES_HOME: root },
       });
       assert.strictEqual((yield* finished("hermes", started.operationId)).phase, "failed");
+
+      yield* fs.makeDirectory(home + "/.local/bin", { recursive: true });
+      yield* fs.writeFileString(home + "/.local/bin/hermes-agent", "mine");
+      const overLauncher = yield* service.start({ driver: "hermes", env });
+      assert.strictEqual((yield* finished("hermes", overLauncher.operationId)).phase, "failed");
       assert.isFalse(yield* fs.exists(home + "/script-ran"));
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );

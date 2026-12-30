@@ -1480,7 +1480,7 @@ it.effect("keeps the macOS shortcut registered if the native helper exits before
     Effect.gen(function* () {
       const service = yield* DesktopSnapShot.make;
       const enabled = yield* service
-        .configure(enabledSettings())
+        .configure(enabledSettings({ snapShotShortcut: { kind: "both-shift-keys" } }))
         .pipe(Effect.forkScoped({ startImmediately: true }));
       const native = spawnedPollers.at(-1)!;
       assert.isTrue(native.command.endsWith("t3-mac-modifier-pair"));

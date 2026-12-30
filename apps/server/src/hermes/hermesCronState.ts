@@ -25,8 +25,15 @@ import {
   resolveProviderInstanceEnabled,
   type ServerSettings,
 } from "@t3tools/contracts/settings";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+
+import { resolveHermesLaunch } from "./hermesLaunch.ts";
 
 /** Failure text is shown inline in a panel row, so it is bounded on read. */
 const MAX_ERROR_TEXT_LENGTH = 400;
@@ -48,11 +55,55 @@ export function resolveHermesHome(
   homedir: string = NodeOS.homedir(),
 ): string {
   const configured = environment["HERMES_HOME"]?.trim();
-  if (!configured) return NodePath.join(homedir, ".hermes");
-  if (configured === "~") return homedir;
-  if (configured.startsWith("~/")) return NodePath.join(homedir, configured.slice(2));
-  return configured;
+  return configured ? expandHomePath(configured, homedir) : NodePath.join(homedir, ".hermes");
 }
+
+/**
+ * `~` for a Hermes instance. Python's `Path.home()` honours HOME
+ * (USERPROFILE on Windows), so an instance given its own home is followed there.
+ */
+export function hermesUserHome(
+  environment: NodeJS.ProcessEnv,
+  fallback: string = NodeOS.homedir(),
+): string {
+  return environment["HOME"]?.trim() || environment["USERPROFILE"]?.trim() || fallback;
+}
+
+/** Starts an instance's continuation key; its canonical home follows. */
+export const HERMES_HOME_KEY_PREFIX = "hermes:home:";
+
+/** One path for a home however it is spelled, so instances that share it are recognised. */
+export const canonicalHermesHome = Effect.fn("canonicalHermesHome")(function* (
+  environment: NodeJS.ProcessEnv,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const windows = (yield* HostProcess.Platform) === "win32";
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  const read = (name: string) =>
+    (windows
+      ? Object.entries(environment).findLast(([key]) => key.toUpperCase() === name)?.[1]
+      : environment[name]
+    )?.trim();
+  const configured = read("HERMES_HOME");
+  // Python ignores HOME on Windows, and Hermes keeps its default home in LOCALAPPDATA there.
+  const userHome = windows
+    ? read("USERPROFILE") || homeDirectory
+    : hermesUserHome(environment, homeDirectory);
+  const home = path.resolve(
+    windows && !configured
+      ? path.join(read("LOCALAPPDATA") || path.join(userHome, "AppData", "Local"), "hermes")
+      : resolveHermesHome({ HERMES_HOME: configured }, userHome),
+  );
+  // A home Hermes has not created yet must keep its name once it exists, also below a symlink.
+  const missing: Array<string> = [];
+  for (let existing = home; ; existing = path.dirname(existing)) {
+    const real = yield* fileSystem.realPath(existing).pipe(Effect.option);
+    if (Option.isSome(real)) return path.join(real.value, ...missing);
+    if (path.dirname(existing) === existing) return home;
+    missing.unshift(path.basename(existing));
+  }
+});
 
 /**
  * Resolves the Hermes home the same way the usage reader does — `HERMES_HOME`
@@ -77,7 +128,7 @@ export function resolveHermesCronPaths(
 const HERMES_DRIVER_KIND = ProviderDriverKind.make("hermes");
 const decodeHermesSettings = Schema.decodeUnknownOption(HermesSettings);
 
-/** The Hermes instance this environment runs: its config plus its own env overrides. */
+/** The Hermes instance this environment runs, as `resolveHermesLaunch` resolves it. */
 export interface EnabledHermesInstance {
   readonly instanceId: ProviderInstanceId;
   readonly settings: HermesSettings;
@@ -86,7 +137,8 @@ export interface EnabledHermesInstance {
 
 /**
  * The enabled Hermes instance (default slot first), or `null`, resolved like the provider registry.
- * Its `environment` matters: `HERMES_HOME` there redirects cron reads and CLI calls.
+ * Its `environment` matters: `HERMES_HOME` there redirects cron reads and CLI calls, and carries
+ * the instance's config folder.
  */
 export function resolveEnabledHermesInstance(
   settings: ServerSettings,
@@ -113,7 +165,8 @@ export function resolveEnabledHermesInstance(
   const [instanceId, instance] = enabled;
   const decoded = decodeHermesSettings(instance.config ?? {});
   if (Option.isNone(decoded)) return null;
-  return { instanceId, settings: decoded.value, environment: instance.environment };
+  const launch = resolveHermesLaunch(decoded.value, instance.environment);
+  return { instanceId, settings: launch.config, environment: launch.environment };
 }
 
 /** A job as it appears on disk, after normalisation but before contract encoding. */

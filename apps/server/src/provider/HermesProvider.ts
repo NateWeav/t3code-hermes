@@ -47,6 +47,7 @@ import {
   readHermesReasoningContext,
   type HermesReasoningContext,
 } from "../hermes/hermesReasoningOptions.ts";
+import { parseHermesModelSlug } from "../hermes/hermesReasoning.ts";
 import {
   HERMES_FAST_MODE_DESCRIPTOR,
   HERMES_FAST_MODE_OPTION_ID,
@@ -182,6 +183,8 @@ function buildHermesDiscoveredModelsFromSessionModelState(
     return [];
   }
   const seen = new Set<string>();
+  // A probe's fresh session starts on the model Hermes's own config names.
+  const defaultSlug = resolveHermesAcpBaseModelId(modelState.currentModelId);
   return modelState.availableModels
     .map((model): ServerProviderModel | undefined => {
       const slug = resolveHermesAcpBaseModelId(model.modelId);
@@ -193,6 +196,7 @@ function buildHermesDiscoveredModelsFromSessionModelState(
         slug,
         name: model.name.trim() || slug,
         isCustom: false,
+        ...(slug === defaultSlug ? { isDefault: true } : {}),
         capabilities: hermesModelSupportsFastMode(model)
           ? createModelCapabilities({ optionDescriptors: [HERMES_FAST_MODE_DESCRIPTOR] })
           : EMPTY_CAPABILITIES,
@@ -201,51 +205,42 @@ function buildHermesDiscoveredModelsFromSessionModelState(
     .filter((model): model is ServerProviderModel => model !== undefined);
 }
 
+const UPSTREAM_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  anthropic: "Anthropic",
+  copilot: "GitHub Copilot",
+  custom: "Custom endpoint",
+  deepseek: "DeepSeek",
+  gemini: "Gemini",
+  minimax: "MiniMax",
+  nous: "Nous Portal",
+  openai: "OpenAI",
+  "openai-codex": "OpenAI Codex",
+  openrouter: "OpenRouter",
+  xai: "xAI",
+  zai: "Z.AI",
+};
+
 /**
- * Upstream slugs are `provider/model`; the prefix is the upstream Hermes is
- * configured to talk to. Surfacing the distinct prefixes tells the user which
- * credentials Hermes actually resolved without reading `~/.hermes/.env`.
+ * The upstreams Hermes is configured to talk to, for the auth card. Its model ids are
+ * `provider:model`, or `custom:<name>:<model>` for an endpoint the user named, so they tell which
+ * credentials Hermes resolved without reading `~/.hermes/.env`.
  */
 function deriveConfiguredUpstreams(
   modelState: EffectAcpSchema.SessionModelState | null | undefined,
 ): ReadonlyArray<string> {
   const upstreams = new Set<string>();
-  for (const model of modelState?.availableModels ?? []) {
-    const slash = model.modelId.indexOf("/");
-    if (slash <= 0) {
-      continue;
-    }
-    const prefix = model.modelId.slice(0, slash).trim().toLowerCase();
-    if (prefix) {
-      upstreams.add(prefix);
-    }
+  for (const { modelId } of modelState?.availableModels ?? []) {
+    const provider = parseHermesModelSlug(modelId)?.provider;
+    // `auto` is Hermes's own routing of the configured model, not an account.
+    if (!provider || provider === "auto") continue;
+    upstreams.add(
+      provider.startsWith("custom:")
+        ? provider.slice("custom:".length)
+        : (UPSTREAM_DISPLAY_NAMES[provider] ??
+            provider.charAt(0).toUpperCase() + provider.slice(1)),
+    );
   }
-  return [...upstreams].sort();
-}
-
-const UPSTREAM_DISPLAY_NAMES: Readonly<Record<string, string>> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  openrouter: "OpenRouter",
-  google: "Google",
-  gemini: "Gemini",
-  deepseek: "DeepSeek",
-  groq: "Groq",
-  mistral: "Mistral",
-  nousresearch: "Nous Research",
-  ollama: "Ollama",
-  together: "Together",
-  xai: "xAI",
-};
-
-/** Render the upstreams Hermes reported as an auth card subtitle. */
-function formatUpstreamLabel(upstreams: ReadonlyArray<string>): string {
-  return upstreams
-    .map(
-      (upstream) =>
-        UPSTREAM_DISPLAY_NAMES[upstream] ?? upstream.charAt(0).toUpperCase() + upstream.slice(1),
-    )
-    .join(", ");
+  return [...upstreams].sort((left, right) => left.localeCompare(right));
 }
 
 interface HermesAcpDiscovery {
@@ -447,9 +442,7 @@ export const checkHermesProviderStatus = Effect.fn("checkHermesProviderStatus")(
           }),
       auth: {
         status: "authenticated",
-        ...(discovery.upstreams.length > 0
-          ? { label: formatUpstreamLabel(discovery.upstreams) }
-          : {}),
+        ...(discovery.upstreams.length > 0 ? { label: discovery.upstreams.join(", ") } : {}),
       },
     },
   });

@@ -16,6 +16,7 @@ const HOME_PATH_VARIABLES = new Set([
   "CLAUDE_CONFIG_DIR",
   "COPILOT_HOME",
   "GROK_HOME",
+  "HERMES_HOME",
 ]);
 
 export function expandHomeVariable(name: string, value: string, home: string): string {

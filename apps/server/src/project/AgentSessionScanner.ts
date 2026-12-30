@@ -46,6 +46,7 @@ import { repositoryPathFromRemoteUrl } from "@t3tools/source-control-core/server
 
 import * as ServerConfig from "../config.ts";
 import { resolveHermesHome } from "../hermes/hermesCronState.ts";
+import { hermesInstanceEnvironment } from "../hermes/hermesLaunch.ts";
 import {
   listHermesTerminalSessions,
   openHermesStateDb,
@@ -2384,7 +2385,9 @@ export const make = Effect.gen(function* () {
         let homePath: string;
         if (source === "pi" || source === "hermes") {
           const environment = yield* mergeProviderInstanceEnvironment(
-            instance.environment,
+            source === "hermes"
+              ? hermesInstanceEnvironment(instance, homeDir)
+              : instance.environment,
             hostEnvironment,
           ).pipe(Effect.provideService(HostProcess.HomeDirectory, homeDir));
           homePath =

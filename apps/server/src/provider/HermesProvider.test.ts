@@ -44,6 +44,8 @@ const writeFakeHermesAcpBinary = Effect.fn("writeFakeHermesAcpBinary")(function*
     readonly input?: { readonly hint: string };
   }>;
   readonly authMethodIds?: ReadonlyArray<string>;
+  /** The model Hermes's config names; the first listed one when absent. */
+  readonly currentModelId?: string;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -53,6 +55,7 @@ const writeFakeHermesAcpBinary = Effect.fn("writeFakeHermesAcpBinary")(function*
 const models = ${encodeJsonString(options.availableModels)};
 const commands = ${encodeJsonString(options.availableCommands ?? null)};
 const authMethods = ${encodeJsonString(options.authMethodIds?.map((id) => ({ id, name: id })) ?? [])};
+const currentModelId = ${encodeJsonString(options.currentModelId ?? options.availableModels[0]?.modelId ?? null)};
 if (process.argv[2] !== "acp") setInterval(() => {}, 60_000);
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let buffer = "";
@@ -86,7 +89,7 @@ if (process.argv[2] === "acp") process.stdin.on("data", (chunk) => {
           sessionId: "fake-session",
           models:
             models.length > 0
-              ? { currentModelId: models[0].modelId, availableModels: models }
+              ? { currentModelId, availableModels: models }
               : undefined,
         },
       });
@@ -190,17 +193,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 // it.live: these spawn a real child process and the probe's bounded wait for
 // Hermes's command advertisement uses the clock. Under it.effect's TestClock
 // that timer freezes and the probe never returns.
-it.live("reports authenticated with derived upstreams once ACP returns models", () =>
+it.live("reports the default model and the accounts Hermes has set up", () =>
   Effect.gen(function* () {
     const snapshot = yield* Effect.scoped(
       Effect.gen(function* () {
         const hermesPath = yield* writeFakeHermesAcpBinary({
           prefix: "t3code-hermes-auth-",
           availableModels: [
-            { modelId: "anthropic/claude-opus-4", name: "Claude Opus 4" },
-            { modelId: "openai/gpt-5", name: "GPT-5" },
-            { modelId: "anthropic/claude-sonnet-4", name: "Claude Sonnet 4" },
+            { modelId: "openrouter:anthropic/claude-opus-4", name: "Claude Opus 4" },
+            { modelId: "anthropic:claude-sonnet-4", name: "Claude Sonnet 4" },
+            { modelId: "custom:my-proxy:gpt-5", name: "GPT-5" },
           ],
+          currentModelId: "custom:my-proxy:gpt-5",
         });
         return yield* checkHermesProviderStatus(
           decodeHermesSettings({ enabled: true, binaryPath: hermesPath }),
@@ -213,12 +217,12 @@ it.live("reports authenticated with derived upstreams once ACP returns models", 
     expect(snapshot.reportsContextWindow).toBe(true);
     expect(snapshot.auth.status).toBe("authenticated");
     // Derived from model slug prefixes, never from ~/.hermes/.env.
-    expect(snapshot.auth.label).toBe("Anthropic, OpenAI");
+    expect(snapshot.auth.label).toBe("Anthropic, my-proxy, OpenRouter");
     expect(shouldRefreshHermesProviderOnInterval(snapshot)).toBe(false);
-    expect(snapshot.models.map((model) => model.slug)).toEqual([
-      "anthropic/claude-opus-4",
-      "openai/gpt-5",
-      "anthropic/claude-sonnet-4",
+    expect(snapshot.models.map((model) => [model.slug, model.isDefault === true])).toEqual([
+      ["openrouter:anthropic/claude-opus-4", false],
+      ["anthropic:claude-sonnet-4", false],
+      ["custom:my-proxy:gpt-5", true],
     ]);
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );

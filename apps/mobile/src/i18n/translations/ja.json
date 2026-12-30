@@ -7978,6 +7978,7 @@
   "3c7a5cdba2f0ac13": "実行するプログラムの名前またはフルパスです。",
   "04e7b762ed2c5c71": "Codex が設定、サインイン情報、セッションを保存する場所です。CODEX_HOME を設定します。",
   "742e4ad73b370b2e": "Claude が設定、サインイン情報、セッションを保存する場所です。CLAUDE_CONFIG_DIR を設定します。",
+  "fa9ae8ab5f0538ec": "Hermes が設定、サインイン情報、セッションを保存する場所です。HERMES_HOME を設定します。",
   "73cd3de8811baafb": "2 つ目のアカウント用の別のサインインです。",
   "a11d4aaba4b92904": "codex app-server に渡す追加の引数です。",
   "fd8cd77752d4afdb": "claude に渡す追加の引数です。",

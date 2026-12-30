@@ -1165,6 +1165,7 @@ export const make = Effect.gen(function* () {
     "COPILOT_HOME",
     "HOME",
     "USERPROFILE",
+    "LOCALAPPDATA",
     "PI_CODING_AGENT_DIR",
     "PI_CODING_AGENT_SESSION_DIR",
     "GROK_HOME",
@@ -1175,13 +1176,21 @@ export const make = Effect.gen(function* () {
     "MUSE_HOME",
   ]);
 
+  const readHostEnv = (name: string) =>
+    hostPlatform === "win32"
+      ? (Object.entries(hostEnvironment).findLast(([key]) => key.toUpperCase() === name)?.[1] ?? "")
+      : (hostEnvironment[name] ?? "");
+
   const persistedSummarySettings = (settings: ServerSettingsValue) => ({
     usageHistoryRetentionDays: settings.usageHistoryRetentionDays,
     usagePriceOverrides: settings.usagePriceOverrides,
     usageModelAliases: settings.usageModelAliases,
-    // Decides which Hermes profiles are read even when no instance configures it. Summaries saved
-    // without this field may count Hermes history the user denied, so they must not match.
-    inheritedHermesHome: hashCacheDiscriminator(hostEnvironment.HERMES_HOME ?? ""),
+    // Decides which Hermes homes and profiles are read when no instance configures it. Summaries
+    // saved without these fields may count denied Hermes history, so they must not match.
+    inheritedHermesHome: hashCacheDiscriminator(readHostEnv("HERMES_HOME")),
+    inheritedHermesUserHome: hashCacheDiscriminator(
+      ["HOME", "USERPROFILE", "LOCALAPPDATA"].map(readHostEnv).join("\0"),
+    ),
     providerInstances: Object.entries(settings.providerInstances)
       .map(([id, instance]) => {
         const instanceConfig =

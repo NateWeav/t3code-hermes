@@ -41,7 +41,10 @@ import {
   providerUpdateLock,
   withMachineLock,
 } from "../provider/providerMaintenanceCommandCoordinator.ts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import {
+  mergeProviderInstanceEnvironment,
+  withVendorCliInstallPath,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveEnabledHermesInstance, resolveHermesHome } from "./hermesCronState.ts";
@@ -253,7 +256,9 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         const instance =
           settings === null ? null : resolveEnabledHermesInstance(settings, instanceId);
         if (instance === null) return { availability: "providerDisabled" } as const;
-        const env = yield* mergeProviderInstanceEnvironment(instance.environment);
+        const env = yield* withVendorCliInstallPath(
+          yield* mergeProviderInstanceEnvironment(instance.environment),
+        );
         const binary = instance.settings.binaryPath || "hermes";
         const located = yield* locateHermesCheckout(binary, env);
         if (located.availability !== "ready") return located;

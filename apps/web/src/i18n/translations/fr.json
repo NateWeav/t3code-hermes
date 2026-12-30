@@ -9790,6 +9790,7 @@
   "3c7a5cdba2f0ac13": "Programme à exécuter : nom ou chemin complet.",
   "04e7b762ed2c5c71": "Où Codex conserve ses paramètres, sa connexion et ses sessions. Définit CODEX_HOME.",
   "742e4ad73b370b2e": "Où Claude conserve ses paramètres, sa connexion et ses sessions. Définit CLAUDE_CONFIG_DIR.",
+  "fa9ae8ab5f0538ec": "Où Hermes conserve ses paramètres, sa connexion et ses sessions. Définit HERMES_HOME.",
   "73cd3de8811baafb": "Connexion distincte pour un second compte.",
   "a11d4aaba4b92904": "Arguments supplémentaires pour codex app-server.",
   "fd8cd77752d4afdb": "Arguments supplémentaires pour claude.",

@@ -30,12 +30,16 @@ import { isMap, parseDocument } from "yaml";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as ServerConfig from "../../config.ts";
-import { resolveEnabledHermesInstance, resolveHermesHome } from "../../hermes/hermesCronState.ts";
+import {
+  hermesUserHome,
+  resolveEnabledHermesInstance,
+  resolveHermesHome,
+} from "../../hermes/hermesCronState.ts";
+import { hermesInstanceEnvironment } from "../../hermes/hermesLaunch.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { deriveProviderInstanceConfigMap } from "../../provider/ProviderInstanceRegistryHydration.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ServerSettingsService from "../../serverSettings.ts";
-import { hermesUserHome } from "./hermesHindsightConfig.ts";
 import {
   HindsightService,
   type HindsightConnection,
@@ -533,15 +537,17 @@ export const make = Effect.fn("HindsightAgentMemory.make")(function* (
         const otherHomes: Array<string> = [];
         for (const [instanceId, instance] of instances) {
           if (
-            instanceId !== hermes.instanceId &&
-            instance.driver === "hermes" &&
-            resolveProviderInstanceEnabled(instance) &&
-            hermesHomeOf(
-              yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
-            ) !== hermesHome
+            instanceId === hermes.instanceId ||
+            instance.driver !== "hermes" ||
+            !resolveProviderInstanceEnabled(instance)
           ) {
-            otherHomes.push(instanceId);
+            continue;
           }
+          const otherEnv = yield* mergeProviderInstanceEnvironment(
+            hermesInstanceEnvironment(instance, homeDir),
+            hostEnvironment,
+          );
+          if (hermesHomeOf(otherEnv) !== hermesHome) otherHomes.push(instanceId);
         }
         present.push({ target: "hermes", customHomeInstances: otherHomes, hermesHome });
       }

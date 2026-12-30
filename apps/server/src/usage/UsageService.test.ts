@@ -833,8 +833,13 @@ describe("UsageService", () => {
           await NodeFSP.symlink(NodePath.join(target, "state.db"), NodePath.join(link, "state.db"));
         }
       });
-      const hermes = (usageAccess: "allowed" | "denied", hermesHome?: string) => ({
+      const hermes = (
+        usageAccess: "allowed" | "denied",
+        hermesHome?: string | { readonly provider: SecretProviderId; readonly reference: string },
+        homePath = "",
+      ) => ({
         driver: ProviderDriverKind.make("hermes"),
+        config: { homePath },
         enabled: true,
         usageAccess,
         ...(hermesHome === undefined
@@ -843,14 +848,21 @@ describe("UsageService", () => {
       });
       const outputTokens = Effect.fnUntraced(function* (
         instances: Record<string, ReturnType<typeof hermes>>,
+        inheritedWindowsHome?: string,
       ) {
         const service = yield* UsageService.make.pipe(
           Effect.provide(
             layerService({
-              prefix: `usage-hermes-access-${Object.values(instances)
+              prefix: `usage-hermes-access-${inheritedWindowsHome ? "win-" : ""}${Object.values(
+                instances,
+              )
                 .map(({ usageAccess }) => usageAccess)
                 .join("-")}`,
               home,
+              ...(inheritedWindowsHome && {
+                platform: "win32",
+                environment: { HERMES_HOME: inheritedWindowsHome },
+              }),
               settings: {
                 ...settings,
                 providerInstances: { ...settings.providerInstances, ...instances },
@@ -862,17 +874,28 @@ describe("UsageService", () => {
       });
 
       assert.strictEqual(yield* outputTokens({ hermes: hermes("denied") }), 0);
+      assert.strictEqual(yield* outputTokens({ hermes: hermes("allowed") }, "~\\hermes-own"), 100);
+      assert.strictEqual(
+        yield* outputTokens(
+          { hermes: hermes("denied"), root: hermes("allowed", defaultHome) },
+          "~\\hermes/profiles/work",
+        ),
+        1,
+      );
       assert.strictEqual(
         yield* outputTokens({
           hermes: hermes("denied"),
-          own: hermes("allowed", ownHome),
+          own: hermes("allowed", defaultHome, ownHome),
           linked: hermes("allowed", NodePath.join(home, "hermes-link")),
           linkedDatabase: hermes("allowed", linkedDatabaseHome),
         }),
         100,
       );
       assert.strictEqual(
-        yield* outputTokens({ hermes: hermes("allowed"), work: hermes("denied", workHome) }),
+        yield* outputTokens({
+          hermes: hermes("allowed"),
+          work: hermes("denied", undefined, workHome),
+        }),
         1,
       );
       assert.strictEqual(
@@ -883,6 +906,126 @@ describe("UsageService", () => {
         yield* outputTokens({ hermes: hermes("allowed"), work: hermes("allowed", workHome) }),
         11,
       );
+      // The homes a wrong fallback would read: Hermes's defaults on POSIX and on Windows.
+      yield* writeHermesSession(NodePath.join(home, ".hermes"), "alice-session", 20);
+      yield* writeHermesSession(
+        NodePath.join(home, "AppData", "Local", "hermes"),
+        "windows-session",
+        40,
+      );
+      const secretHome = {
+        provider: SecretProviderId.make("personal"),
+        reference: "op://Private/Hermes/home",
+      };
+      assert.strictEqual(
+        yield* outputTokens({
+          hermes: hermes("allowed", undefined, defaultHome),
+          work: hermes("denied", secretHome),
+        }),
+        1,
+      );
+      assert.strictEqual(
+        yield* outputTokens({
+          hermes: hermes("denied"),
+          work: hermes("allowed", secretHome),
+        }),
+        0,
+      );
+      assert.strictEqual(
+        yield* outputTokens({
+          hermes: hermes("allowed", undefined, defaultHome),
+          other: hermes("denied", secretHome, ownHome),
+        }),
+        11,
+      );
+      const tildeWithSecretHome = yield* UsageService.make.pipe(
+        Effect.provide(
+          layerService({
+            prefix: "usage-hermes-access-tilde-secret-home",
+            home,
+            settings: {
+              ...settings,
+              providerInstances: {
+                ...settings.providerInstances,
+                [ProviderInstanceId.make("hermes")]: hermes("denied"),
+                [ProviderInstanceId.make("tilde")]: {
+                  driver: ProviderDriverKind.make("hermes"),
+                  config: { homePath: "" },
+                  enabled: true,
+                  usageAccess: "allowed",
+                  environment: [
+                    { name: "HERMES_HOME", value: "~/hermes-own", sensitive: false },
+                    { name: "HOME", value: secretHome, sensitive: false },
+                  ],
+                },
+              },
+            },
+          }),
+        ),
+      );
+      assert.strictEqual(totalOutputTokens(yield* tildeWithSecretHome.readSummary(WINDOW)), 100);
+      const windowsSecretUserProfile = yield* UsageService.make.pipe(
+        Effect.provide(
+          layerService({
+            prefix: "usage-hermes-access-win-userprofile-secret",
+            home,
+            platform: "win32",
+            environment: { HERMES_HOME: undefined, HOME: home },
+            settings: {
+              ...settings,
+              providerInstances: {
+                ...settings.providerInstances,
+                [ProviderInstanceId.make("hermes")]: hermes("denied"),
+                [ProviderInstanceId.make("work")]: {
+                  driver: ProviderDriverKind.make("hermes"),
+                  config: { homePath: "" },
+                  enabled: true,
+                  usageAccess: "allowed",
+                  environment: [{ name: "userprofile", value: secretHome, sensitive: false }],
+                },
+              },
+            },
+          }),
+        ),
+      );
+      assert.strictEqual(totalOutputTokens(yield* windowsSecretUserProfile.readSummary(WINDOW)), 0);
+
+      // A saved total must not outlive a swap of which account may be read.
+      yield* writeHermesSession(NodePath.join(home, "one", "hermes"), "one-session", 3);
+      const account = (usageAccess: "allowed" | "denied", folder: string) => ({
+        ...hermes(usageAccess),
+        environment: [
+          { name: "LOCALAPPDATA", value: NodePath.join(home, folder), sensitive: false },
+        ],
+      });
+      const allowing = (folder: string, deniedFolder: string) =>
+        UsageService.make.pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-hermes-access-win-swap",
+              home,
+              platform: "win32",
+              environment: { HERMES_HOME: undefined },
+              settings: {
+                ...settings,
+                providerInstances: {
+                  ...settings.providerInstances,
+                  [ProviderInstanceId.make("hermes")]: hermes("denied"),
+                  [ProviderInstanceId.make("first")]: account("allowed", folder),
+                  [ProviderInstanceId.make("second")]: account("denied", deniedFolder),
+                },
+              },
+            }),
+          ),
+        );
+      const before = yield* allowing("one", "two");
+      assert.strictEqual(totalOutputTokens(yield* before.readSummary(WINDOW)), 3);
+      yield* before.awaitPersisted;
+      const provisional = { ...WINDOW, provisional: true };
+      const same = yield* allowing("one", "two");
+      assert.strictEqual(totalOutputTokens(yield* same.readSummary(provisional)), 3);
+      const swapped = yield* allowing("two", "one");
+      assert.strictEqual(totalOutputTokens(yield* swapped.readSummary(provisional)), 0);
     }).pipe(Effect.scoped),
   );
 

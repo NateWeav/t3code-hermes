@@ -9,7 +9,6 @@ import {
 import type { HermesSettings } from "@t3tools/contracts/settings";
 import type { UsageSummary } from "@t3tools/contracts/usage";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageReader,
   ProviderUsageScan,
@@ -20,6 +19,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
+import { canonicalHermesHome } from "../hermes/hermesCronState.ts";
+import {
+  hasUnresolvedHermesHome,
+  hermesInstanceEnvironment,
+  resolveHermesLaunch,
+} from "../hermes/hermesLaunch.ts";
 import { readDirectoryVolumeId } from "./usageTranscriptReader.ts";
 
 interface HermesSessionRow {
@@ -175,55 +180,75 @@ export const hermesUsageReader: ProviderUsageReader<HermesSettings, HermesUsageR
     const path = yield* Path.Path;
     const hostEnvironment = yield* HostProcess.Environment;
     const homeDirectory = yield* HostProcess.HomeDirectory;
+    const windows = (yield* HostProcess.Platform) === "win32";
     const realPath = (target: string) =>
       fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => target));
-    const resolveHome = (environment: NodeJS.ProcessEnv) =>
-      realPath(
-        path.resolve(
-          expandHomePath(
-            environment["HERMES_HOME"]?.trim() || path.join(homeDirectory, ".hermes"),
-            homeDirectory,
-          ),
-        ),
-      );
 
     // Databases, not homes, are compared: a home can link to another home's state.db.
     const databaseOf = (home: string) => realPath(path.join(home, "state.db"));
 
-    const configuredHomes = new Set<string>();
-    for (const { environment } of instances) configuredHomes.add(yield* resolveHome(environment));
-    const databases = new Set<string>();
-    for (const home of configuredHomes) databases.add(yield* databaseOf(home));
-
-    // An allowed home's profiles are read with it, except one that is the home of an instance
-    // that is off or not allowed.
-    const allowedIds = new Set<string>(instances.map(({ instanceId }) => instanceId));
     const defaultId = defaultInstanceIdForDriver(HERMES_DRIVER_KIND);
-    const unreadDatabases = new Set<string>();
     const providerInstances: Readonly<Record<string, ProviderInstanceConfig>> = {
       [defaultId]: { driver: HERMES_DRIVER_KIND },
       ...settings.providerInstances,
     };
+
+    const configuredHomes = new Set<string>();
+    for (const { instanceId, config, environment } of instances) {
+      const rawInstance = providerInstances[instanceId];
+      if (
+        rawInstance !== undefined &&
+        hasUnresolvedHermesHome(
+          hermesInstanceEnvironment(rawInstance, homeDirectory),
+          hostEnvironment,
+          homeDirectory,
+          windows,
+        )
+      ) {
+        continue;
+      }
+      const folder =
+        config === undefined ? [] : resolveHermesLaunch(config, [], homeDirectory).environment;
+      configuredHomes.add(
+        yield* canonicalHermesHome(yield* mergeProviderInstanceEnvironment(folder, environment)),
+      );
+    }
+    const databases = new Set<string>();
+    for (const home of configuredHomes) databases.add(yield* databaseOf(home));
+
+    // An allowed home's profiles are read with it, except one that is the home of an instance
+    // that is off or not allowed. When such an instance keeps its home in a secret, we cannot tell
+    // which profile it owns, so profiles are left unread.
+    const allowedIds = new Set<string>(instances.map(({ instanceId }) => instanceId));
+    const unreadDatabases = new Set<string>();
+    let hasUnknownExcludedHome = false;
     for (const [id, instance] of Object.entries(providerInstances)) {
       if (instance.driver !== HERMES_DRIVER_KIND || allowedIds.has(id)) continue;
-      const home = yield* resolveHome(
-        yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
+      const instanceEnvironment = hermesInstanceEnvironment(instance, homeDirectory);
+      if (hasUnresolvedHermesHome(instanceEnvironment, hostEnvironment, homeDirectory, windows)) {
+        hasUnknownExcludedHome = true;
+        continue;
+      }
+      const home = yield* canonicalHermesHome(
+        yield* mergeProviderInstanceEnvironment(instanceEnvironment, hostEnvironment),
       );
       unreadDatabases.add(yield* databaseOf(home));
     }
 
-    for (const home of configuredHomes) {
-      const profilesDir = path.join(home, "profiles");
-      const profiles = yield* fileSystem
-        .readDirectory(profilesDir)
-        .pipe(Effect.orElseSucceed((): string[] => []));
-      for (const name of profiles.toSorted()) {
-        if (name.startsWith(".")) continue;
-        // A profile that never ran has no database. One that cannot be resolved cannot be checked.
-        const database = yield* fileSystem
-          .realPath(path.join(profilesDir, name, "state.db"))
-          .pipe(Effect.orElseSucceed(() => null));
-        if (database !== null && !unreadDatabases.has(database)) databases.add(database);
+    if (!hasUnknownExcludedHome) {
+      for (const home of configuredHomes) {
+        const profilesDir = path.join(home, "profiles");
+        const profiles = yield* fileSystem
+          .readDirectory(profilesDir)
+          .pipe(Effect.orElseSucceed((): string[] => []));
+        for (const name of profiles.toSorted()) {
+          if (name.startsWith(".")) continue;
+          // A profile that never ran has no database. One that cannot be resolved cannot be checked.
+          const database = yield* fileSystem
+            .realPath(path.join(profilesDir, name, "state.db"))
+            .pipe(Effect.orElseSucceed(() => null));
+          if (database !== null && !unreadDatabases.has(database)) databases.add(database);
+        }
       }
     }
 

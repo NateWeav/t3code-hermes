@@ -87,6 +87,7 @@ import {
   resolveCodexHomeLayout,
   withCodexSqliteHome,
 } from "../provider/Drivers/CodexHomeLayout.ts";
+import { hermesInstanceEnvironment } from "../hermes/hermesLaunch.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -2287,7 +2288,11 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     return yield* new TerminalProviderInstanceNotFoundError({ providerInstanceId });
   }
 
-  let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
+  const instanceEnvironment =
+    instance.driver === "hermes"
+      ? hermesInstanceEnvironment(instance, yield* HostProcess.HomeDirectory)
+      : instance.environment;
+  let resolved = yield* mergeProviderInstanceEnvironment(instanceEnvironment, input.env ?? {});
   let vendorCli = instance.driver === "antigravity" || instance.driver === "hermes";
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
@@ -2333,7 +2338,7 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     // Install folders follow the env Set up installed with (host plus instance), not the request's.
     resolved = yield* withVendorCliInstallPath(
       hasPath ? resolved : { ...Object.fromEntries(hostPath), ...resolved },
-      yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
+      yield* mergeProviderInstanceEnvironment(instanceEnvironment, hostEnvironment),
     );
   }
 

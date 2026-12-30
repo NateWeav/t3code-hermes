@@ -179,6 +179,11 @@ Models are discovered over ACP from Hermes's own configuration, so whatever prov
 credentials for are what appear in the picker. Until the first ACP handshake completes, the snapshot
 shows a single placeholder slug; a finished check without credentials lists no models.
 
+To use a second Hermes account, add another Hermes with **Add provider** and point its **Config
+folder** at that account's Hermes home, such as `~/.hermes-work`. The folder wins over a
+`HERMES_HOME` variable set on the same instance. Threads can switch between instances that use the
+same folder without a handoff.
+
 ## Hindsight memory (optional)
 
 If Hermes already uses [Hindsight](https://github.com/vectorize-io/hindsight), the Memory tab picks

@@ -7722,6 +7722,7 @@
   "3c7a5cdba2f0ac13": "Program att köra, som namn eller fullständig sökväg.",
   "04e7b762ed2c5c71": "Här sparar Codex sina inställningar, sin inloggning och sina sessioner. Anger CODEX_HOME.",
   "742e4ad73b370b2e": "Här sparar Claude sina inställningar, sin inloggning och sina sessioner. Anger CLAUDE_CONFIG_DIR.",
+  "fa9ae8ab5f0538ec": "Här sparar Hermes sina inställningar, sin inloggning och sina sessioner. Anger HERMES_HOME.",
   "73cd3de8811baafb": "Separat inloggning för ett andra konto.",
   "a11d4aaba4b92904": "Extra argument för codex app-server.",
   "fd8cd77752d4afdb": "Extra argument för claude.",

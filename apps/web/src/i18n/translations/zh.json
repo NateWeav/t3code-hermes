@@ -8774,6 +8774,7 @@
   "3c7a5cdba2f0ac13": "要运行的程序，可填写名称或完整路径。",
   "04e7b762ed2c5c71": "Codex 保存设置、登录信息和会话的位置。会设置 CODEX_HOME。",
   "742e4ad73b370b2e": "Claude 保存设置、登录信息和会话的位置。会设置 CLAUDE_CONFIG_DIR。",
+  "fa9ae8ab5f0538ec": "Hermes 保存设置、登录信息和会话的位置。会设置 HERMES_HOME。",
   "73cd3de8811baafb": "第二个账户的独立登录信息。",
   "a11d4aaba4b92904": "codex app-server 的额外参数。",
   "fd8cd77752d4afdb": "claude 的额外参数。",

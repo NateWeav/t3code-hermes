@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { vi } from "vite-plus/test";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
@@ -102,6 +103,61 @@ it.layer(testLayer)("HermesDriver", (it) => {
       });
       // `hermes update` migrates the config under HERMES_HOME, so it must target this instance's home.
       expect(capabilities.update?.env?.HERMES_HOME).toBe(hermesHome);
+    }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),
+      Effect.scoped,
+    ),
+  );
+
+  it.effect.skipIf(windowsHost)("runs a `~` command and shares threads by home", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { tempDir, launcher } = yield* makeHermesInstall({ gitCheckout: true });
+      const work = path.join(tempDir, "work");
+      const linked = path.join(tempDir, "linked");
+      yield* fs.makeDirectory(work);
+      yield* fs.symlink(work, linked);
+      const create = (instanceId: string, homePath: string, variable?: string, name?: string) =>
+        HermesDriver.create({
+          instanceId: ProviderInstanceId.make(instanceId),
+          displayName: undefined,
+          enabled: false,
+          environment:
+            variable === undefined
+              ? []
+              : [{ name: name ?? "HERMES_HOME", value: variable, sensitive: false }],
+          config: { ...HermesDriver.defaultConfig(), binaryPath: "~/bin/hermes", homePath },
+        }).pipe(Effect.provideService(HostProcess.HomeDirectory, tempDir));
+
+      const folder = yield* create("hermes-folder", "~/work", "/elsewhere");
+      const { update } = yield* folder.snapshot.resolveMaintenance();
+      expect(update?.executable).toBe(launcher);
+      // The config folder wins over the variable.
+      expect(update?.env?.HERMES_HOME).toBe(work);
+
+      const variable = yield* create("hermes-variable", "", "~/linked");
+      const { continuationKey } = folder.continuationIdentity;
+      expect(variable.continuationIdentity.continuationKey).toBe(continuationKey);
+      // An account can also be separated by the variable its default home is in.
+      vi.stubEnv("HERMES_HOME", undefined);
+      const separated = (name: string) =>
+        Effect.all([
+          create("hermes-first", "", path.join(tempDir, "one"), name),
+          create("hermes-second", "", path.join(tempDir, "two"), name),
+        ]).pipe(
+          Effect.map((accounts) =>
+            accounts.map((account) => account.continuationIdentity.continuationKey),
+          ),
+        );
+      const [byHome, byLocalAppData] = yield* Effect.all([
+        separated("HOME"),
+        separated("LOCALAPPDATA").pipe(Effect.provideService(HostProcess.Platform, "win32")),
+      ]).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
+      expect(new Set(byHome).size).toBe(2);
+      expect(byLocalAppData).toEqual(
+        ["one", "two"].map((folder) => `hermes:home:${path.join(tempDir, folder, "hermes")}`),
+      );
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),
       Effect.scoped,

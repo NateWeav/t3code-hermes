@@ -8,7 +8,7 @@ text, and in a message that steers a running turn. If a skill has the same name 
 `/` offers the command, so pick the skill with `$`.
 
 The menu lists the skills of the Hermes instance you selected, so instances with different
-`HERMES_HOME` folders offer different skills. It includes folders set in `skills.external_dirs` and
+**Config folder** settings offer different skills. It includes folders set in `skills.external_dirs` and
 `skills.create_dir`, and leaves out skills you turned off with `hermes skills`. The list is reused for
 up to five minutes. After that, typing in the composer picks up changes to the library, without a
 restart.

@@ -51,13 +51,20 @@ const environmentReader = (input: InstallHost) => (name: string) =>
     : input.env[name]
   )?.trim() || undefined;
 
-/** Hermes's own installer, which the user runs in a terminal, publishes `hermes` here. */
-function hermesInstallDirectory(input: InstallHost): string {
+/**
+ * Hermes's own installer, which the user runs in a terminal, publishes `hermes` here. On Windows a
+ * second account's own home has no CLI, so the default home follows it.
+ */
+function hermesInstallDirectories(input: InstallHost): ReadonlyArray<string> {
   const read = environmentReader(input);
-  if (input.platform !== "win32") return `${read("HOME") ?? input.home}/.local/bin`;
+  if (input.platform !== "win32") return [`${read("HOME") ?? input.home}/.local/bin`];
   const localAppData =
     read("LOCALAPPDATA") ?? `${read("USERPROFILE") ?? input.home}\\AppData\\Local`;
-  return `${read("HERMES_HOME") ?? `${localAppData}\\hermes`}\\bin`;
+  const hermesHome = read("HERMES_HOME");
+  return [
+    ...(hermesHome === undefined ? [] : [`${hermesHome}\\bin`]),
+    `${localAppData}\\hermes\\bin`,
+  ];
 }
 
 /**
@@ -86,7 +93,7 @@ export function vendorCliInstallDirectories(input: InstallHost): ReadonlyArray<s
   return [
     ...new Set([
       ...drivers.map((driver) => vendorCliInstallDirectory(driver, input)),
-      hermesInstallDirectory(input),
+      ...hermesInstallDirectories(input),
     ]),
   ];
 }

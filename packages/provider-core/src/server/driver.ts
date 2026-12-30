@@ -7,8 +7,9 @@ import type {
 } from "@t3tools/contracts/acpRegistry";
 import type {
   ProviderDriverKind,
-  ResolvedProviderInstanceEnvironment,
+  ProviderInstanceConfig,
   ProviderInstanceId,
+  ResolvedProviderInstanceEnvironment,
 } from "@t3tools/contracts/providerInstance";
 import type { ProviderConsumeResetCreditOutcome } from "@t3tools/contracts/providerUsageLimits";
 import type {
@@ -52,6 +53,8 @@ export interface ProviderInstance {
   readonly displayName: string | undefined;
   readonly accentColor?: string | undefined;
   readonly enabled: boolean;
+  /** The settings entry the registry created this from; saved settings can already be newer. */
+  readonly createdFrom?: ProviderInstanceConfig;
   readonly snapshot: ManagedServerProvider;
   readonly snapshotForCwd?: (
     cwd: string,

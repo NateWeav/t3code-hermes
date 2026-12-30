@@ -2460,6 +2460,13 @@ it.layer(
       config: { homePath: "/configured/claude" },
       expectedHome: "/configured/claude",
     },
+    {
+      name: "Hermes home",
+      driver: "hermes",
+      variable: "HERMES_HOME",
+      config: { homePath: "/configured/hermes" },
+      expectedHome: "/configured/hermes",
+    },
   ])("prefers $name over the instance environment", ({ driver, variable, config, expectedHome }) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -2473,6 +2480,25 @@ it.layer(
       });
 
       expect(environment.env[variable]).toBe(path.resolve(expectedHome));
+      if (driver === "hermes") {
+        const windowsEnv = yield* TerminalManager.resolveProviderInstanceTerminalEnvironment({
+          deriveProviderInstanceConfigMap,
+          serverSettings,
+          path,
+          rawProviderInstanceId: "configured_home",
+          env: undefined,
+        }).pipe(
+          Effect.provide(layerWithHostPlatform("win32")),
+          Effect.provideService(HostProcess.Environment, {
+            PATH: "C:\\Windows\\System32",
+            LOCALAPPDATA: "C:\\Users\\nate\\AppData\\Local",
+          }),
+        );
+        const pathEntries = windowsEnv.env.PATH?.split(";") ?? [];
+        expect(pathEntries).toContain(`${path.resolve(expectedHome)}\\bin`);
+        expect(pathEntries).toContain("C:\\Users\\nate\\AppData\\Local\\hermes\\bin");
+        expect(pathEntries.some((entry) => entry.includes(".environment-account"))).toBe(false);
+      }
     }).pipe(
       Effect.provide(
         ServerSettings.layerTest({

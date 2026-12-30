@@ -9981,6 +9981,7 @@
   "3c7a5cdba2f0ac13": "Auszuführendes Programm, als Name oder vollständiger Pfad.",
   "04e7b762ed2c5c71": "Hier speichert Codex Einstellungen, Anmeldung und Sitzungen. Setzt CODEX_HOME.",
   "742e4ad73b370b2e": "Hier speichert Claude Einstellungen, Anmeldung und Sitzungen. Setzt CLAUDE_CONFIG_DIR.",
+  "fa9ae8ab5f0538ec": "Hier speichert Hermes Einstellungen, Anmeldung und Sitzungen. Setzt HERMES_HOME.",
   "73cd3de8811baafb": "Eigene Anmeldung für ein zweites Konto.",
   "a11d4aaba4b92904": "Zusätzliche Argumente für codex app-server.",
   "fd8cd77752d4afdb": "Zusätzliche Argumente für claude.",

@@ -8627,5 +8627,6 @@
   "090873a9148d7a14": "Utilisez 48 caractères au maximum.",
   "e16b34af251301d1": "Un autre thème porte déjà ce nom.",
   "b1735c6043d3add0": ["Saisissez une couleur, par exemple ", ["example"], "."],
-  "3bc863e1b606f92e": "Coller le JSON"
+  "3bc863e1b606f92e": "Coller le JSON",
+  "529cdcb97a66d3ad": ["Exécute le programme d’installation de ", ["vendor"], ", ce qui prend quelques minutes. Sous Linux, il peut utiliser sudo, sans demander de mot de passe, pour ajouter une bibliothèque système manquante."]
 }

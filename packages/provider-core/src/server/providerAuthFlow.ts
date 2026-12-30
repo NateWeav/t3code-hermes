@@ -570,6 +570,7 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
   return controller;
 });
 
+/** Runs a CLI's own login in a PTY that the sign-in's client reads and answers, until it exits. */
 export const runAuthTerminal = Effect.fn("ProviderAuthFlow.runAuthTerminal")(function* (
   instanceId: ProviderInstanceId,
   pty: PtyAdapter.PtyAdapter["Service"],
@@ -577,13 +578,17 @@ export const runAuthTerminal = Effect.fn("ProviderAuthFlow.runAuthTerminal")(fun
   context: ProviderAuthFlowContext,
   describeExit: (output: string) => string,
 ) {
-  const failure = (operation: string, detail: string) =>
-    new ProviderSetupError({ instanceId, operation, detail });
+  const failure = (operation: string, detail: string, cause?: unknown) =>
+    new ProviderSetupError({ instanceId, operation, detail, cause });
   const exited = yield* Deferred.make<number>();
   const output = yield* Queue.sliding<string>(64);
   const process = yield* pty
     .spawn(input)
-    .pipe(Effect.mapError(() => failure("start", "Could not open the provider sign-in terminal.")));
+    .pipe(
+      Effect.mapError((cause) =>
+        failure("start", "Could not open the provider sign-in terminal.", cause),
+      ),
+    );
   // Kept in the callback so output that arrives just before exit is not lost to the reader.
   let printed = "";
   const detachData = process.onData((data) => {

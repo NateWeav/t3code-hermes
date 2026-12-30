@@ -12,7 +12,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { plaintextStorageQuestion } from "@t3tools/client-runtime/provider-sign-in";
-import { vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
+import { asksBeforeInstall, vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
 import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import {
   isVendorCliInstallDriver,
@@ -326,7 +326,11 @@ export function useWelcomeSetup({
   };
 
   // Turns the agent on and installs it. The step list shows how far it got.
-  const prepare = async (instanceId: ProviderInstanceId, signal: AbortSignal) => {
+  const prepare = async (
+    instanceId: ProviderInstanceId,
+    signal: AbortSignal,
+    installConfirmed: boolean,
+  ) => {
     let snapshot = await waitFor(instanceId, ({ step }) => step !== "wait", signal);
     // Each pass takes one step; a step the status does not move past in time ends the run.
     for (let pass = 0; snapshot !== null && pass < 4; pass += 1) {
@@ -334,6 +338,7 @@ export function useWelcomeSetup({
       if (step === "turnOn") {
         if (!(await turnOn(provider))) return;
       } else if (step === "install") {
+        if (!installConfirmed && asksBeforeInstall(provider)) return;
         // The server picks an install stream when it is subscribed, and Set up can have moved
         // Codex from its ChatGPT account installer to the CLI's since then.
         appAtomRegistry.refresh(installAtom(instanceId));
@@ -351,12 +356,12 @@ export function useWelcomeSetup({
     }
   };
 
-  const runPrepare = (instanceId: ProviderInstanceId) => {
+  const runPrepare = (instanceId: ProviderInstanceId, installConfirmed = false) => {
     if (controllersRef.current.has(instanceId)) return;
     const controller = new AbortController();
     controllersRef.current.set(instanceId, controller);
     setPreparing((current) => withId(current, instanceId, true));
-    void prepare(instanceId, controller.signal)
+    void prepare(instanceId, controller.signal, installConfirmed)
       .catch(() => undefined)
       .then(() => {
         if (controllersRef.current.get(instanceId) === controller) {
@@ -376,8 +381,8 @@ export function useWelcomeSetup({
     for (const id of instanceIds) runPrepare(id);
   };
 
-  /** Tries the install again after it failed or stopped. */
-  const retryInstall = (instanceId: ProviderInstanceId) => runPrepare(instanceId);
+  /** Installs from the step's own button: the first time where it asks, or again after it stopped. */
+  const retryInstall = (instanceId: ProviderInstanceId) => runPrepare(instanceId, true);
 
   const startSignIn = async (provider: ServerProvider, methodId: string | undefined) => {
     const instanceId = provider.instanceId;

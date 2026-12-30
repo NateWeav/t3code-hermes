@@ -13365,5 +13365,8 @@
   "b6a3887f9f88accc": ["Misto · conectado em ", ["count"], " de ", ["total"]],
   "48f84d1e9a268072": ["Misto · conectado em ", ["count"], " de ", ["total"]],
   "e093287cf174e3bb": "Sem permissão para alterar",
-  "2b2a670d42a82cb0": "Desativado"
+  "2b2a670d42a82cb0": "Desativado",
+  "1f15e9a2e3f8a5e6": "Instale e entre. Leva alguns minutos.",
+  "eac20a86d2d06f59": "Usar um terminal",
+  "529cdcb97a66d3ad": ["Executa o instalador da ", ["vendor"], ", o que leva alguns minutos. No Linux, ele pode usar sudo, sem pedir senha, para adicionar uma biblioteca do sistema ausente."]
 }

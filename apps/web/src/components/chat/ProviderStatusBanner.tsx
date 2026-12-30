@@ -1,5 +1,6 @@
 import { hermesPatchAdvisoryKey } from "@t3tools/client-runtime/state/hermes-patches";
 import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
+import { asksBeforeInstall } from "@t3tools/client-runtime/provider-install";
 import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -242,7 +243,9 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
                 {setup === "install"
                   ? setsUpInTerminal(status) && !status.setup?.canInstall
                     ? gt`Install it in a terminal and sign in. It takes a few minutes.`
-                    : gt`Install it and sign in. It takes about a minute.`
+                    : asksBeforeInstall(status)
+                      ? gt`Install it and sign in. It takes a few minutes.`
+                      : gt`Install it and sign in. It takes about a minute.`
                   : gt`Sign in to use it here.`}
               </span>
               <Button size="xs" onClick={openSetup}>

@@ -8607,5 +8607,6 @@
   "090873a9148d7a14": "Usa 48 caracteres o menos.",
   "e16b34af251301d1": "Otro tema ya tiene este nombre.",
   "b1735c6043d3add0": ["Introduce un color como ", ["example"], "."],
-  "3bc863e1b606f92e": "Pegar JSON"
+  "3bc863e1b606f92e": "Pegar JSON",
+  "529cdcb97a66d3ad": ["Ejecuta el instalador de ", ["vendor"], ", que tarda unos minutos. En Linux puede usar sudo, sin pedir contraseña, para añadir una biblioteca del sistema que falte."]
 }

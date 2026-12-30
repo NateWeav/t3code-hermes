@@ -70,6 +70,32 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.live("retries a Hermes install over the checkout its own stopped installer left", () =>
+    Effect.gen(function* () {
+      const { service, env, finished } = yield* makeHarness(
+        `if [ ! -e "$HOME/.hermes/hermes-agent" ]; then
+  mkdir -p "$HOME/.hermes/hermes-agent/.git"
+  touch "$HOME/.hermes/config.yaml"
+  exit 1
+fi
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/hermes" <<'EOF'
+#!/bin/sh
+[ "$*" = "acp --version" ] && echo 1.1.0
+EOF
+chmod +x "$HOME/.local/bin/hermes"
+`,
+      );
+      const first = yield* service.start({ driver: "hermes", env });
+      assert.strictEqual((yield* finished("hermes", first.operationId)).phase, "failed");
+      const second = yield* service.start({ driver: "hermes", env });
+      assert.deepInclude(yield* finished("hermes", second.operationId), {
+        phase: "succeeded",
+        installedVersion: "1.1.0",
+      });
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.live("runs the vendor script and finds the CLI it put in ~/.local/bin", () =>
     Effect.gen(function* () {
       const { home, service, env } = yield* makeHarness(

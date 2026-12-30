@@ -184,8 +184,12 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       ...(cause === undefined ? {} : { cause }),
     });
 
+  // Checkouts an install started here left unfinished, so a retry can go on from them.
+  const unfinishedHermesCheckouts = new Set<string>();
+
   // The Hermes installer can stash changes and reset a checkout, even in non-interactive mode.
   // A failed version probe is never permission to repair or replace an existing installation.
+  // Returns the checkout the installer will make.
   const guardHermesInstall = Effect.fn("VendorCliInstallation.guardHermesInstall")(function* (
     env: NodeJS.ProcessEnv,
   ) {
@@ -200,7 +204,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       failure(
         "hermes",
         "install",
-        "Check the existing Hermes installation and config folder, or install manually.",
+        "Hermes files are already on this computer, so T3 Code left them alone. Repair or install Hermes in a terminal.",
       );
     if (
       !path.isAbsolute(root) ||
@@ -210,6 +214,8 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       env.HERMES_RUNTIME_DIR
     )
       return yield* manual();
+    const checkout = path.join(root, "hermes-agent");
+    if (unfinishedHermesCheckouts.has(checkout)) return checkout;
     const entries = (dir: string) =>
       fileSystem
         .readDirectory(dir)
@@ -228,6 +234,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       (yield* entries(bin)).some((name) => /^hermes(-acp)?(\.(exe|cmd|bat))?$/i.test(name))
     )
       return yield* manual();
+    return checkout;
   });
 
   /** Default check: the CLI resolves by name on the instance's PATH and prints a version. */
@@ -361,8 +368,9 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           if (input.fallback) fallbackSeen = yield* input.fallback.state;
           yield* update(patch);
         });
-        const succeed = (executable: VendorCliExecutable) =>
-          settle({
+        const succeed = (executable: VendorCliExecutable) => {
+          if (driver === "hermes") unfinishedHermesCheckouts.clear();
+          return settle({
             phase: "succeeded",
             source: "local",
             executablePath: executable.executablePath,
@@ -370,6 +378,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
             version: executable.version,
             message: null,
           });
+        };
         const next: ProviderInstallState = {
           ...idle(driver),
           operationId,
@@ -436,9 +445,21 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
         const run = Effect.gen(function* () {
           const existing = yield* verify.pipe(Effect.option);
           if (Option.isSome(existing)) return yield* succeed(existing.value);
-          if (driver === "hermes") yield* guardHermesInstall(input.env);
+          const checkout = driver === "hermes" ? yield* guardHermesInstall(input.env) : undefined;
           yield* update({ phase: "downloading", message: `Running the ${name} installer.` });
-          const script = yield* runScript(driver, input.env).pipe(Effect.result);
+          const script = yield* runScript(driver, input.env).pipe(
+            Effect.ensuring(
+              checkout === undefined
+                ? Effect.void
+                : fileSystem.exists(checkout).pipe(
+                    Effect.map((left) => {
+                      if (left) unfinishedHermesCheckouts.add(checkout);
+                    }),
+                    Effect.ignore,
+                  ),
+            ),
+            Effect.result,
+          );
           const scriptFailure =
             script._tag === "Failure"
               ? script.failure

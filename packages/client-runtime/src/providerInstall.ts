@@ -59,6 +59,13 @@ const VENDORS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Hermes's installer takes minutes and may call sudo for a missing system library, so it starts
+ * only from a button that has said so.
+ */
+export const asksBeforeInstall = (provider: Pick<ServerProvider, "driver">): boolean =>
+  provider.driver === "hermes";
+
+/**
  * Said before an install that runs the vendor's own script, which works outside T3 Code's folder.
  * Null where T3 Code downloads a copy of its own: Codex for a ChatGPT account, and an Antigravity
  * runtime that is already there or goes next to an installed CLI.
@@ -74,7 +81,9 @@ export function vendorInstallerNote(
     provider.runtimePaths !== undefined ||
     installation?.canRemove === true
     ? null
-    : msg`Runs ${{ vendor }}'s installer, which may also change your shell profile.`;
+    : asksBeforeInstall(provider)
+      ? msg`Runs ${{ vendor }}'s installer, which takes a few minutes. On Linux it may use sudo, without asking for a password, to add a missing system library.`
+      : msg`Runs ${{ vendor }}'s installer, which may also change your shell profile.`;
 }
 
 export type ProviderInstallStep =

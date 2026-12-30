@@ -1,6 +1,7 @@
 /**
  * The vendors' own install scripts for the CLIs T3 Code can set up on first run. The server runs
- * these and the clients show them, so both read this one table. Hermes can request system dependencies.
+ * these and the clients show them, so both read this one table. None needs Node, and only Hermes's
+ * may call sudo, never with a password prompt.
  */
 const VENDOR_CLI_INSTALL_COMMANDS = {
   claudeAgent: {
@@ -21,8 +22,10 @@ const VENDOR_CLI_INSTALL_COMMANDS = {
   },
   hermes: {
     binary: "hermes",
+    // Hermes edits the login shell's startup files. Pointing it at ones that cannot exist leaves the
+    // user's alone; it warns and carries on.
     posix:
-      'script=$(curl -fsSL https://hermesagent.com/install.sh) && bash -c "$script" -- --non-interactive --skip-browser --skip-computer-use',
+      'script=$(curl -fsSL https://hermesagent.com/install.sh) && printf "%s\\n" "$script" | SHELL=zsh ZDOTDIR=/dev/null bash -s -- --non-interactive --skip-browser --skip-computer-use',
     windows:
       "& ([scriptblock]::Create((irm https://hermesagent.com/install.ps1))) -NonInteractive -SkipBrowser -SkipComputerUse",
   },

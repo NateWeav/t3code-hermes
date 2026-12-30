@@ -12877,5 +12877,8 @@
   "b6a3887f9f88accc": ["Mixed · connected on ", ["count"], " of ", ["total"]],
   "48f84d1e9a268072": ["Mixed · signed in on ", ["count"], " of ", ["total"]],
   "e093287cf174e3bb": "No permission to change it",
-  "2b2a670d42a82cb0": "Turned off"
+  "2b2a670d42a82cb0": "Turned off",
+  "1f15e9a2e3f8a5e6": "Install it and sign in. It takes a few minutes.",
+  "eac20a86d2d06f59": "Use a terminal",
+  "529cdcb97a66d3ad": ["Runs ", ["vendor"], "'s installer, which takes a few minutes. On Linux it may use sudo, without asking for a password, to add a missing system library."]
 }

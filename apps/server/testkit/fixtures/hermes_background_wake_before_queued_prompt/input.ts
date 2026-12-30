@@ -16,7 +16,7 @@ export const HERMES_BACKGROUND_WAKE_BEFORE_QUEUED_PROMPT_LAUNCH_PROMPT = [
 // The sleep keeps the stop turn open until B's stop notification is queued behind it, as Claude's
 // arrives during its stop turn, so the gateway runs that wake ahead of the resume prompt.
 export const HERMES_BACKGROUND_WAKE_BEFORE_QUEUED_PROMPT_STOP_PROMPT =
-  'Stop Agent B now: call delegate_task with action "stop" and Agent B\'s subagent_id from its launch result. Then run this exact command with the terminal tool: sleep 12. Then reply with exactly: B_STOPPED';
+  "Stop Agent B now: call delegate_task with action \"stop\" and Agent B's subagent_id from its launch result. Then run this exact command with the terminal tool: sleep 12. Then reply with exactly: B_STOPPED. If a later turn is started by Agent B's stop notification, reply with exactly: STOP_WAKE_ACK and stop.";
 
 // `continue` resumes a finished child; it comes with the delegation patch that adds it.
 export const HERMES_BACKGROUND_WAKE_BEFORE_QUEUED_PROMPT_RESUME_PROMPT = [

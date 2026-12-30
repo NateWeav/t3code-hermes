@@ -2,6 +2,7 @@ import { assert } from "@effect/vitest";
 import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
+import { assertHermesStopWake } from "../hermes_background_subagent_lifecycle/output.ts";
 
 function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
@@ -12,9 +13,10 @@ function field(value: unknown, key: string): unknown {
  * `_meta.hermes.unprompted`, all of it ahead of the prompt's own unstamped reply.
  */
 export function assertHermesBackgroundWakeBeforeQueuedPromptDetails(
-  _result: OrchestratorV2ScenarioResult,
+  result: OrchestratorV2ScenarioResult,
   transcript: ProviderReplayTranscript,
 ) {
+  assertHermesStopWake(result, transcript.scenario);
   const { entries } = transcript;
   const resumeIndex = entries.findIndex(
     (entry) =>

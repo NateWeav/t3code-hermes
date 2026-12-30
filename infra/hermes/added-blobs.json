@@ -5,6 +5,7 @@
   "acp_adapter/gateway_compaction.py": ["9d40a41617"],
   "acp_adapter/gateway_delegation.py": ["32e33a80e8", "601f8bf533", "d7550f0ab6", "f9f7c614c3"],
   "acp_adapter/gateway_failure.py": ["a5610e8c2c"],
+  "acp_adapter/gateway_notices.py": ["24e6e18750"],
   "acp_adapter/gateway_subagent_stop.py": ["53cc8adcd0"],
   "acp_adapter/terminal_output.py": ["bae45a4086"],
   "agent/model_metadata_probe_memo.py": ["3eac408d5f", "af3fbfbf8c", "f84fbbd2bd"],
@@ -68,6 +69,7 @@
     "8c28937d30"
   ],
   "tests/acp_adapter/test_gateway_model_picker_reuse.py": ["f8787b3fbe"],
+  "tests/acp_adapter/test_gateway_reply_text.py": ["7022cd03bb"],
   "tests/acp_adapter/test_gateway_ssh_workspace.py": ["78c04fa603", "aebb0ecba5"],
   "tests/acp_adapter/test_gateway_subagent_approvals.py": ["d3028225db"],
   "tests/acp_adapter/test_gateway_subagent_stop.py": ["8aa3e03e52"],

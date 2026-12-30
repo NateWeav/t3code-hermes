@@ -5,6 +5,7 @@
  *
  * @module state/hermesPatches
  */
+import { hermesPatchPermissions } from "@t3tools/client-runtime/state/hermes-stores";
 import { mSource } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
@@ -17,11 +18,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  HermesPatchesSnapshot,
-  HermesPatchId,
-  HermesPatchState,
-} from "@t3tools/contracts/hermesPatches";
+import type { HermesPatchesSnapshot, HermesPatchId } from "@t3tools/contracts/hermesPatches";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -225,20 +222,15 @@ function reportApplyAll(
   }
 }
 
+const patchPermissionsAtom = Atom.family((environmentId: EnvironmentId | null) =>
+  Atom.make((get) => hermesPatchPermissions(get, serverEnvironment, environmentId)),
+);
+
 export function useHermesPatches(environmentId: EnvironmentId | null) {
   const query = useEnvironmentQuery(environmentId === null ? null : patchesQuery(environmentId));
   const actions = useHermesPatchActions();
   const work = useAtomValue(environmentId === null ? IDLE_WORK_ATOM : patchWorkAtom(environmentId));
-  const allowed = {
-    apply: useAtomValue(serverEnvironment.hermesPatchApply.permissionAtom(environmentId)),
-    remove: useAtomValue(serverEnvironment.hermesPatchRevert.permissionAtom(environmentId)),
-    updateHermes: useAtomValue(
-      serverEnvironment.hermesPatchUpdateHermes.permissionAtom(environmentId),
-    ),
-    restartGateway: useAtomValue(
-      serverEnvironment.hermesGatewayRestart.permissionAtom(environmentId),
-    ),
-  };
+  const allowed = useAtomValue(patchPermissionsAtom(environmentId));
 
   const change = async (patchId: HermesPatchId, direction: "apply" | "remove") => {
     if (environmentId === null) return;
@@ -298,6 +290,7 @@ export interface HermesPatchesOnDevice {
   readonly isPending: boolean;
   readonly error: string | null;
   readonly work: HermesPatchWork;
+  readonly allowed: ReturnType<typeof hermesPatchPermissions>;
 }
 
 // Keyed by the id list, like usage's per-window atoms, so every device is read in one subscription.
@@ -315,6 +308,7 @@ const patchesEverywhereAtom = Atom.family((environmentIdsKey: string) =>
             ? formatEnvironmentQueryError(result.cause, mSource)
             : null,
         work: get(patchWorkAtom(environmentId)),
+        allowed: get(patchPermissionsAtom(environmentId)),
       };
     }),
   ).pipe(Atom.withLabel(`web-hermes-patches-everywhere:${environmentIdsKey}`)),
@@ -324,10 +318,11 @@ const patchesEverywhereAtom = Atom.family((environmentIdsKey: string) =>
 export function hermesPatchTargets(
   devices: ReadonlyArray<HermesPatchesOnDevice>,
   patchId: HermesPatchId,
-  from: HermesPatchState,
+  from: "notApplied" | "applied",
 ): ReadonlyArray<HermesPatchesOnDevice> {
   return devices.filter(
     (device) =>
+      (from === "notApplied" ? device.allowed.apply : device.allowed.remove) &&
       device.snapshot?.availability === "ready" &&
       device.snapshot.patches.some((patch) => patch.id === patchId && patch.state === from),
   );
@@ -343,6 +338,13 @@ export function useHermesPatchesEverywhere(
 ) {
   const devices = useAtomValue(patchesEverywhereAtom(JSON.stringify(environmentIds)));
   const actions = useHermesPatchActions();
+
+  const applyAllTargets = devices.filter(
+    (device) =>
+      device.allowed.apply &&
+      device.snapshot?.availability === "ready" &&
+      device.snapshot.patches.some((patch) => patch.state === "notApplied"),
+  );
 
   const changeEverywhere = async (patchId: HermesPatchId, direction: "apply" | "remove") => {
     const targets = hermesPatchTargets(
@@ -383,6 +385,9 @@ export function useHermesPatchesEverywhere(
 
   return {
     devices,
+    canApplyAll:
+      applyAllTargets.length > 0 &&
+      !applyAllTargets.some(({ work }) => isHermesPatchWorkBusy(work)),
     refresh: () => {
       for (const environmentId of environmentIds) actions.refresh(environmentId);
     },
@@ -390,7 +395,7 @@ export function useHermesPatchesEverywhere(
     remove: (patchId: HermesPatchId) => void changeEverywhere(patchId, "remove"),
     applyAll: () =>
       void Promise.all(
-        environmentIds.map(async (environmentId) => ({
+        applyAllTargets.map(async ({ environmentId }) => ({
           outcome: await actions.applyAll(environmentId),
           where: labelOf(environmentId),
         })),

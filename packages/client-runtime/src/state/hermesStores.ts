@@ -230,19 +230,32 @@ export interface HermesPatchesPage extends HermesPatchWork {
   readonly allowed: Allowed<"apply" | "remove" | "updateHermes" | "restartGateway">;
 }
 
+type HermesPatchCommands =
+  | "hermesPatchApply"
+  | "hermesPatchRevert"
+  | "hermesPatchUpdateHermes"
+  | "hermesGatewayRestart";
+
+export function hermesPatchPermissions(
+  get: Atom.AtomContext,
+  server: ServerAtoms<HermesPatchCommands>,
+  environmentId: EnvironmentId | null,
+) {
+  return {
+    apply: get(server.hermesPatchApply.permissionAtom(environmentId)),
+    remove: get(server.hermesPatchRevert.permissionAtom(environmentId)),
+    updateHermes: get(server.hermesPatchUpdateHermes.permissionAtom(environmentId)),
+    restartGateway: get(server.hermesGatewayRestart.permissionAtom(environmentId)),
+  };
+}
+
 /**
  * Every action resolves to null on success, or the reason to show when it failed. The checkout is
  * the source of truth, so each one reads it again however it ended.
  */
 export function createHermesPatchesStore(
   registry: AtomRegistry.AtomRegistry,
-  server: ServerAtoms<
-    | "hermesPatches"
-    | "hermesPatchApply"
-    | "hermesPatchRevert"
-    | "hermesPatchUpdateHermes"
-    | "hermesGatewayRestart"
-  >,
+  server: ServerAtoms<"hermesPatches" | HermesPatchCommands>,
   environmentId: EnvironmentId,
 ) {
   const queryAtom = server.hermesPatches({ environmentId, input: {} });
@@ -258,12 +271,7 @@ export function createHermesPatchesStore(
       failure: snapshot === null && result._tag === "Failure" ? result.cause : null,
       busy: work.changingPatchId !== null || work.applyingAll || work.updating,
       restarting: snapshot?.gateway?.state === "restarting",
-      allowed: {
-        apply: get(server.hermesPatchApply.permissionAtom(environmentId)),
-        remove: get(server.hermesPatchRevert.permissionAtom(environmentId)),
-        updateHermes: get(server.hermesPatchUpdateHermes.permissionAtom(environmentId)),
-        restartGateway: get(server.hermesGatewayRestart.permissionAtom(environmentId)),
-      },
+      allowed: hermesPatchPermissions(get, server, environmentId),
     };
   }).pipe(Atom.withLabel("hermes-patches:page"));
 

@@ -16,7 +16,7 @@ import {
   type HindsightHandoffMachine,
   type HindsightSharedWrite,
 } from "@t3tools/client-runtime/state/hindsight";
-import { resolveRemoteOperateAccess } from "@t3tools/client-runtime/provider-instance-settings";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HindsightAgentMemoryState } from "@t3tools/contracts/hindsight";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
@@ -30,7 +30,7 @@ import { useContext, useState } from "react";
 import { cn } from "../../lib/utils";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
-import { environmentSession } from "../../state/session";
+import { environmentSession, sessionHasScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Button } from "../ui/button";
@@ -50,6 +50,7 @@ interface Machine extends HindsightHandoffMachine {
   /** Its connection is being read again; until then its server may be stale. */
   readonly refreshing: boolean;
   readonly writable: boolean;
+  readonly canApply: boolean;
   readonly saved: HindsightSettings;
   /** Null until the machine has said whether it resolves a server. */
   readonly hasServer: boolean | null;
@@ -84,7 +85,8 @@ function machineStatus(machine: Machine): {
   readonly text: string;
   readonly tone: Machine["summary"]["tone"];
 } {
-  if (!machine.writable) return { text: "No access from this device", tone: "idle" };
+  if (!machine.writable && !machine.canApply)
+    return { text: "No access from this device", tone: "idle" };
   if (machine.unsupported) return { text: "Update T3 Code on this machine", tone: "attention" };
   const { summary } = machine;
   if (summary.label !== null) {
@@ -109,12 +111,6 @@ export function HindsightAgentMemorySettings() {
       connected.map((environment) => {
         const { environmentId } = environment;
         const sessionResult = get(environmentSession.sessionStateAtom(environmentId));
-        const access = {
-          session: Option.getOrNull(AsyncResult.value(sessionResult)),
-          isPending: sessionResult.waiting,
-          hasError: sessionResult._tag === "Failure",
-        };
-        const operate = resolveRemoteOperateAccess(access);
         const saved =
           get(serverEnvironment.settingsValueAtom(environmentId))?.integrations.hindsight ??
           environment.serverConfig!.settings.integrations.hindsight;
@@ -127,7 +123,8 @@ export function HindsightAgentMemorySettings() {
         const connection = banks?.connection;
         return {
           environment,
-          writable: operate === "granted",
+          writable: sessionHasScope(sessionResult, AuthSettingsWriteScope),
+          canApply: get(serverEnvironment.applyHindsightAgentMemory.permissionAtom(environmentId)),
           saved,
           enabled: saved.agentMemory,
           refreshing: banksResult.waiting,
@@ -244,9 +241,6 @@ export function HindsightAgentMemorySettings() {
           <ul className="mt-3 flex flex-col gap-1.5 text-xs">
             {machines.map((machine) => {
               const status = machineStatus(machine);
-              // Also while switched off: cleanup that failed is retried the same way.
-              const canRetry =
-                machine.writable && !machine.unsupported && machine.summary.retryable;
               return (
                 <li
                   key={machine.environment.environmentId}
@@ -262,12 +256,12 @@ export function HindsightAgentMemorySettings() {
                     {machine.environment.label}
                   </span>
                   <span className="min-w-0 truncate text-muted-foreground">{status.text}</span>
-                  {canRetry ? (
+                  {machine.summary.retryable ? (
                     <Button
                       size="sm"
                       variant="ghost"
                       className="ml-auto"
-                      disabled={busy}
+                      disabled={busy || !machine.canApply}
                       onClick={() => retry(machine.environment.environmentId)}
                     >
                       <RefreshCwIcon />

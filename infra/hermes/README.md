@@ -379,7 +379,8 @@ from `_show_reasoning_for_source`, where upstream moved it; that check now also 
 deltas when reasoning shows, so without the patch an ACP session with `show_reasoning` on would also
 stop streaming its answer. Its `da9c2bd62f` version (`main`, 2026-11-18) is the same, after upstream
 renamed the store refusal that check caught. Its `e6b00677ca` version (`main`, 2026-12-26) is that same
-text, still correct there. Its `bf905263d8` version (`main`, 2026-12-28) is the same, beside a constant upstream added above that check (`559dd3bcf4`). Restart the Hermes gateway after applying it. Run
+text, still correct there. Its `bf905263d8` version (`main`, 2026-12-28) is the same, beside a constant upstream added above that check (`559dd3bcf4`). Its `2ffd0f13a1` version (`main`,
+2026-12-30) is the same, above the public pull request check upstream added there (`fb9a6a2bb2`). Restart the Hermes gateway after applying it. Run
 the patch's `tests/gateway/test_local_viewer_reasoning.py` in a scratch checkout, as for
 `acp-delegation-progress`.
 
@@ -940,7 +941,8 @@ in a managed worker is refused, since its subagents live in the worker. Hermes's
 a generated list of every gateway method, is left as it is: its total changes with each method upstream adds,
 which would stop the patch from applying, so `tests/hermes_cli/test_serve_handler_ledger.py` fails on a
 patched checkout. Restart the Hermes gateway after applying it. Verified against hermes-agent `baf8635867`
-(`main`, 2026-12-28) and `92c0b28d45` (`main`, 2026-12-29), after the other patches. The patch's
+(`main`, 2026-12-28), `92c0b28d45` (`main`, 2026-12-29) and `2ffd0f13a1` (`main`, 2026-12-30, beside an import
+upstream added in `f8280169ee`), after the other patches. The patch's
 `tests/acp_adapter/test_gateway_subagent_stop.py` drives a real gateway daemon and `hermes acp` process with
 two sessions, each with a running background subagent. Run it in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -1011,7 +1013,8 @@ Code reports that failure as a usage limit when the proxy's text names `usage_li
 
 Verified against hermes-agent `e6b00677ca` (`main`, 2026-12-26), alone and after the other patches. Its
 `eb711742b4` version (`main`, 2026-12-29) adds `data.hermes.failure` beside upstream's `data.error_surface`,
-with secrets masked the way upstream masks that field. Restart
+with secrets masked the way upstream masks that field. Its `2ffd0f13a1` version (`main`, 2026-12-30) is the
+same, beside the `compression_deferred` result field upstream added (`65a8fe1f9b`). Restart
 the Hermes gateway and the T3 Code server after applying or removing it: the gateway works out the reason,
 and the `hermes acp` processes T3 Code already started keep their old code. The patch's
 `tests/acp_adapter/test_gateway_turn_failure.py` drives a real gateway daemon and `hermes acp` process

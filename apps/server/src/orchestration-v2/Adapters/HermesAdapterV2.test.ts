@@ -1699,6 +1699,13 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
         outcome: row.outcome,
         summary: row.summary,
       });
+      const wake = events.findLastIndex(
+        (event) => event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+      );
+      assert.deepEqual(
+        providerThreadRosters(events.slice(0, wake)).at(-1)?.map((task) => task.taskId),
+        [TESTS_PROC, DEV_PROC],
+      );
       assert.deepEqual(providerThreadRosters(events).at(-1), [
         { taskId: DEV_PROC, kind: "command", description: "pnpm lint" },
       ]);

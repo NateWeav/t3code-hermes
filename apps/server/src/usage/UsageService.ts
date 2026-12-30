@@ -1165,6 +1165,7 @@ export const make = Effect.gen(function* () {
     "COPILOT_HOME",
     "HOME",
     "USERPROFILE",
+    "LOCALAPPDATA",
     "PI_CODING_AGENT_DIR",
     "PI_CODING_AGENT_SESSION_DIR",
     "GROK_HOME",

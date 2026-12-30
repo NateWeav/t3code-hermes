@@ -13,7 +13,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  ProviderInstanceId,
+  type ProviderInstanceConfig,
+} from "@t3tools/contracts/providerInstance";
 import {
   HermesSettings,
   resolveProviderInstanceEnabled,
@@ -26,7 +29,11 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import { canonicalHermesHome, HERMES_HOME_KEY_PREFIX } from "./hermesCronState.ts";
-import { hasUnresolvedHermesHome, resolveHermesLaunch } from "./hermesLaunch.ts";
+import {
+  hasUnresolvedHermesHome,
+  hermesInstanceEnvironment,
+  resolveHermesLaunch,
+} from "./hermesLaunch.ts";
 
 const PATH = ["agent", "disabled_toolsets"] as const;
 const TOOLSET = "delegation";
@@ -113,6 +120,12 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
   return { _tag: "written" } as const;
 });
 
+/** A home the registry resolved, and the settings entry it resolved it from. */
+interface RunningHermesHome {
+  readonly home: string;
+  readonly createdFrom: ProviderInstanceConfig;
+}
+
 /**
  * Whether delegation should be off in each Hermes `config.yaml`. Instances can share that file, so
  * an idle one does not undo it for one that runs. `secretHomes` keeps the last home read for each
@@ -120,7 +133,7 @@ export const writeHermesT3SubagentsOnly = Effect.fn(
  */
 const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")(function* (
   settings: ServerSettings,
-  runningHome: (instanceId: ProviderInstanceId) => Effect.Effect<string | undefined>,
+  runningHome: (instanceId: ProviderInstanceId) => Effect.Effect<RunningHermesHome | undefined>,
   secretHomes: Map<string, { readonly source: string; readonly home: string }>,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -128,8 +141,18 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const hostEnvironment = yield* HostProcess.Environment;
   const windows = (yield* HostProcess.Platform) === "win32";
+  const homeSource = (instance: ProviderInstanceConfig) =>
+    encodeUnknownJson(
+      hermesInstanceEnvironment(instance, homeDirectory)
+        .map(({ name, value }) => [windows ? name.toUpperCase() : name, value] as const)
+        .filter(([name]) => HOME_VARIABLES.has(name)),
+    );
+  const instances = deriveProviderInstanceConfigMap(settings);
+  for (const instanceId of secretHomes.keys()) {
+    if (!Object.hasOwn(instances, instanceId)) secretHomes.delete(instanceId);
+  }
   const wanted = new Map<string, boolean>();
-  for (const [instanceId, instance] of Object.entries(deriveProviderInstanceConfigMap(settings))) {
+  for (const [instanceId, instance] of Object.entries(instances)) {
     if (instance.driver !== "hermes") continue;
     const config = decodeHermesSettings(instance.config ?? {});
     if (Option.isNone(config)) continue;
@@ -142,16 +165,14 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
         yield* mergeProviderInstanceEnvironment(environment, hostEnvironment),
       );
     } else if (enabled) {
-      const source = encodeUnknownJson(
-        environment
-          .map(({ name, value }) => [windows ? name.toUpperCase() : name, value] as const)
-          .filter(([name]) => HOME_VARIABLES.has(name)),
-      );
+      const source = homeSource(instance);
+      // Settings are saved before the registry rebuilds, so it can still run the previous entry.
+      const running = yield* runningHome(ProviderInstanceId.make(instanceId));
+      if (running !== undefined && homeSource(running.createdFrom) === source) {
+        secretHomes.set(instanceId, { source, home: running.home });
+      }
       const known = secretHomes.get(instanceId);
-      hermesHome =
-        (yield* runningHome(ProviderInstanceId.make(instanceId))) ??
-        (known !== undefined && known.source === source ? known.home : undefined);
-      if (hermesHome !== undefined) secretHomes.set(instanceId, { source, home: hermesHome });
+      if (known !== undefined && known.source === source) hermesHome = known.home;
     }
     if (hermesHome === undefined) continue;
     const homeFile = path.join(hermesHome, "config.yaml");
@@ -164,7 +185,7 @@ const wantedByConfigFile = Effect.fn("hermesSubagentsConfig.wantedByConfigFile")
 
 /** Brings every `config.yaml` in line with the settings, and restores one no instance uses now. */
 export const makeHermesT3SubagentsSync = (
-  runningHome: (instanceId: ProviderInstanceId) => Effect.Effect<string | undefined>,
+  runningHome: (instanceId: ProviderInstanceId) => Effect.Effect<RunningHermesHome | undefined>,
 ) => {
   const applied = new Map<string, boolean>();
   const secretHomes = new Map<string, { readonly source: string; readonly home: string }>();
@@ -198,8 +219,13 @@ export const layer = Layer.effectDiscard(
       registry.getInstance(instanceId).pipe(
         Effect.map((instance) => {
           const key = instance?.continuationIdentity.continuationKey;
-          return instance?.enabled && key?.startsWith(HERMES_HOME_KEY_PREFIX)
-            ? key.slice(HERMES_HOME_KEY_PREFIX.length)
+          return instance?.enabled &&
+            instance.createdFrom !== undefined &&
+            key?.startsWith(HERMES_HOME_KEY_PREFIX)
+            ? {
+                home: key.slice(HERMES_HOME_KEY_PREFIX.length),
+                createdFrom: instance.createdFrom,
+              }
             : undefined;
         }),
       ),

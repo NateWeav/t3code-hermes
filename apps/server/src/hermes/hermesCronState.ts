@@ -95,7 +95,14 @@ export const canonicalHermesHome = Effect.fn("canonicalHermesHome")(function* (
       ? path.join(read("LOCALAPPDATA") || path.join(userHome, "AppData", "Local"), "hermes")
       : resolveHermesHome({ HERMES_HOME: configured }, userHome),
   );
-  return yield* fileSystem.realPath(home).pipe(Effect.orElseSucceed(() => home));
+  // A home Hermes has not created yet must keep its name once it exists, also below a symlink.
+  const missing: Array<string> = [];
+  for (let existing = home; ; existing = path.dirname(existing)) {
+    const real = yield* fileSystem.realPath(existing).pipe(Effect.option);
+    if (Option.isSome(real)) return path.join(real.value, ...missing);
+    if (path.dirname(existing) === existing) return home;
+    missing.unshift(path.basename(existing));
+  }
 });
 
 /**

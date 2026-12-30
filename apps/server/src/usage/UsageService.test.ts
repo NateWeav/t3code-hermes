@@ -989,6 +989,43 @@ describe("UsageService", () => {
         ),
       );
       assert.strictEqual(totalOutputTokens(yield* windowsSecretUserProfile.readSummary(WINDOW)), 0);
+
+      // A saved total must not outlive a swap of which account may be read.
+      yield* writeHermesSession(NodePath.join(home, "one", "hermes"), "one-session", 3);
+      const account = (usageAccess: "allowed" | "denied", folder: string) => ({
+        ...hermes(usageAccess),
+        environment: [
+          { name: "LOCALAPPDATA", value: NodePath.join(home, folder), sensitive: false },
+        ],
+      });
+      const allowing = (folder: string, deniedFolder: string) =>
+        UsageService.make.pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-hermes-access-win-swap",
+              home,
+              platform: "win32",
+              environment: { HERMES_HOME: undefined },
+              settings: {
+                ...settings,
+                providerInstances: {
+                  ...settings.providerInstances,
+                  [ProviderInstanceId.make("hermes")]: hermes("denied"),
+                  [ProviderInstanceId.make("first")]: account("allowed", folder),
+                  [ProviderInstanceId.make("second")]: account("denied", deniedFolder),
+                },
+              },
+            }),
+          ),
+        );
+      const before = yield* allowing("one", "two");
+      assert.strictEqual(totalOutputTokens(yield* before.readSummary(WINDOW)), 3);
+      yield* before.awaitPersisted;
+      const provisional = { ...WINDOW, provisional: true };
+      const same = yield* allowing("one", "two");
+      assert.strictEqual(totalOutputTokens(yield* same.readSummary(provisional)), 3);
+      const swapped = yield* allowing("two", "one");
+      assert.strictEqual(totalOutputTokens(yield* swapped.readSummary(provisional)), 0);
     }).pipe(Effect.scoped),
   );
 

@@ -129,8 +129,6 @@ describe("makeHermesT3SubagentsSync", () => {
       const path = yield* Path.Path;
       const fs = yield* FileSystem.FileSystem;
       const userHome = yield* fs.makeTempDirectoryScoped();
-      let runningHome: string | undefined;
-      const sync = makeHermesT3SubagentsSync(() => Effect.succeed(runningHome));
       const hermes = (configFile: string, enabled: boolean, t3SubagentsOnly: boolean) => ({
         driver: ProviderDriverKind.make("hermes"),
         enabled,
@@ -147,6 +145,9 @@ describe("makeHermesT3SubagentsSync", () => {
           },
         ],
       });
+      let running: { home: string; createdFrom: ReturnType<typeof inVault> } | undefined;
+      const sync = makeHermesT3SubagentsSync(() => Effect.succeed(running));
+      const sharedHome = path.dirname(shared.configFile);
       const apply = (
         instances: Record<string, ReturnType<typeof hermes> | ReturnType<typeof inVault>>,
       ) =>
@@ -179,27 +180,44 @@ describe("makeHermesT3SubagentsSync", () => {
       assert.include(yield* own.read, "- delegation");
 
       const extra = yield* withConfig(original);
-      runningHome = path.dirname(shared.configFile);
+      running = { home: sharedHome, createdFrom: inVault(true) };
       yield* apply({ work: inVault(true), extra: hermes(extra.configFile, true, true) });
       assert.include(yield* shared.read, "- delegation # managed by T3 Code");
       // While the vault is locked its file stays as it is, and a removed account is still restored.
-      runningHome = undefined;
+      running = undefined;
       yield* apply({ work: inVault(true), spare: hermes(shared.configFile, false, false) });
       assert.include(yield* shared.read, "- delegation # managed by T3 Code");
       assert.strictEqual(yield* extra.read, original);
-      // A home read for another reference is not this account's.
-      yield* apply({ work: inVault(true, "HERMES_HOME", "hermes/other") });
+      yield* apply({ work: inVault(false) });
+      assert.strictEqual(yield* shared.read, original);
+
+      // Settings name another secret while the old instance still runs, then its vault is locked.
+      const other = inVault(true, "HERMES_HOME", "hermes/other");
+      running = { home: sharedHome, createdFrom: inVault(true) };
+      yield* apply({ work: inVault(true) });
+      assert.include(yield* shared.read, "- delegation # managed by T3 Code");
+      yield* apply({ work: other });
+      running = undefined;
+      yield* apply({ work: other });
       assert.strictEqual(yield* shared.read, original);
       // Nor is the server user's own home when HOME is the secret.
       yield* apply({ work: inVault(true, "HOME") });
       assert.isFalse(yield* fs.exists(path.join(userHome, ".hermes", "config.yaml")));
 
-      runningHome = path.dirname(shared.configFile);
+      running = { home: sharedHome, createdFrom: inVault(true, "hermes_home") };
       yield* apply({ work: inVault(true, "hermes_home") }).pipe(
         Effect.provideService(HostProcess.Platform, "win32"),
       );
       assert.include(yield* shared.read, "- delegation # managed by T3 Code");
       assert.isFalse(yield* fs.exists(path.join(userHome, ".hermes", "config.yaml")));
+
+      // The first sync creates this home below a symlink. The next one must still know it.
+      const link = path.join(userHome, "link");
+      yield* fs.symlink(yield* fs.makeTempDirectoryScoped(), link);
+      const created = path.join(link, "new", "config.yaml");
+      yield* apply({ work: hermes(created, true, true) });
+      yield* apply({ work: hermes(created, true, true) });
+      assert.include(yield* fs.readFileString(created), "- delegation # managed by T3 Code");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

@@ -68,30 +68,31 @@ export function hasUnresolvedHermesHome(
     )?.trim();
   const isTilde = (value: string) =>
     value === "~" || value.startsWith("~/") || (windows && value.startsWith("~\\"));
+  const unresolved = (name: string) => {
+    const variable = match(name);
+    return variable !== undefined && typeof variable.value !== "string";
+  };
+  // An instance's own value wins over an inherited one, also when it is empty.
+  const read = (name: string) => {
+    const value = match(name)?.value ?? readHost(name) ?? "";
+    return typeof value === "string" ? value.trim() : "";
+  };
 
-  const hermesHome = match("HERMES_HOME");
-  if (hermesHome !== undefined) {
-    if (typeof hermesHome.value !== "string") return true;
-    // mergeProviderInstanceEnvironment expands a leading `~` against HostProcess.HomeDirectory.
-    const expanded = expandHomePath(hermesHome.value, homeDirectory).trim();
-    if (expanded !== "" && !isTilde(expanded)) return false;
-  } else {
-    const hostHermesHome = readHost("HERMES_HOME");
-    if (hostHermesHome !== undefined && hostHermesHome !== "" && !isTilde(hostHermesHome)) {
-      return false;
-    }
-  }
-  const homeValue = match("HOME")?.value;
-  if (homeValue !== undefined && typeof homeValue !== "string") return true;
-  const userProfile = match("USERPROFILE");
+  if (unresolved("HERMES_HOME")) return true;
+  // mergeProviderInstanceEnvironment expands a leading `~` against HostProcess.HomeDirectory.
+  const configured =
+    match("HERMES_HOME") === undefined
+      ? read("HERMES_HOME")
+      : expandHomePath(read("HERMES_HOME"), homeDirectory);
+  if (configured !== "" && !isTilde(configured)) return false;
   if (windows) {
-    // Path.home() reads USERPROFILE on Windows, and Hermes's default home is in LOCALAPPDATA.
-    return [userProfile, match("LOCALAPPDATA")].some(
-      (variable) => variable !== undefined && typeof variable.value !== "string",
-    );
+    // Hermes's default home is in LOCALAPPDATA. Python ignores HOME and expands `~` to USERPROFILE.
+    if (configured === "") {
+      if (unresolved("LOCALAPPDATA")) return true;
+      if (read("LOCALAPPDATA") !== "") return false;
+    }
+    return unresolved("USERPROFILE");
   }
-  if (homeValue !== undefined ? homeValue.trim() !== "" : Boolean(readHost("HOME"))) {
-    return false;
-  }
-  return userProfile !== undefined && typeof userProfile.value !== "string";
+  if (unresolved("HOME")) return true;
+  return read("HOME") === "" && unresolved("USERPROFILE");
 }

@@ -131,6 +131,7 @@ const withLivePresentation = (
   const { snapshot, snapshotForCwd } = instance;
   const wrapped: ProviderInstance = {
     ...instance,
+    createdFrom: created,
     get displayName() {
       return current.displayName;
     },

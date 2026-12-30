@@ -12472,6 +12472,7 @@
   "9f9e7a9a88cb93e1": "Den här variabeln har ett eget fält under Konfiguration. Ange den där.",
   "2686d440417a2cd8": "Den här variabeln togs bort på en annan enhet.",
   "cec3e9be0100d829": "Din organisation hanterar den här variabeln.",
+  "6a8d80f8a69e8550": ["Installerar ", ["name"], "."],
   "9b48dee535176302": ["Det valda projektet har ingen utcheckning på ", ["environment"], "."],
   "80fc2800a419891f": "På i vissa av projektets utcheckningar, av i andra.",
   "d94faa282a751961": "Den här klienten kan skapa eller återkalla åtkomst för andra enheter.",

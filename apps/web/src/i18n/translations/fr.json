@@ -12785,6 +12785,7 @@
   "9f9e7a9a88cb93e1": "Cette variable a son propre champ dans Configuration. Définissez-la à cet endroit.",
   "2686d440417a2cd8": "Cette variable a été supprimée sur un autre appareil.",
   "cec3e9be0100d829": "Votre organisation gère cette variable.",
+  "6a8d80f8a69e8550": ["Installation de ", ["name"], "."],
   "9b48dee535176302": ["Le projet sélectionné n’a aucun checkout sur ", ["environment"], "."],
   "80fc2800a419891f": "Activé dans certains checkouts de ce projet, désactivé dans d’autres.",
   "d94faa282a751961": "Ce client peut créer ou révoquer l’accès d’autres appareils.",

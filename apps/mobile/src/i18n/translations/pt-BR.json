@@ -7664,6 +7664,7 @@
   "9f9e7a9a88cb93e1": "Esta variável tem um campo próprio em Configuração. Defina-a lá.",
   "2686d440417a2cd8": "Esta variável foi removida em outro dispositivo.",
   "cec3e9be0100d829": "Sua organização gerencia esta variável.",
+  "6a8d80f8a69e8550": ["Instalando ", ["name"], "."],
   "f2acf239c3e064d4": ["Baixando ", ["downloaded"], " MB."],
   "194825587b4774fd": ["Baixando ", ["downloaded"], " MB de ", ["total"], " MB."],
   "db6a463e0ab588d4": ["Extraindo o ", ["name"], "."],

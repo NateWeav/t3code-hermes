@@ -25,6 +25,9 @@ function providerInstallProgress(
 ): Msg | string | null {
   switch (installation?.phase) {
     case "downloading":
+      // A vendor's own script reports no progress.
+      if (installation.totalBytes === null && installation.downloadedBytes === 0)
+        return msg`Installing ${{ name }}.`;
       return installation.totalBytes === null
         ? msg`Downloading ${{ downloaded: inMegabytes(installation.downloadedBytes, format) }} MB.`
         : msg`Downloading ${{ downloaded: inMegabytes(installation.downloadedBytes, format) }} MB of ${{ total: inMegabytes(installation.totalBytes, format) }} MB.`;

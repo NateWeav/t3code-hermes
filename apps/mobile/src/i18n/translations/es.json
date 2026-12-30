@@ -7700,6 +7700,7 @@
   "9f9e7a9a88cb93e1": "Esta variable tiene su propio campo en Configuración. Defínela ahí.",
   "2686d440417a2cd8": "Esta variable se eliminó en otro dispositivo.",
   "cec3e9be0100d829": "Tu organización gestiona esta variable.",
+  "6a8d80f8a69e8550": ["Instalando ", ["name"], "."],
   "f2acf239c3e064d4": ["Descargando ", ["downloaded"], " MB."],
   "194825587b4774fd": ["Descargando ", ["downloaded"], " MB de ", ["total"], " MB."],
   "db6a463e0ab588d4": ["Extrayendo ", ["name"], "."],

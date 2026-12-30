@@ -12980,6 +12980,7 @@
   "9f9e7a9a88cb93e1": "Diese Variable hat unter Einrichtung ein eigenes Feld. Lege sie dort fest.",
   "2686d440417a2cd8": "Diese Variable wurde auf einem anderen Gerät entfernt.",
   "cec3e9be0100d829": "Deine Organisation verwaltet diese Variable.",
+  "6a8d80f8a69e8550": [["name"], " wird installiert."],
   "9b48dee535176302": ["Das ausgewählte Projekt hat keinen Checkout auf ", ["environment"], "."],
   "80fc2800a419891f": "In einigen Checkouts dieses Projekts an, in anderen aus.",
   "d94faa282a751961": "Dieser Client kann Zugriff für andere Geräte erstellen oder widerrufen.",

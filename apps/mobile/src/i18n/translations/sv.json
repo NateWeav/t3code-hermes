@@ -7466,6 +7466,7 @@
   "9f9e7a9a88cb93e1": "Den här variabeln har ett eget fält under Konfiguration. Ange den där.",
   "2686d440417a2cd8": "Den här variabeln togs bort på en annan enhet.",
   "cec3e9be0100d829": "Din organisation hanterar den här variabeln.",
+  "6a8d80f8a69e8550": ["Installerar ", ["name"], "."],
   "f2acf239c3e064d4": ["Laddar ned ", ["downloaded"], " MB."],
   "194825587b4774fd": ["Laddar ned ", ["downloaded"], " MB av ", ["total"], " MB."],
   "db6a463e0ab588d4": ["Packar upp ", ["name"], "."],

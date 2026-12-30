@@ -8307,6 +8307,7 @@
   "9f9e7a9a88cb93e1": "Ta zmienna ma własne pole w sekcji Konfiguracja. Ustaw ją tam.",
   "2686d440417a2cd8": "Ta zmienna została usunięta na innym urządzeniu.",
   "cec3e9be0100d829": "Twoja organizacja zarządza tą zmienną.",
+  "6a8d80f8a69e8550": ["Instalowanie ", ["name"], "."],
   "f2acf239c3e064d4": ["Pobieranie ", ["downloaded"], " MB."],
   "194825587b4774fd": ["Pobieranie ", ["downloaded"], " MB z ", ["total"], " MB."],
   "db6a463e0ab588d4": ["Rozpakowywanie ", ["name"], "."],

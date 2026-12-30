@@ -12198,6 +12198,7 @@
   "9f9e7a9a88cb93e1": "This variable has its own field under Setup. Set it there.",
   "2686d440417a2cd8": "This variable was removed on another device.",
   "cec3e9be0100d829": "Your organization manages this variable.",
+  "6a8d80f8a69e8550": ["Installing ", ["name"], "."],
   "9b48dee535176302": ["The selected project has no checkout on ", ["environment"], "."],
   "80fc2800a419891f": "On in some of this project's checkouts, off in others.",
   "d94faa282a751961": "This client can create or revoke access for other devices.",

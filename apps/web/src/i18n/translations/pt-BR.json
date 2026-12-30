@@ -12686,6 +12686,7 @@
   "9f9e7a9a88cb93e1": "Esta variável tem um campo próprio em Configuração. Defina-a lá.",
   "2686d440417a2cd8": "Esta variável foi removida em outro dispositivo.",
   "cec3e9be0100d829": "Sua organização gerencia esta variável.",
+  "6a8d80f8a69e8550": ["Instalando ", ["name"], "."],
   "9b48dee535176302": ["O projeto selecionado não tem checkout em ", ["environment"], "."],
   "80fc2800a419891f": "Ativado em alguns checkouts deste projeto e desativado em outros.",
   "d94faa282a751961": "Este cliente pode criar ou revogar o acesso de outros dispositivos.",

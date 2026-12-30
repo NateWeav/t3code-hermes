@@ -790,7 +790,7 @@ function StepItem({
 }) {
   return (
     <li
-      className={cn("flex gap-3 text-sm", status === "todo" && "opacity-45")}
+      className={cn("flex min-w-0 gap-3 text-sm", status === "todo" && "opacity-45")}
       aria-current={status === "current" ? "step" : undefined}
     >
       <span

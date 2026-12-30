@@ -453,6 +453,8 @@ export type SettingsRoutes = {
     readonly file: HermesMemoryFile;
     readonly oldText: string | null;
   };
+  /** Edits an added theme, or creates one. */
+  ThemeEditor: { readonly themeId: string | null };
   HomeWidgets: undefined;
   ScheduledTask: {
     readonly environmentId: EnvironmentId;

@@ -153,6 +153,7 @@ export type SettingsLinkScreen =
         | "McpServerVariable"
         | "HermesSkill"
         | "HermesMemoryEntry"
+        | "ThemeEditor"
         | "Project"
         | "LicenseDetail"
         | "OverflowChats"

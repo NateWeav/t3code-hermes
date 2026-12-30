@@ -114,7 +114,9 @@ const withLivePresentation = (
   const restamp = <S extends ServerProvider>(snapshot: S): S => {
     const next: { -readonly [K in keyof S]: S[K] } = {
       ...snapshot,
-      investigatesCheckout: instance.investigatesCheckout === true,
+      // A driver whose agent may lack what this needs says so in its snapshot.
+      investigatesCheckout:
+        instance.investigatesCheckout === true && snapshot.investigatesCheckout !== false,
     };
     for (const key of ["displayName", "accentColor"] as const) {
       const value = current[key];

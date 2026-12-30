@@ -9,6 +9,7 @@ import { HermesPatchId } from "@t3tools/contracts/hermesPatches";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
+import { HERMES_READ_ONLY_SESSION_MARKER } from "./hermesReadOnlySession.ts";
 import { HERMES_PATCH_ADDED_BLOBS, HERMES_PATCH_FILES } from "./hermesPatchFiles.generated.ts";
 import {
   changeHermesPatch,
@@ -885,4 +886,17 @@ describe("hermes patches", () => {
       assert.isNull(yield* resolveHermesGitCheckout(launcher));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
+});
+
+// A rebase that renames these would leave Hermes patched but never offered for review guides.
+it("recognizes every shipped version of the read-only session patch", () => {
+  const patch = HERMES_PATCHES.find(({ id }) => id === "acp-read-only-session");
+  assert.isNotEmpty(patch?.versions ?? []);
+  for (const { content } of patch?.versions ?? []) {
+    const adapter = content
+      .split("diff --git ")
+      .find((file) => file.startsWith("a/acp_adapter/gateway_server.py "));
+    assert.include(adapter ?? "", HERMES_READ_ONLY_SESSION_MARKER);
+    assert.include(content, "attachedToolsOnly");
+  }
 });

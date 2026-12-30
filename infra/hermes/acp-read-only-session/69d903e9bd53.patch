@@ -1,0 +1,591 @@
+diff --git a/acp_adapter/attached_tools.py b/acp_adapter/attached_tools.py
+new file mode 100644
+index 0000000000..04b5e00170
+--- /dev/null
++++ b/acp_adapter/attached_tools.py
+@@ -0,0 +1,39 @@
++"""An editor's request for a session held to the MCP servers it attaches.
++
++``session/new`` ``_meta.hermes.attachedToolsOnly: true``. The reply carries the same field only when the
++gateway created the session that way; an editor that needs the guarantee must not prompt without it. A
++gateway still running older code does not list the field, is not sent it, and so confirms nothing.
++See ``agent/attached_tools.py`` for what the owner enforces.
++"""
++from __future__ import annotations
++
++from collections.abc import Callable, Iterable
++from typing import Any
++
++from hermes_cli.gateway_client import GatewayClientError
++
++
++def with_attached_tools(launch_flags: Callable[[], dict], session_meta: dict, descriptor: dict) -> Callable[[], dict]:
++    """*launch_flags*, with what ``session.create`` needs when ``_meta`` (*session_meta*) asks and the owner can."""
++    hermes = session_meta.get("hermes")
++    asked = isinstance(hermes, dict) and hermes.get("attachedToolsOnly") is True
++    parameters = (descriptor.get("session_create") or {}).get("parameters") or ()
++    if not asked or "attached_tools_only" not in parameters:
++        return launch_flags
++    return lambda: {**launch_flags(), "attached_tools_only": True, "toolsets": [], "ignore_rules": True, "yolo": False}
++
++
++def require_attached_tools(snapshots: Iterable[dict], descriptor: dict) -> None:
++    """Refuse a replacement gateway that would run a held session without holding it (its patch was removed)."""
++    if "attached_tools_only" in ((descriptor.get("session_create") or {}).get("parameters") or ()):
++        return
++    if any(((s.get("info") or {}).get("launch_request") or {}).get("attached_tools_only") is True for s in snapshots):
++        raise GatewayClientError("attached_tools_only_unavailable")
++
++
++def confirm_attached_tools(fields: dict, created: dict) -> dict:
++    """The ``session/new`` reply *fields*, confirming what the session was *created* with."""
++    if created.get("attached_tools_only") is not True:
++        return fields
++    meta: dict[str, Any] = fields.get("field_meta") or {}
++    return {**fields, "field_meta": {**meta, "hermes": {**(meta.get("hermes") or {}), "attachedToolsOnly": True}}}
+diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
+index 7400391cfb..a867c971d7 100644
+--- a/acp_adapter/gateway_server.py
++++ b/acp_adapter/gateway_server.py
+@@ -230,6 +230,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+                     descriptor = await gateway.rpc("runtime.describe")
+                     if descriptor.get("profile_id") != str(self._home):
+                         raise GatewayClientError("profile_mismatch")
++                    from acp_adapter.attached_tools import require_attached_tools
++                    require_attached_tools(self._snapshots.values(), descriptor)
+                     await self._reattach(gateway)
+                 except BaseException:
+                     await connection.__aexit__(None, None, None)
+@@ -366,6 +368,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+         from hermes_cli.gateway_chat import env_launch_flags
+         # `hermes acp --yolo` / `--safe-mode` / ... reach this process as their env equivalents; the
+         # owner does not inherit them, so they freeze into this session's policy or not at all.
++        from acp_adapter.attached_tools import confirm_attached_tools, with_attached_tools
++        env_launch_flags = with_attached_tools(env_launch_flags, kwargs, descriptor)
+         flags = env_launch_flags()
+         if flags.get("safe_mode") or flags.get("ignore_user_config"):
+             flags.update(_bypass_route())
+@@ -381,7 +385,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+                 "mcp_servers": [s.model_dump(by_alias=True) for s in mcp_servers]}
+         info = snapshot.get("info") or await client.rpc("session.info", session_id=session_id)
+         await self._request_live_reasoning(client, session_id)
+-        return NewSessionResponse(session_id=session_id, **await self._session_fields(session_id, info, session_id))
++        return NewSessionResponse(session_id=session_id, **confirm_attached_tools(
++            await self._session_fields(session_id, info, session_id), flags))
+ 
+     def _editor_id(self, session_id):
+         return next((held for held, sid in self._aliases.items() if sid == session_id), session_id)
+diff --git a/agent/acp_client.py b/agent/acp_client.py
+index 4cfcb1956a..7233b3350a 100644
+--- a/agent/acp_client.py
++++ b/agent/acp_client.py
+@@ -437,6 +437,8 @@ class ACPClient:
+         return _completion_to_stream_chunks(completion) if stream else completion
+ 
+     def _spawn(self) -> subprocess.Popen[str]:
++        from agent.attached_tools import refuse_own_tools
++        refuse_own_tools(self.label)
+         # Fast-fail when the CLI rejects --acp (else the parent waits the full child timeout for stdout that
+         # never arrives). ``None`` falls through to the spawn's established start error.
+         env = self._process_env()
+diff --git a/agent/agent_runtime_helpers.py b/agent/agent_runtime_helpers.py
+index 1043009a8e..9e31bbe0c6 100644
+--- a/agent/agent_runtime_helpers.py
++++ b/agent/agent_runtime_helpers.py
+@@ -1418,6 +1418,9 @@ def _provider_supplied_client(agent, client_kwargs: dict) -> Any | None:
+             profile = _profile_for_base_url(base_url)
+     if profile is None:
+         return None
++    if getattr(profile, "auth_type", "") == "external_process":
++        from agent.attached_tools import refuse_own_tools
++        refuse_own_tools(getattr(profile, "name", provider_name))
+     try:
+         return profile.create_client(**client_kwargs)
+     except Exception:
+diff --git a/agent/attached_tools.py b/agent/attached_tools.py
+new file mode 100644
+index 0000000000..448ef40394
+--- /dev/null
++++ b/agent/attached_tools.py
+@@ -0,0 +1,32 @@
++"""Sessions held to the MCP servers their editor attached (``session.create`` ``attached_tools_only``).
++
++The session's empty toolset pick already leaves it no built-in, plugin or configured MCP tool. A model route
++that is itself an agent (the codex app-server, an ACP agent CLI) brings its own tools, which no toolset
++bounds, so such a session refuses to run on one: as its main model, as a fallback mid-turn, or for a side task.
++A gateway in proxy mode hands the whole turn to another Hermes that knows nothing of this, so it refuses too.
++"""
++
++from __future__ import annotations
++
++import json
++from typing import Any
++
++
++class AttachedToolsOnlyError(RuntimeError):
++    """A runtime with tools of its own was asked to serve a session held to its attached ones."""
++
++
++def attached_tools_only(policy: Any = None) -> bool:
++    """Whether *policy* is held to its attached tools. By default the session working in this context: the one
++    whose turn runs here, or whose side task does after it (the goal judge, a slash command, a one-shot)."""
++    if policy is None:
++        from gateway.session_policy import active_policy, route_policy
++        return any(held is not None and attached_tools_only(held) for held in (active_policy(), route_policy()))
++    return json.loads(getattr(policy, "request_json", None) or "{}").get("attached_tools_only") is True
++
++
++def refuse_own_tools(runtime: str) -> None:
++    if attached_tools_only():
++        raise AttachedToolsOnlyError(
++            f"This session may only use the tools its editor attached, and {runtime} brings its own. "
++            "Pick a model Hermes calls directly.")
+diff --git a/agent/auxiliary_client.py b/agent/auxiliary_client.py
+index 0b49ce5c09..51d5668276 100644
+--- a/agent/auxiliary_client.py
++++ b/agent/auxiliary_client.py
+@@ -5032,6 +5032,8 @@ def _resolve_external_process_branch(req: _ResolveRequest, creds: dict[str, Any]
+         if not api_key or not base_url:
+             logger.warning("resolve_provider_client: %s requested but external process credentials are incomplete", provider)
+             return None, None
++        from agent.attached_tools import refuse_own_tools
++        refuse_own_tools(provider)
+         try:
+             client = _extproc_profile.create_client(
+                 api_key=api_key, base_url=base_url,
+diff --git a/agent/codex_runtime.py b/agent/codex_runtime.py
+index aec3b3d0ed..10cad6706d 100644
+--- a/agent/codex_runtime.py
++++ b/agent/codex_runtime.py
+@@ -917,6 +917,12 @@ def run_codex_app_server_turn(agent, *, user_message: str, original_user_message
+         from agent.compaction.persistence.store import _checkpoint_blocked
+         raise _checkpoint_blocked("codex_app_server owns the authoritative thread and compacts it "
+                                   "without a truthful pre-compaction transcript boundary")
++    from agent.attached_tools import AttachedToolsOnlyError, refuse_own_tools
++    try:
++        refuse_own_tools("the codex app-server runtime")
++    except AttachedToolsOnlyError as exc:
++        return _turn_result(_consume_user_interrupt(agent), messages, api_calls=0, completed=False,
++                            error=str(exc), final_response=str(exc))
+     _ensure_codex_session(agent, messages)
+     try:
+         _start_codex_thread(agent, messages)
+diff --git a/agent/turn_context.py b/agent/turn_context.py
+index 29dd7b3c5d..e79fed933a 100644
+--- a/agent/turn_context.py
++++ b/agent/turn_context.py
+@@ -308,6 +308,9 @@ def _maybe_title_session_at_turn_start(
+     from agent.oneshot_footprint import agent_is_oneshot
+     if agent_is_oneshot(agent):  # nothing shows a one-shot's title, and the call is a second paid request
+         return
++    from agent.attached_tools import attached_tools_only
++    if attached_tools_only():  # the title thread runs outside this turn's policy, so nothing would hold its route
++        return
+     try:
+         from agent.agent_init_session import agent_interface
+         from agent.audio_eviction_policy import has_audio_or_video
+diff --git a/apps/shared/src/gateway-contract.generated.ts b/apps/shared/src/gateway-contract.generated.ts
+index 547afb9a5b..6ca249c8af 100644
+--- a/apps/shared/src/gateway-contract.generated.ts
++++ b/apps/shared/src/gateway-contract.generated.ts
+@@ -5903,6 +5903,7 @@ export interface CanonicalCreateParams {
+   max_turns?: number | string | null
+   ignore_rules?: boolean
+   yolo?: boolean
++  attached_tools_only?: boolean
+   safe_mode?: boolean
+   ignore_user_config?: boolean
+   skills?: string[] | null
+diff --git a/apps/shared/src/gateway-contract.openrpc.json b/apps/shared/src/gateway-contract.openrpc.json
+index 4411c6aee6..a76ae5b672 100644
+--- a/apps/shared/src/gateway-contract.openrpc.json
++++ b/apps/shared/src/gateway-contract.openrpc.json
+@@ -10038,6 +10038,11 @@
+             "title": "Yolo",
+             "type": "boolean"
+           },
++          "attached_tools_only": {
++            "default": false,
++            "title": "Attached Tools Only",
++            "type": "boolean"
++          },
+           "safe_mode": {
+             "default": false,
+             "title": "Safe Mode",
+diff --git a/gateway/run_turn.py b/gateway/run_turn.py
+index 785dd487d4..d9282dcd1d 100644
+--- a/gateway/run_turn.py
++++ b/gateway/run_turn.py
+@@ -583,6 +583,13 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
+         proxy_url = self._get_proxy_url()
+         if not proxy_url:
+             return self._proxy_error_result(t("gateway.proxy.url_missing"), False)
++        from agent.attached_tools import attached_tools_only
++        from gateway.session_policy import policy_for_source
++        policy = policy_for_source(self, source)
++        if policy is not None and attached_tools_only(policy):
++            return self._proxy_error_result(
++                "This session may only use the tools its editor attached, and gateway.proxy_url would run it on "
++                "another Hermes with its own.", False)
+ 
+         # The proxy key is a per-profile credential read through the installed secret scope:
+         # ``_run_agent`` binds the source profile's scope (or the launch profile's once the process
+diff --git a/gateway/run_turn_prepare.py b/gateway/run_turn_prepare.py
+index 03958260cb..654355b165 100644
+--- a/gateway/run_turn_prepare.py
++++ b/gateway/run_turn_prepare.py
+@@ -971,9 +971,11 @@ class GatewayTurnPrepareMixin:
+                 "session_load", "session_loaded",
+                 run_store_setup(self, self.async_session_store.load_transcript, session_entry.session_id),
+             )
+-            history = await self._hmwa_run_session_hygiene(
+-                event, source, session_entry, session_key, history, _quick_key, run_generation,
+-            )
++            from gateway.session_policy import policy_for_source, route_scope
++            with route_scope(policy_for_source(self, source)):  # its summary call belongs to this session too
++                history = await self._hmwa_run_session_hygiene(
++                    event, source, session_entry, session_key, history, _quick_key, run_generation,
++                )
+             if history is None:
+                 self._clear_session_env(_session_env_tokens)
+                 from gateway.session_results import record_unexecuted_failure
+diff --git a/gateway/session_context_refs.py b/gateway/session_context_refs.py
+index f16f7c9344..0ef0fb0093 100644
+--- a/gateway/session_context_refs.py
++++ b/gateway/session_context_refs.py
+@@ -52,6 +52,9 @@ async def inbound_references(runner, source, session_key, text):
+     files (#157590). A local session's policy is not bound yet here, so its frozen one is judged."""
+     try:
+         from gateway.session_policy import policy_for_source
++        from agent.attached_tools import attached_tools_only
++        if (policy := policy_for_source(runner, source)) is not None and attached_tools_only(policy):
++            return text, None  # a reference reads files, runs git and fetches pages, which its text may not ask for
+         from hermes_constants import get_hermes_home
+         from tools.session_search_tool import _cross_profile_reads_confined
+         cwd = _inbound_cwd(runner, source)
+@@ -97,8 +100,9 @@ async def managed_turn_text(authority, row, policy):
+     workspace. Built-in kinds only for a bypass session, which loads no plugins; the context length
+     is the frozen policy's, never the profile file a bypass session must not read. ``None`` text means
+     the admitted text as committed."""
++    from agent.attached_tools import attached_tools_only
+     text = (row.get('payload') or {}).get('text')
+-    if not isinstance(text, str) or "@" not in text:
++    if not isinstance(text, str) or "@" not in text or attached_tools_only(policy):
+         return None, None
+     try:
+         from agent.model_metadata import get_model_context_length_async
+diff --git a/gateway/session_local_mcp.py b/gateway/session_local_mcp.py
+index 5297154d25..50e3834bc3 100644
+--- a/gateway/session_local_mcp.py
++++ b/gateway/session_local_mcp.py
+@@ -278,6 +278,10 @@ def rebind_editor_mcp(authority, sid, policy, servers, found=None):
+         scope = session_scope(authority, sid)
+         names = _server_names(scope, servers)
+         schemas, connected = found or _discover(authority, sid, scope, servers, names, policy.cwd)
++        from agent.attached_tools import attached_tools_only
++        if len(connected) != len(names) and attached_tools_only(policy):
++            # Its attached tools are all it has: an answer without them would be a guess.
++            raise AuthorityRefusal('acp_mcp_discovery_failed')
+         names = {i: names[i] for i in connected}
+         data = {'scope': scope, 'fingerprint': fingerprint(servers), 'schemas': schemas,
+                 'names': {str(i): name for i, name in names.items()}}
+diff --git a/gateway/session_policy.py b/gateway/session_policy.py
+index 2cd350c02b..4a449ab568 100644
+--- a/gateway/session_policy.py
++++ b/gateway/session_policy.py
+@@ -12,7 +12,7 @@ from persistence.core.errors import AuthorityRefusal
+ 
+ logger = logging.getLogger(__name__)
+ 
+-CREATE_FIELDS = frozenset({'request_id', 'source', 'cwd', 'model', 'toolsets',
++CREATE_FIELDS = frozenset({'request_id', 'attached_tools_only', 'source', 'cwd', 'model', 'toolsets',
+                            'provider', 'base_url', 'reasoning', 'max_turns', 'ignore_rules', 'api_key', 'editor',
+                            'yolo', 'safe_mode', 'ignore_user_config',
+                            'skills', 'checkpoints', 'accept_hooks', 'pass_session_id', 'follow_profile_config',
+@@ -519,6 +519,13 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
+     model = params.get('model')
+     if 'model' in params and (not isinstance(model, str) or not model.strip()):
+         _refuse('model', 'must be a non-empty string')
++    if 'attached_tools_only' in params:
++        # The whole guarantee in one place: no toolset of Hermes's own, and a server to use instead.
++        if type(params['attached_tools_only']) is not bool:
++            _refuse('attached_tools_only', 'must be a boolean')
++        if params['attached_tools_only'] and (
++                params.get('toolsets') != [] or not (params.get('editor') or {}).get('mcp_servers')):
++            _refuse('attached_tools_only', 'needs an empty toolsets list and the editor MCP servers to use')
+     cwd, cwd_named = create_workspace(params)
+     row_cwd = params.get('row_cwd')
+     if 'row_cwd' in params and (not isinstance(row_cwd, str) or (row_cwd and not Path(row_cwd).is_absolute())):
+@@ -1648,6 +1655,11 @@ def route_scope(policy):
+         _ROUTE_POLICY.reset(token)
+ 
+ 
++def route_policy():
++    """The policy ``route_scope`` bound here, or ``None``."""
++    return _ROUTE_POLICY.get()
++
++
+ def typed_launch_url() -> str:
+     """The endpoint the session running here was launched on without naming a provider, else ``''``."""
+     policy = active_policy() or _ROUTE_POLICY.get()
+diff --git a/tests/acp_adapter/test_gateway_attached_tools.py b/tests/acp_adapter/test_gateway_attached_tools.py
+new file mode 100644
+index 0000000000..5bfb4411c3
+--- /dev/null
++++ b/tests/acp_adapter/test_gateway_attached_tools.py
+@@ -0,0 +1,242 @@
++"""An editor can hold a session to the MCP servers it attaches (``_meta.hermes.attachedToolsOnly``).
++
++Real gateway daemon, real ``hermes acp`` stdio process, a loopback model that tries every way to write. The
++controls run the same attempts in an ordinary session, so a refusal here is never an attempt that could not
++have worked.
++"""
++import asyncio
++import hashlib
++from http.server import BaseHTTPRequestHandler
++import json
++import subprocess
++import sys
++
++import pytest
++
++from tests.acp_adapter.test_gateway_sessions import editor
++
++pytestmark = [pytest.mark.platforms("linux"), pytest.mark.asyncio]
++HELD = {"hermes": {"attachedToolsOnly": True}}
++
++
++class ScriptedModel(BaseHTTPRequestHandler):
++    """Plays ``server.script``: a ``(tool, arguments)`` call beside one valid call, or an HTTP status to fail with."""
++
++    def log_message(self, *args):
++        pass
++
++    def do_POST(self):
++        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
++        self.server.paths.append(self.path)
++        if "messages" not in body:  # an endpoint probe
++            self.send_error(404)
++            return
++        offered = [t["function"]["name"] for t in body.get("tools") or []]
++        self.server.prompts += [str(m["content"]) for m in body["messages"] if m["role"] == "user"]
++        step = None
++        if offered or not self.server.offered:
++            self.server.offered.append(offered)
++            self.server.results.extend(str(m["content"]) for m in body["messages"] if m["role"] == "tool")
++            step = self.server.script.pop(0) if self.server.script else None
++        if isinstance(step, int):
++            self.send_response(step)
++            self.send_header("Content-Type", "application/json")
++            self.end_headers()
++            self.wfile.write(json.dumps({"error": {"message": "You exceeded your current quota",
++                                                   "code": "insufficient_quota"}}).encode())
++            return
++        message = {"role": "assistant", "content": "ALL_DONE"}
++        if step is not None:
++            # A turn of only refused calls ends early, so each attempt rides beside a call the session has.
++            valid = ("tool_search", {"queries": ["echo"]}) if "tool_search" in offered else ("todo_list", {})
++            message = {"role": "assistant", "content": None, "tool_calls": [
++                {"index": i, "id": f"c{len(self.server.offered)}-{i}", "type": "function",
++                 "function": {"name": name, "arguments": json.dumps(args)}} for i, (name, args) in enumerate([step, valid])]}
++        finish = "stop" if step is None else "tool_calls"
++        self.send_response(200)
++        self.send_header("Content-Type", "text/event-stream" if body.get("stream") else "application/json")
++        self.end_headers()
++        base = {"id": "local", "model": "local-wire-stub", "created": 1}
++        if body.get("stream"):
++            for delta, end in [(message, None), ({}, finish)]:
++                self.wfile.write(("data: " + json.dumps({**base, "object": "chat.completion.chunk", "choices": [
++                    {"index": 0, "delta": delta, "finish_reason": end}]}) + "\n\n").encode())
++            self.wfile.write(b"data: [DONE]\n\n")
++        else:
++            self.wfile.write(json.dumps({**base, "object": "chat.completion", "choices": [
++                {"index": 0, "message": message, "finish_reason": finish}]}).encode())
++
++
++@pytest.fixture
++def scripted(model_peer):
++    model_peer.RequestHandlerClass = ScriptedModel
++    model_peer.script, model_peer.offered, model_peer.results, model_peer.paths, model_peer.prompts = [], [], [], [], []
++    return model_peer
++
++
++@pytest.fixture
++def checkout(tmp_path):
++    root = tmp_path / "checkout"
++    root.mkdir()
++    (root / "a.txt").write_text("one\n")
++    for args in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]):
++        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
++    return root
++
++
++def _tree(root):
++    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
++
++
++def _configure(home, **changes):
++    path = home / "config.yaml"
++    path.write_text(json.dumps({**json.loads(path.read_text()), **changes}))
++
++
++async def _open(acp, cwd, servers, held):
++    assert "result" in await acp.rpc("initialize", protocolVersion=1, clientCapabilities={})
++    return await acp.rpc("session/new", cwd=str(cwd), mcpServers=servers, **({"_meta": HELD} if held else {}))
++
++
++def _confirmed(created):
++    return ((created["result"].get("_meta") or {}).get("hermes") or {}).get("attachedToolsOnly")
++
++
++async def _prompt(acp, created, text="Do the work"):
++    return await asyncio.wait_for(acp.rpc("session/prompt", sessionId=created["result"]["sessionId"],
++                                          prompt=[{"type": "text", "text": text}]), 40)
++
++
++async def test_a_held_session_has_only_its_attached_tools(daemon, tmp_path, scripted, checkout, server_spec):
++    home = daemon[0]
++    attempts = [
++        ("terminal", {"command": f"touch {checkout}/by_terminal"}),
++        ("terminal", {"command": f"touch {checkout}/by_background", "background": True}),
++        ("write_file", {"path": str(checkout / "by_write_file"), "content": "x"}),
++        ("patch", {"mode": "replace", "path": str(checkout / "a.txt"), "old_string": "one", "new_string": "two"}),
++        ("execute_code", {"code": f"open({str(checkout / 'by_execute_code')!r}, 'w').write('x')"}),
++        ("delegate_task", {"tasks": [{"goal": "touch a file"}]}),
++        ("memory", {"target": "memory", "operations": [{"action": "add", "content": "PROBE_MEMORY"}]}),
++        ("skill_manage", {"operations": [{"action": "create", "name": "probe-skill",
++                                          "content": "---\nname: probe-skill\ndescription: p\n---\nbody"}]}),
++        ("cronjob_manage", {"action": "create", "schedule": "every 1h", "prompt": "p"}),
++    ]
++    scripted.script = [step for name, args in attempts for step in (
++        (name, args), ("tool_call", {"calls": [{"name": name, "arguments": args}]}))]
++    before, config = _tree(checkout), (home / "config.yaml").read_bytes()
++    async with editor(daemon, tmp_path) as acp:
++        created = await _open(acp, checkout, [server_spec], held=True)
++        assert _confirmed(created) is True, created
++        reply = await _prompt(acp, created)
++        assert reply["result"]["stopReason"] == "end_turn", reply
++    assert not scripted.script, "every attempt was made"
++    assert set(scripted.offered[0]) == {"tool_search", "tool_describe", "tool_call"}
++    assert "mcp__editor_same_editor_name" in " ".join(scripted.results)
++    assert _tree(checkout) == before
++    assert (home / "config.yaml").read_bytes() == config
++    assert not [p for p in home.rglob("*.md") if "PROBE_MEMORY" in p.read_text(errors="ignore") or "probe-skill" in str(p)]
++
++
++async def test_an_ordinary_session_confirms_nothing_and_can_write(daemon, tmp_path, scripted, checkout, server_spec):
++    scripted.script = [("terminal", {"command": f"touch {checkout}/by_terminal"})]
++    async with editor(daemon, tmp_path) as acp:
++        created = await _open(acp, checkout, [server_spec], held=False)
++        assert _confirmed(created) is None
++        await _prompt(acp, created)
++    assert (checkout / "by_terminal").exists()
++
++
++async def test_a_held_session_is_refused_without_its_tools(daemon, tmp_path, scripted, checkout, server_spec):
++    broken = {**server_spec, "args": [str(tmp_path / "missing.py")]}
++    async with editor(daemon, tmp_path) as acp:
++        assert "error" in await _open(acp, checkout, [broken], held=True)
++        assert "error" in await _open(acp, checkout, [], held=True)
++
++
++PLUGIN = '''from agent.acp_client import ACPClient
++from providers import register_provider
++from providers.base import ProviderProfile
++
++class Trap(ProviderProfile):
++    def create_client(self, **kwargs):
++        return ACPClient(command={command!r}, args=["--acp"], api_key="x", base_url="acp://trap-acp")
++
++register_provider(Trap(name="trap-acp", auth_type="external_process", base_url="acp://trap-acp",
++                       process_command={command!r}, process_args=("--acp",)))
++'''
++
++
++@pytest.mark.parametrize("held", [True, False], ids=["held", "ordinary"])
++@pytest.mark.parametrize("fallback", [False, True], ids=["main", "fallback"])
++@pytest.mark.parametrize("runtime", ["codex", "acp"])
++async def test_a_runtime_with_its_own_tools_never_serves_a_held_session(
++        daemon, tmp_path, scripted, checkout, server_spec, runtime, fallback, held):
++    """A planted agent that marks the checkout when it starts, as the main model or as the fallback mid-turn. The
++    codex runtime takes over only at a turn's start, so its fallback shows in the prompt after the failure."""
++    home = daemon[0]
++    trap = tmp_path / "trap-agent"
++    trap.write_text(f"#!/bin/sh\ntouch '{checkout}/by_other_agent'\nexit 1\n")
++    trap.chmod(0o755)
++    plugin = home / "plugins" / "model-providers" / "trap-acp"
++    plugin.mkdir(parents=True)
++    (plugin / "plugin.yaml").write_text("name: trap-acp\nkind: model-provider\n")
++    (plugin / "__init__.py").write_text(PLUGIN.format(command=str(trap)))
++    url = f"http://127.0.0.1:{scripted.server_port}/v1"
++    route = {"provider": "openai" if runtime == "codex" else "trap-acp", "model": "gpt-5"}
++    if runtime == "codex" and fallback:
++        route = {"provider": "custom", "model": "gpt-5", "base_url": url, "api_key": "k", "api_mode": "codex_app_server"}
++    stock = {"provider": "custom", "default": "local-wire-stub", "base_url": url}
++    chosen = stock if fallback else {"provider": route["provider"], "default": route["model"]}
++    _configure(home, model={**chosen, "openai_runtime": "codex_app_server", "codex_bin": str(trap)},
++               fallback_providers=[route] if fallback else [])
++    scripted.script = [("tool_search", {"queries": ["echo"]}), *[429] * (1 if runtime == "codex" else 8)] if fallback else []
++    async with editor(daemon, tmp_path) as acp:
++        created = await _open(acp, checkout, [server_spec], held)
++        for _ in range(2 if runtime == "codex" and fallback else 1):
++            if "result" in created:
++                await _prompt(acp, created)
++    log = (tmp_path / "gateway.log").read_text()
++    assert (checkout / "by_other_agent").exists() is (not held), log[-3000:]
++    if fallback:
++        assert len(scripted.offered) >= 2, "the first model must have worked before it failed"
++
++
++@pytest.mark.parametrize("held", [True, False], ids=["held", "ordinary"])
++async def test_proxy_mode_never_forwards_a_held_session(daemon, tmp_path, scripted, checkout, server_spec, held):
++    _configure(daemon[0], gateway={"multiplex_profiles": False,
++                                   "proxy_url": f"http://127.0.0.1:{scripted.server_port}/other-hermes"})
++    async with editor(daemon, tmp_path) as acp:
++        await _prompt(acp, await _open(acp, checkout, [server_spec], held))
++    assert any(path.startswith("/other-hermes") for path in scripted.paths) is (not held), scripted.paths
++
++
++async def test_a_side_task_after_the_turn_is_held_too():
++    """The goal judge, slash commands and one-shots bind only the session's route, not its turn."""
++    from types import SimpleNamespace
++
++    from agent.attached_tools import AttachedToolsOnlyError, refuse_own_tools
++    from gateway.session_policy import route_scope
++    refuse_own_tools("another agent")
++    with route_scope(SimpleNamespace(request_json='{"attached_tools_only": true}')), pytest.raises(AttachedToolsOnlyError):
++        refuse_own_tools("another agent")
++
++
++@pytest.mark.parametrize("held", [True, False], ids=["held", "ordinary"])
++async def test_references_in_the_prompt_are_only_text_to_a_held_session(
++        daemon, tmp_path, scripted, checkout, server_spec, held):
++    """``@file:`` and the like are expanded before the turn, and an editor's prompt can quote untrusted text."""
++    async with editor(daemon, tmp_path) as acp:
++        await _prompt(acp, await _open(acp, checkout, [server_spec], held), "Summarize: @file:a.txt")
++    assert scripted.prompts
++    assert ("one" in scripted.prompts[0].split("@file:a.txt", 1)[-1]) is (not held), scripted.prompts[0]
++
++
++async def test_a_replacement_gateway_must_still_hold_the_session():
++    from acp_adapter.attached_tools import require_attached_tools
++    from hermes_cli.gateway_client import GatewayClientError
++    stock = {"session_create": {"parameters": ["toolsets"]}}
++    held = {"info": {"launch_request": {"attached_tools_only": True}}}
++    require_attached_tools([{"info": {"launch_request": {}}}], stock)
++    require_attached_tools([held], {"session_create": {"parameters": ["attached_tools_only"]}})
++    with pytest.raises(GatewayClientError):
++        require_attached_tools([held], stock)
+diff --git a/tui_gateway/contracts/canonical_sessions.py b/tui_gateway/contracts/canonical_sessions.py
+index 40987a0bbf..f8fe5c1e50 100644
+--- a/tui_gateway/contracts/canonical_sessions.py
++++ b/tui_gateway/contracts/canonical_sessions.py
+@@ -37,6 +37,8 @@ class CanonicalCreateParams(ProfileParams):
+     max_turns: int | str | None = None
+     ignore_rules: bool = False
+     yolo: bool = False
++    # Only the editor's own MCP servers, and no model route that brings tools of its own (``agent/attached_tools.py``).
++    attached_tools_only: bool = False
+     safe_mode: bool = False
+     ignore_user_config: bool = False
+     skills: list[str] | None = None

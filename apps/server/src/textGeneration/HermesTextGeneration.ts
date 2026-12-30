@@ -14,8 +14,14 @@ import {
 } from "@t3tools/provider-acp/server/runtimeModel";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
+import { resolveSelfInvocation, selfInvocationArgs } from "@t3tools/shared/nodeRuntime";
 import { isHermesReasoningLevel } from "../hermes/hermesReasoning.ts";
+import {
+  HERMES_READ_ONLY_SESSION_META,
+  isHermesSessionReadOnly,
+} from "../hermes/hermesReadOnlySession.ts";
 import { HERMES_REASONING_OPTION_ID } from "../hermes/hermesReasoningOptions.ts";
+import { CHECKOUT_READER_COMMAND } from "../mcp/CheckoutReader.ts";
 import {
   applyHermesAcpModelSelection,
   currentHermesModelIdFromSessionSetup,
@@ -25,6 +31,15 @@ import {
 
 const HERMES_TIMEOUT_MS = 180_000;
 
+// The shared prompt names git commands, which this session cannot run.
+const CHECKOUT_TOOLS_INSTRUCTION = `You have no shell. Read the checkout only with these tools:
+- git_diff {from, to, path, summary} for git diff <from>...<to>. summary: true stands for --stat.
+- git_log {from, to} for git log.
+- read_file {path, commit, start, end} for a file, or git show <commit>:<path>.
+- search {text, regex, path} and list_files {path}.
+Pass the commit hashes given above, or HEAD. If a tool is not listed, find it with tool_search.
+When you are done, reply with only the JSON object.`;
+
 const isTextGenerationError = Schema.is(TextGenerationError);
 
 export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(function* (
@@ -33,12 +48,16 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
 ) {
   const random = yield* SecureRandom.SecureRandom;
   const commandSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const self = yield* resolveSelfInvocation();
 
   const runHermesJson: TextGenerationOperations.Runner = Effect.fn(
     "HermesTextGeneration.runHermesJson",
   )(
     function* (request) {
-      const { operation, cwd, prompt, modelSelection } = request;
+      const { operation, cwd, modelSelection, investigate } = request;
+      const prompt = investigate
+        ? `${request.prompt}\n\n${CHECKOUT_TOOLS_INSTRUCTION}`
+        : request.prompt;
       const outputRef = yield* Ref.make("");
       const runtime = yield* makeHermesAcpRuntime({
         hermesSettings,
@@ -46,10 +65,25 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
         childProcessSpawner: commandSpawner,
         cwd,
         clientInfo: { name: "t3-code-git-text", version: "0.0.0" },
+        ...(investigate
+          ? {
+              sessionMeta: () => HERMES_READ_ONLY_SESSION_META,
+              mcpServers: [
+                {
+                  name: "checkout",
+                  command: self.command,
+                  args: [...selfInvocationArgs(self, [CHECKOUT_READER_COMMAND, cwd])],
+                  env: [{ name: "ELECTRON_RUN_AS_NODE", value: "1" }],
+                },
+              ],
+            }
+          : {}),
       }).pipe(Effect.provideService(SecureRandom.SecureRandom, random));
 
       yield* runtime.handleSessionUpdate((notification) => {
         const update = notification.update;
+        // What the model says between tool calls is not its answer.
+        if (investigate && update.sessionUpdate === "tool_call") return Ref.set(outputRef, "");
         if (update.sessionUpdate !== "agent_message_chunk") {
           return Effect.void;
         }
@@ -62,6 +96,13 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
 
       const promptResult = yield* Effect.gen(function* () {
         const started = yield* runtime.start();
+        if (investigate && !isHermesSessionReadOnly(started.sessionSetupResult._meta)) {
+          return yield* new TextGenerationError({
+            operation,
+            detail:
+              'Hermes did not confirm a read-only session, so nothing was sent to it. Apply the "Read-only sessions" patch in the Hermes panel\'s Patches tab and restart the Hermes gateway, or choose another review guide model.',
+          });
+        }
         yield* applyHermesAcpModelSelection({
           runtime,
           currentModelId: currentHermesModelIdFromSessionSetup(started.sessionSetupResult),
@@ -92,11 +133,15 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
         }
 
         // Hermes startup can take as long as the answer on a loaded machine; only the answer is timed.
-        return yield* runtime
-          .prompt({ prompt: [{ type: "text", text: prompt }] })
-          .pipe(TextGenerationOperations.timeoutResponse(request));
+        return yield* runtime.prompt({ prompt: [{ type: "text", text: prompt }] }).pipe(
+          // The gateway finishes a turn whose client left, and an investigation can be a long one.
+          Effect.onInterrupt(() =>
+            runtime.cancel.pipe(Effect.timeoutOption("2 seconds"), Effect.ignore),
+          ),
+          TextGenerationOperations.timeoutResponse(request),
+        );
       }).pipe(
-        Effect.timeoutOption(HERMES_TIMEOUT_MS),
+        Effect.timeoutOption(investigate?.timeoutMs ?? HERMES_TIMEOUT_MS),
         Effect.flatMap(
           Option.match({
             onNone: () =>
@@ -145,11 +190,7 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
       ),
   );
 
-  // Hermes ACP sessions have no read-only tool mode, so an investigation could change the
-  // checkout; refuse instead of answering blind, as Cursor and Grok do.
-  return TextGenerationOperations.fromRunner(
-    "HermesTextGeneration",
-    TextGenerationOperations.withoutInvestigation("Hermes", runHermesJson),
-    { timesResponse: true },
-  );
+  return TextGenerationOperations.fromRunner("HermesTextGeneration", runHermesJson, {
+    timesResponse: true,
+  });
 });

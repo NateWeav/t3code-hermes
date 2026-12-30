@@ -1,4 +1,5 @@
 {
+  "acp_adapter/attached_tools.py": ["04b5e00170"],
   "acp_adapter/background.py": ["98b599fe59"],
   "acp_adapter/editor_delegation.py": ["2d79aa5eb7", "75b5054eef"],
   "acp_adapter/gateway_background.py": ["d08b1109f6"],
@@ -8,6 +9,7 @@
   "acp_adapter/gateway_notices.py": ["24e6e18750"],
   "acp_adapter/gateway_subagent_stop.py": ["53cc8adcd0"],
   "acp_adapter/terminal_output.py": ["bae45a4086"],
+  "agent/attached_tools.py": ["448ef40394"],
   "agent/model_metadata_probe_memo.py": ["3eac408d5f", "af3fbfbf8c", "f84fbbd2bd"],
   "agent/subagents/session_delegation.py": ["5b957db513", "a9e4406e29", "f3423f0338"],
   "gateway/session_subagent_stop.py": ["3c2ad8e5ef"],
@@ -24,6 +26,7 @@
   "tests/acp_adapter/test_delegation_tools.py": ["009eb2df27", "daf9f33f56", "f5227a6aeb"],
   "tests/acp_adapter/test_fast_mode.py": ["14c683cba7", "7447204e19", "ba8b46efd1", "cd6add1776"],
   "tests/acp_adapter/test_gateway_active_steer.py": ["4b4a2010dc", "8bc30c4382"],
+  "tests/acp_adapter/test_gateway_attached_tools.py": ["5bfb4411c3"],
   "tests/acp_adapter/test_gateway_background_process.py": ["57f18eae45"],
   "tests/acp_adapter/test_gateway_command_approval.py": [
     "1823ab28ac",

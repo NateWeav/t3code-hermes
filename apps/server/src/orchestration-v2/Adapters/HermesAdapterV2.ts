@@ -152,7 +152,7 @@ export interface HermesAdapterV2Options {
   readonly assertComplete?: AcpAdapterFlavor["assertComplete"];
   readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
   /** Replaces reading the Hermes checkout for the `acp-launch-yolo-resume` patch. */
-  readonly reopenFollowsLaunch?: Effect.Effect<boolean>;
+  readonly reopenFollowsLaunch?: Effect.Effect<boolean | undefined>;
   /** Keep a `hermes acp` booted for the next session to adopt while someone is there to open one. */
   readonly spareDemand?: Stream.Stream<HermesSpareRuntime.HermesSpareDemand>;
 }

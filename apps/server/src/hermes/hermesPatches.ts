@@ -1001,7 +1001,7 @@ export const hermesChangedSince = Effect.fn("hermesChangedSince")(
 
 /**
  * Whether a `hermes acp` started at `launchedAt` gives a session it reopens its own `--yolo`
- * setting. False whenever that cannot be told, so callers never assume a bypass was revoked.
+ * setting. Unknown means a bypass might be applied and cannot be assumed revoked.
  */
 export const hermesReopenFollowsLaunch = Effect.fn("hermesReopenFollowsLaunch")(
   function* (input: {
@@ -1013,21 +1013,23 @@ export const hermesReopenFollowsLaunch = Effect.fn("hermesReopenFollowsLaunch")(
     const path = yield* Path.Path;
     const patches = HERMES_PATCHES.filter((patch) => patch.id === HERMES_LAUNCH_YOLO_PATCH_ID);
     const checkoutRoot = yield* resolveInstanceCheckout(input);
-    if (checkoutRoot === null) return false;
+    if (checkoutRoot === null) return undefined;
     const [status] = yield* readHermesPatches(checkoutRoot, patches);
-    if (status?.state !== "applied") return false;
-    // A process from before the patch was applied still runs the code without it.
+    if (status?.state !== "applied" && status?.state !== "notApplied") return undefined;
+    // An older process may still run the code from before the patch was applied or removed.
     const changedAt = yield* Effect.forEach(hermesPatchedSourceFiles(patches), (file) =>
       fileSystem.stat(path.join(checkoutRoot, file)).pipe(Effect.map((info) => info.mtime)),
     );
-    return changedAt.every(
-      (mtime) => Option.isSome(mtime) && mtime.value.getTime() < input.launchedAt,
-    );
+    if (
+      changedAt.some((mtime) => Option.isNone(mtime) || mtime.value.getTime() >= input.launchedAt)
+    )
+      return undefined;
+    return status.state === "applied";
   },
   Effect.catchCause((cause) =>
     Effect.logWarning("Could not tell whether Hermes revokes approvals bypass on reopen.", {
       cause,
-    }).pipe(Effect.as(false)),
+    }).pipe(Effect.as(undefined)),
   ),
 );
 

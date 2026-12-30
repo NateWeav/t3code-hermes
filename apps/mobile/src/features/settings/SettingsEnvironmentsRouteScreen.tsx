@@ -116,6 +116,7 @@ export function SettingsEnvironmentsRouteScreen() {
 
   return (
     <SettingsScreen
+      avoidsKeyboard
       title={gt`Environments`}
       actions={[
         {

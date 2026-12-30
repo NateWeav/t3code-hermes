@@ -66,8 +66,12 @@ import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { serverEnvironment } from "../../state/server";
 import { useHermesCron } from "../../state/hermesCron";
+import { useHermesMemory } from "../../state/hermesMemory";
 import { useHermesPatches } from "../../state/hermesPatches";
 import { useHindsightMemory } from "../../state/hindsight";
+import { environmentPresentations } from "../../state/presentation";
+import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
+import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { type HermesEnvironmentOption, useHermesEnvironmentOptions } from "./hermesEnvironments";
 import { HermesSettingsButton } from "./HermesSettingsButton";
 import { HermesSkillsTab } from "./HermesSkillsTab";
@@ -162,7 +166,7 @@ function HermesHeader(props: {
         </View>
       ) : null}
 
-      <View className="flex-row rounded-full bg-subtle p-1">
+      <View className="flex-row flex-wrap rounded-[26px] bg-subtle p-1">
         {(["tasks", "memory", "patches", "skills"] as const).map((item) => {
           const selected = props.tab === item;
           return (
@@ -173,15 +177,15 @@ function HermesHeader(props: {
               onPress={() => props.onSelectTab(item)}
               className={
                 selected
-                  ? "h-11 flex-1 items-center justify-center rounded-full bg-card"
-                  : "h-11 flex-1 items-center justify-center rounded-full"
+                  ? "min-h-11 grow items-center justify-center rounded-full px-2 py-1 bg-card"
+                  : "min-h-11 grow items-center justify-center rounded-full px-2 py-1"
               }
             >
               <Text
                 className={
                   selected
-                    ? "text-sm font-t3-semibold text-foreground"
-                    : "text-sm text-foreground-muted"
+                    ? "text-center text-sm font-t3-semibold text-foreground"
+                    : "text-center text-sm text-foreground-muted"
                 }
               >
                 {TAB_LABELS[item]}
@@ -340,7 +344,7 @@ function TaskRow(props: {
         <StatusChip tone={status.tone} label={status.label} />
       </Pressable>
 
-      <View className="flex-row border-t border-border-subtle px-2 py-1">
+      <View className="flex-row flex-wrap border-t border-border-subtle px-2 py-1">
         <CompactAction
           disabled={props.pending || !props.allowed.setEnabled}
           label={props.job.enabled ? "Pause" : "Resume"}
@@ -375,7 +379,7 @@ function TaskRow(props: {
             </Text>
           ) : null}
           {props.job.lastError === null ? null : (
-            <Text className="font-mono text-xs text-destructive">{props.job.lastError}</Text>
+            <Text className="font-mono text-xs text-danger-foreground">{props.job.lastError}</Text>
           )}
           {props.job.runs.length === 0 ? (
             <Text className="text-sm text-foreground-muted">No recorded runs yet.</Text>
@@ -405,7 +409,7 @@ function RunRow({
         <Text
           className={
             run.status === "failed"
-              ? "text-sm font-t3-semibold text-destructive"
+              ? "text-sm font-t3-semibold text-danger-foreground"
               : "text-sm font-t3-semibold text-foreground-muted"
           }
         >
@@ -417,7 +421,7 @@ function RunRow({
         )}
       </View>
       {run.error === null ? null : (
-        <Text className="font-mono text-xs text-destructive" numberOfLines={4}>
+        <Text className="font-mono text-xs text-danger-foreground" numberOfLines={4}>
           {run.error}
         </Text>
       )}
@@ -429,7 +433,7 @@ function RunRow({
 function StatusChip(props: { readonly tone: HermesCronStatusTone; readonly label: string }) {
   const className: Record<HermesCronStatusTone, string> = {
     ok: "bg-emerald-500/10 text-emerald-500",
-    failed: "bg-destructive/10 text-destructive",
+    failed: "bg-danger text-danger-foreground",
     paused: "bg-amber-500/10 text-amber-500",
     idle: "bg-subtle text-foreground-muted",
   };
@@ -591,21 +595,9 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
 }
 
 function HermesMemoryScreen({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  return (
-    <HindsightMemoryScreen
-      environmentId={environmentId}
-      nativeSection={<HermesNativeMemorySection environmentId={environmentId} />}
-    />
-  );
-}
-
-function HindsightMemoryScreen({
-  environmentId,
-  nativeSection,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly nativeSection: React.ReactNode;
-}) {
+  const presentation = useAtomValue(environmentPresentations.presentationAtom(environmentId));
+  const retryEnvironment = useRetryEnvironment();
+  const files = useHermesMemory(environmentId);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const iconColor = useUniwindTheme()["--color-icon"];
@@ -641,7 +633,18 @@ function HindsightMemoryScreen({
     Alert.alert("Reflection ready", "The result is shown above the memory list.");
   }, [memory]);
 
-  const hindsightAvailable = unavailable === null && memory.error === null;
+  const offline =
+    presentation === null || presentation.connection.phase === "connected" ? null : (
+      <EnvironmentConnectionNotice
+        environmentLabel={presentation.entry.target.label}
+        connection={presentation.connection}
+        resource="hermes"
+        onRetry={() => void retryEnvironment(environmentId)}
+      />
+    );
+  if (offline !== null && files.snapshot === null) return offline;
+
+  const hindsightAvailable = offline === null && unavailable === null && memory.error === null;
 
   const emptyState = describeHindsightEmptyList(memory.submittedQuery);
   // The search box goes away with a failed recall, so the failure offers the way back to browsing.
@@ -666,7 +669,7 @@ function HindsightMemoryScreen({
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>
-          {nativeSection}
+          <HermesNativeMemorySection memory={files} offline={offline !== null} />
           <Text
             accessibilityRole="header"
             className="mb-3 text-base font-t3-semibold text-foreground"
@@ -694,7 +697,8 @@ function HindsightMemoryScreen({
         </>
       }
       ListEmptyComponent={
-        memory.status?.availability === "notConfigured" ? (
+        offline ??
+        (memory.status?.availability === "notConfigured" ? (
           <View className="gap-2">
             <Text className="text-sm leading-5 text-foreground-muted">
               Hindsight is optional and adds searchable, long-term recall. Configure it in Memory
@@ -731,7 +735,7 @@ function HindsightMemoryScreen({
           />
         ) : (
           <CenteredState title={emptyState.title} description={emptyState.description} />
-        )
+        ))
       }
       ListFooterComponent={
         hindsightAvailable ? (
@@ -1064,12 +1068,14 @@ function CompactAction(props: {
       onPress={props.onPress}
       className={
         props.disabled
-          ? "h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full opacity-50"
-          : "h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full"
+          ? "min-h-11 grow flex-row items-center justify-center gap-2 rounded-full px-2 py-1 opacity-50"
+          : "min-h-11 grow flex-row items-center justify-center gap-2 rounded-full px-2 py-1"
       }
     >
       {props.icon}
-      <Text className="text-sm font-t3-medium text-foreground">{props.label}</Text>
+      <Text className="shrink text-center text-sm font-t3-medium text-foreground">
+        {props.label}
+      </Text>
     </Pressable>
   );
 }

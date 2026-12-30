@@ -3,7 +3,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type ComponentType, useState } from "react";
 import { Platform } from "nitro-ui-core";
-import { View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { hermesEnvironmentOptionsAtom } from "../../state/hermes.ts";
@@ -11,10 +11,11 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { EnvironmentConnectionNotice } from "../../ui/EnvironmentConnectionNotice.tsx";
 import { MenuChips } from "../../ui/MenuChips.tsx";
 import { filterGroup, NavigationBar } from "../../ui/NavigationBar.tsx";
+import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { rem } from "../../ui/typography.ts";
+import { rem, useTextRoles } from "../../ui/typography.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { SettingsPage } from "../settings/controls.tsx";
 import { HermesMemoryTab } from "./HermesMemoryTab.tsx";
@@ -42,6 +43,7 @@ const TAB_CONTENT: Record<HermesTab, ComponentType<HermesTabProps>> = {
 /** apps/mobile's Hermes page: what one environment's Hermes has scheduled, remembered and learned. */
 export function HermesScreen() {
   const theme = useTheme();
+  const tabSize = useTextRoles()("footnote");
   const insets = useSafeArea("top", "left", "right");
   const environments = useAtomValue(hermesEnvironmentOptionsAtom);
   const [selectedId, setSelectedId] = useState<EnvironmentId | null>(null);
@@ -81,7 +83,38 @@ export function HermesScreen() {
           paddingRight: insets.right + inset,
         }}
       >
-        <SegmentedControl options={TABS} selected={tab} onSelect={setTab} />
+        {Platform.OS === "ios" ? (
+          <SegmentedControl options={TABS} selected={tab} onSelect={setTab} fontSize={tabSize} />
+        ) : (
+          <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+            {TABS.map(({ value, label }) => (
+              <Pressable
+                key={value}
+                onPress={() => setTab(value)}
+                layout={{
+                  flexGrow: 1,
+                  minHeight: 44,
+                  paddingLeft: 8,
+                  paddingRight: 8,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                style={{
+                  cornerRadius: 22,
+                  background: tab === value ? theme.primary : theme.subtle,
+                }}
+              >
+                <Text
+                  fontSize={tabSize}
+                  color={tab === value ? theme.primaryForeground : theme.foreground}
+                  numberOfLines={0}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
         {environments.length > 1 ? (
           <MenuChips
             inset={false}

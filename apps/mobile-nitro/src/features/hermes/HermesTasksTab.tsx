@@ -23,6 +23,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { useTextRoles } from "../../ui/typography.ts";
 import { alert, copyText } from "../../ui/uikit.ts";
 import { ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
@@ -185,7 +186,7 @@ const TaskCard = memo(function TaskCard(props: {
         <ToneChip tone={status.tone} label={status.label} />
       </Pressable>
       <View layout={{ height: 1 }} style={{ background: theme.separator }} />
-      <View layout={{ flexDirection: "row" }}>
+      <View layout={{ flexDirection: "row", flexWrap: "wrap" }}>
         <TaskAction
           icon={job.enabled ? "pause" : "play"}
           label={job.enabled ? "Pause" : "Resume"}
@@ -246,13 +247,14 @@ function TaskAction(props: {
   readonly onPress: () => void;
 }) {
   const theme = useTheme();
+  const textSize = useTextRoles();
   return (
     <Pressable
       onPress={props.onPress}
       disabled={props.disabled}
       layout={{
-        flex: 1,
-        height: 44,
+        flexGrow: 1,
+        minHeight: 44,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -261,7 +263,7 @@ function TaskAction(props: {
       style={{ opacity: props.disabled ? 0.5 : 1 }}
     >
       <Icon name={props.icon} size={16} color={theme.icon} />
-      <Text fontSize={15} fontWeight="medium" color={theme.foreground}>
+      <Text fontSize={textSize("body")} fontWeight="medium" color={theme.foreground}>
         {props.label}
       </Text>
     </Pressable>

@@ -243,6 +243,7 @@ function Environment({ presentation }: { readonly presentation: EnvironmentPrese
 
   return (
     <SettingsScreen
+      avoidsKeyboard
       title=""
       {...(!renaming
         ? {

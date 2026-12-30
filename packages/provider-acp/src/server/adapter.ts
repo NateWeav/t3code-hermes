@@ -4554,7 +4554,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 if (awaitableBackgroundTasks.get(taskId) !== exited) return true;
                 const active = yield* Ref.get(activeTurn);
                 if (active !== null && !active.finalized) return false;
-                if ((yield* Ref.get(continuationRequested)) !== false) return false;
                 awaitableBackgroundTasks.delete(taskId);
                 awaitedBackgroundTaskIds.delete(taskId);
                 yield* emitAwaitedBackgroundRoster();

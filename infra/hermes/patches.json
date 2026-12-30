@@ -548,11 +548,6 @@
           "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
           "hermesCommitDate": "2026-12-01T04:57:20Z",
           "file": "acp-command-approval/c700d85c4354.patch"
-        },
-        {
-          "hermesCommit": "64a0dbbceddb39f81e54f01cc83b48d403b40274",
-          "hermesCommitDate": "2026-11-29T22:23:18Z",
-          "file": "acp-command-approval/64a0dbbceddb.patch"
         }
       ]
     },
@@ -826,6 +821,18 @@
           "hermesCommit": "baf8635867a175a81fb797b69819c73993bac9eb",
           "hermesCommitDate": "2026-12-28T07:42:52Z",
           "file": "acp-subagent-stop/baf8635867a1.patch"
+        }
+      ]
+    },
+    {
+      "id": "acp-clean-replies",
+      "title": "Clean replies",
+      "neededFor": "Replies that hold only what the model wrote. Without it, text after a tool call starts with two blank lines, and Hermes's notice that your MCP tools changed is part of the agent's reply instead of a notice in the timeline.",
+      "versions": [
+        {
+          "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
+          "hermesCommitDate": "2026-12-29T10:05:55Z",
+          "file": "acp-clean-replies/eb711742b49b.patch"
         }
       ]
     },

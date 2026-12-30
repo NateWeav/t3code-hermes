@@ -941,6 +941,27 @@ patched checkout. Restart the Hermes gateway after applying it. Verified against
 two sessions, each with a running background subagent. Run it in a scratch checkout, as for
 `acp-delegation-progress`.
 
+## `acp-clean-replies`
+
+**Needed by:** replies that hold only what the model wrote. Hermes puts a paragraph break before the first text after a
+tool call, for surfaces that print a turn as one stream. `hermes acp` starts a new message there, so the break became two
+blank lines at its top. Hermes also sent its notice that a session's editor MCP tools changed as message text, inside the
+agent's reply.
+
+The patch leaves the break out where it is added, for a session an editor created, and only when a tool call was shown
+since the last text. A blocked call is never shown, and a redirect lands mid-message, so both keep the break. T3 Code
+cannot remove it instead: Hermes also streams text the model began with blank lines, and the two look the same. A CLI or
+gateway session keeps the break, even when T3 Code opens it.
+
+The notice goes out as an ACP `notice` session update to a client that advertises `session.notices`, as T3 Code does, and
+stays message text for any other.
+
+Verified against hermes-agent `eb711742b4` (`main`, 2026-12-29), alone, `4a3640ef0b` (`main`, 2026-12-29), after the
+other patches, and `c700d85c43` (`main`, 2026-12-01), alone. It applies unchanged at every commit the other patches name.
+Restart the Hermes gateway after applying it: the gateway runs the turns that add the break. The patch's
+`tests/acp_adapter/test_gateway_reply_text.py` drives a real gateway daemon and `hermes acp` process. Run it in a scratch
+checkout, as for `acp-delegation-progress`.
+
 ## Retired
 
 **`acp-background-reports`** and **`acp-durable-completion-receipts`** hooked Hermes's in-process

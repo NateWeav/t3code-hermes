@@ -48,6 +48,7 @@ import {
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import { antigravitySessionBelongsToOtherWorkspace } from "../../provider/acp/AntigravitySessionFiles.ts";
 import {
+  antigravitySteerWasRead,
   readAntigravityTurnUsage,
   watchAntigravityPromptOutcome,
 } from "../../provider/acp/AntigravityTurnOutcome.ts";
@@ -537,6 +538,7 @@ export function makeAntigravityAcpAdapterFlavor(
           watchPromptOutcome: (sessionId, turnStart) =>
             watchAntigravityPromptOutcome(profileDirectory, sessionId, turnStart),
           recoverTurnUsage: (input) => readAntigravityTurnUsage({ ...input, profileDirectory }),
+          steerWasRead: antigravitySteerWasRead,
           subagentsOutlivingPrompt: Effect.fn("AntigravityAdapter.subagentsOutlivingPrompt")(
             function* ({
               sessionId,

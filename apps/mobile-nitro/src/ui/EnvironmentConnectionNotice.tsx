@@ -41,7 +41,7 @@ function noticeTitle(
 }
 
 const OFFLINE_DETAIL = {
-  hermes: "Hermes will load when your connection returns.",
+  hermes: msg("Hermes will load when your connection returns."),
   preview: msg(
     "Cached data remains available. The preview will load when your connection returns.",
   ),
@@ -52,14 +52,14 @@ const OFFLINE_DETAIL = {
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const CONNECTING_DETAIL = {
-  hermes: "Hermes will load as soon as the environment is ready.",
+  hermes: msg("Hermes will load as soon as the environment is ready."),
   preview: msg("The preview will load as soon as the environment is ready."),
   review: msg("The review will load as soon as the environment is ready."),
   terminal: msg("The terminal will load as soon as the environment is ready."),
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const RECONNECT_DETAIL = {
-  hermes: "Reconnect the environment to load Hermes.",
+  hermes: msg("Reconnect the environment to load Hermes."),
   preview: msg("Reconnect the environment to load the preview."),
   review: msg("Reconnect the environment to load the review."),
   terminal: msg("Reconnect the environment to load the terminal."),
@@ -70,10 +70,11 @@ function noticeDetail(
   resource: ConnectionNoticeResource,
   error: string | null,
   awaitingApproval: boolean,
+  signInMissing: boolean,
   resolve: MessageResolver,
 ): string {
   if (error !== null && awaitingApproval) return error;
-  if (error !== null) {
+  if (error && (resource !== "hermes" || phase !== "reconnecting" || signInMissing)) {
     return phase === "reconnecting"
       ? resolve(msg`The app will keep retrying automatically. ${{ error }}`)
       : error;
@@ -115,7 +116,7 @@ export function EnvironmentConnectionNotice(props: {
   return (
     <View
       layout={{
-        flex: 1,
+        flexGrow: 1,
         alignItems: "center",
         justifyContent: "center",
         paddingLeft: insets.left + 32,
@@ -143,6 +144,7 @@ export function EnvironmentConnectionNotice(props: {
             props.resource,
             connectionErrorText(connection, m),
             awaitingApproval,
+            connection.signInMissing === true,
             m,
           )}
         </Text>

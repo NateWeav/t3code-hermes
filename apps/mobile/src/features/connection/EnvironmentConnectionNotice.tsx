@@ -39,9 +39,10 @@ function noticeTitle(
   }
 }
 
-type ConnectionNoticeResource = "preview" | "review" | "terminal";
+type ConnectionNoticeResource = "hermes" | "preview" | "review" | "terminal";
 
 const OFFLINE_DETAIL = {
+  hermes: msg("Hermes will load when your connection returns."),
   preview: msg(
     "Cached data remains available. The preview will load when your connection returns.",
   ),
@@ -52,12 +53,14 @@ const OFFLINE_DETAIL = {
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const CONNECTING_DETAIL = {
+  hermes: msg("Hermes will load as soon as the environment is ready."),
   preview: msg("The preview will load as soon as the environment is ready."),
   review: msg("The review will load as soon as the environment is ready."),
   terminal: msg("The terminal will load as soon as the environment is ready."),
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const RECONNECT_DETAIL = {
+  hermes: msg("Reconnect the environment to load Hermes."),
   preview: msg("Reconnect the environment to load the preview."),
   review: msg("Reconnect the environment to load the review."),
   terminal: msg("Reconnect the environment to load the terminal."),
@@ -68,10 +71,11 @@ function noticeDetail(
   resource: ConnectionNoticeResource,
   error: string | null,
   awaitingApproval: boolean,
+  signInMissing: boolean,
   resolve: MessageResolver,
 ): string {
   if (error && awaitingApproval) return error;
-  if (error) {
+  if (error && (resource !== "hermes" || phase !== "reconnecting" || signInMissing)) {
     return phase === "reconnecting"
       ? resolve(msg`The app will keep retrying automatically. ${{ error }}`)
       : error;
@@ -132,6 +136,7 @@ export function EnvironmentConnectionNotice(props: {
             props.resource,
             connectionErrorText(props.connection, m),
             props.connection.awaitingApproval === true,
+            props.connection.signInMissing === true,
             m,
           )}
           {props.connection.traceId ? (

@@ -29,7 +29,7 @@ export function HermesRunDelivery(props: {
         <>
           <Text
             className={
-              summary.failed ? "text-xs text-destructive" : "text-xs text-foreground-muted"
+              summary.failed ? "text-xs text-danger-foreground" : "text-xs text-foreground-muted"
             }
           >
             Delivery: {summary.status}
@@ -40,7 +40,7 @@ export function HermesRunDelivery(props: {
             </Text>
           ) : null}
           {delivery.error ? (
-            <Text className="font-mono text-xs text-destructive" selectable>
+            <Text className="font-mono text-xs text-danger-foreground" selectable>
               {delivery.error}
             </Text>
           ) : null}

@@ -6,7 +6,6 @@ import {
   type HermesMemoryChange,
   hermesMemoryChangeInput,
 } from "@t3tools/client-runtime/state/hermes-memory";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   HermesMemoryFile,
   HermesMemoryMutateInput,
@@ -16,14 +15,15 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { useHermesMemory } from "../../state/hermesMemory";
+import type { useHermesMemory } from "../../state/hermesMemory";
 
 export function HermesNativeMemorySection({
-  environmentId,
+  memory,
+  offline,
 }: {
-  readonly environmentId: EnvironmentId;
+  readonly offline: boolean;
+  readonly memory: ReturnType<typeof useHermesMemory>;
 }) {
-  const memory = useHermesMemory(environmentId);
   const unavailable = describeHermesMemoryUnavailable(memory.snapshot, memory.error);
 
   return (
@@ -34,7 +34,7 @@ export function HermesNativeMemorySection({
       <Text className="text-sm leading-5 text-foreground-muted">
         Hermes keeps these notes and your profile across conversations in this environment.
       </Text>
-      {unavailable === null ? null : (
+      {offline || unavailable === null ? null : (
         <View className="gap-2">
           <Text accessibilityRole="alert" className="text-sm text-foreground-muted">
             {unavailable}
@@ -48,7 +48,7 @@ export function HermesNativeMemorySection({
           target={target}
           file={memory.snapshot?.files.find((file) => file.target === target) ?? null}
           loading={memory.snapshot === null && memory.error === null}
-          readOnly={memory.snapshot?.availability !== "ready" || memory.error !== null}
+          readOnly={offline || memory.snapshot?.availability !== "ready" || memory.error !== null}
           pending={memory.pendingTarget === target}
           mutationPending={memory.pendingTarget !== null || !memory.allowed.mutate}
           mutate={memory.mutate}

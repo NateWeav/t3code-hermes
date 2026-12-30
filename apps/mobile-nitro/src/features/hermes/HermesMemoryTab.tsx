@@ -70,10 +70,11 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
   const filesUnavailable = describeHermesMemoryUnavailable(snapshot, files.error);
   const { page, store } = hindsight;
   const unavailable = describeHindsightUnavailable(page.status, { enabled });
-  const available = unavailable === null && hindsight.error === null;
+  const available = offline === null && unavailable === null && hindsight.error === null;
   const empty = describeHindsightEmptyList(page.submittedQuery);
   // The search field floats over the whole page, so what it finds has to lead the page.
-  const recalling = page.submittedQuery !== "" && page.status?.availability !== "notConfigured";
+  const recalling =
+    offline === null && page.submittedQuery !== "" && page.status?.availability !== "notConfigured";
   const noteLength = note?.trim().length ?? 0;
 
   const retain = async () => {
@@ -117,7 +118,7 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
             Hermes keeps these notes and your profile across conversations in this environment.
           </Note>
         )}
-        {recalling || filesUnavailable === null ? null : (
+        {offline !== null || recalling || filesUnavailable === null ? null : (
           <GroupedSection key="files-unavailable">
             <TextBlock lines={[filesUnavailable]} />
             <ActionRow
@@ -134,13 +135,17 @@ export function HermesMemoryTab({ environmentId, offline }: HermesTabProps) {
             target={target}
             file={snapshot?.files.find((file) => file.target === target) ?? null}
             loading={snapshot === null && files.error === null}
-            readOnly={snapshot?.availability !== "ready" || files.error !== null}
+            readOnly={
+              offline !== null || snapshot?.availability !== "ready" || files.error !== null
+            }
             disabled={pendingTarget !== null || !files.page.allowed.mutate}
             mutate={files.store.mutate}
           />
         ))}
         <SectionHeading key="hindsight">Hindsight</SectionHeading>
-        {page.status?.availability === "notConfigured" ? (
+        {offline !== null ? (
+          <View key="offline">{offline}</View>
+        ) : page.status?.availability === "notConfigured" ? (
           <GroupedSection key="not-configured">
             <TextBlock
               lines={[

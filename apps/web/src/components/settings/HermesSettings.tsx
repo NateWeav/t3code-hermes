@@ -372,7 +372,7 @@ function HermesPatchesEverywhere({
   const labelOf = (environmentId: EnvironmentId) =>
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
     "an environment";
-  const { devices, refresh, apply, remove, applyAll, updateHermes, restartGateway } =
+  const { devices, refresh, apply, remove, applyAll, canApplyAll, updateHermes, restartGateway } =
     useHermesPatchesEverywhere(
       environments.map((environment) => environment.environmentId),
       labelOf,
@@ -428,7 +428,7 @@ function HermesPatchesEverywhere({
         action: (
           <Button
             size="sm"
-            disabled={isHermesPatchWorkBusy(work)}
+            disabled={isHermesPatchWorkBusy(work) || !device.allowed.updateHermes}
             onClick={() => updateHermes(environmentId)}
           >
             {work.updating ? HERMES_UPDATE_PENDING_LABEL : HERMES_UPDATE_LABEL}
@@ -456,7 +456,11 @@ function HermesPatchesEverywhere({
           <Button
             size="sm"
             variant="outline"
-            disabled={work.requestingRestart || isHermesPatchWorkBusy(work)}
+            disabled={
+              work.requestingRestart ||
+              isHermesPatchWorkBusy(work) ||
+              !device.allowed.restartGateway
+            }
             onClick={() => restartGateway(environmentId)}
           >
             <RotateCwIcon />
@@ -485,13 +489,7 @@ function HermesPatchesEverywhere({
         <PatchesHeaderActions
           applyAll={{
             running: devices.some((device) => device.work.applyingAll),
-            disabled:
-              devices.some((device) => isHermesPatchWorkBusy(device.work)) ||
-              !devices.some(
-                (device) =>
-                  device.snapshot?.availability === "ready" &&
-                  device.snapshot.patches.some((patch) => patch.state === "notApplied"),
-              ),
+            disabled: !canApplyAll,
             onClick: applyAll,
           }}
           onCheckAgain={refresh}

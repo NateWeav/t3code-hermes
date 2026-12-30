@@ -3,7 +3,7 @@
  * Enter, never per keystroke, and retry is just another read because the server discards stale
  * `offline` verdicts.
  */
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   HindsightBank,
@@ -17,9 +17,10 @@ import {
   describeHindsightRetainResult,
   HINDSIGHT_DEFAULT_REFLECT_QUERY,
 } from "@t3tools/client-runtime/state/hindsight";
+import { createHindsightQueries } from "@t3tools/client-runtime/state/hindsight-stores";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import * as Atom from "effect/reactivity/Atom";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { toastManager } from "../components/ui/toast";
 import { useEnvironmentQuery } from "./query";
@@ -92,51 +93,27 @@ export function useHindsightMemory(
   const [isReflecting, setIsReflecting] = useState(false);
   const [isRetaining, setIsRetaining] = useState(false);
 
-  const banksQuery = useEnvironmentQuery(
-    environmentId === null ? null : serverEnvironment.hindsightBanks({ environmentId, input: {} }),
+  const registry = useContext(RegistryContext);
+  // HermesMemoryTab is keyed by environment, so each visit owns its retry subscription.
+  const [queries] = useState(() =>
+    environmentId === null
+      ? null
+      : createHindsightQueries(registry, serverEnvironment, environmentId),
   );
-
+  const selection = { selectedBank, pathway, submittedQuery };
+  const banksQuery = useEnvironmentQuery(queries?.banksAtom ?? null);
   const banks = banksQuery.data?.banks ?? [];
-  // The user's pick wins, then the configured default, then the only sensible
-  // guess. Falling back to the first bank matters because Hindsight creates one
-  // implicitly on the first write, so a fresh install has exactly one.
-  const bank =
-    selectedBank !== null && banks.some((candidate) => candidate.id === selectedBank)
-      ? selectedBank
-      : (banksQuery.data?.defaultBank ?? banks[0]?.id ?? null);
+  const bank = queries?.bankFor(banksQuery.data, selectedBank) ?? null;
   // A reflection that lands after the bank changed belongs to the old bank.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps a ref in step with the selected bank so a late reflection reply can detect a bank change
   useEffect(() => {
     selectedBankRef.current = bank;
   }, [bank]);
 
-  const isRecalling = submittedQuery.length > 0;
-
-  // Both atoms are subscribed unconditionally — hooks cannot be conditional —
-  // but only one is ever non-null, so only one request is in flight.
-  const browseQuery = useEnvironmentQuery(
-    environmentId === null || bank === null || isRecalling
-      ? null
-      : serverEnvironment.hindsightBrowse({ environmentId, input: { bank, pathway } }),
+  const activeQuery = useEnvironmentQuery(
+    bank === null ? null : (queries?.memoriesAtom(bank, selection) ?? null),
   );
-  const recallQuery = useEnvironmentQuery(
-    environmentId === null || bank === null || !isRecalling
-      ? null
-      : serverEnvironment.hindsightRecall({
-          environmentId,
-          input: { bank, pathway, query: submittedQuery },
-        }),
-  );
-
-  // Counts belong to the bank, not to the query, so swapping browse for recall
-  // leaves this one alone. It re-reads when the bank changes, and after a write.
-  const statsQuery = useEnvironmentQuery(
-    environmentId === null || bank === null
-      ? null
-      : serverEnvironment.hindsightStats({ environmentId, input: { bank } }),
-  );
-
-  const activeQuery = isRecalling ? recallQuery : browseQuery;
+  const statsQuery = useEnvironmentQuery(bank === null ? null : (queries?.statsAtom(bank) ?? null));
   const memories = activeQuery.data?.memories ?? [];
 
   // The list's own status outranks the bank list's: it is the more recent read,
@@ -149,17 +126,8 @@ export function useHindsightMemory(
   const canRetain = useAtomValue(serverEnvironment.hindsightRetain.permissionAtom(environmentId));
   const canReflect = useAtomValue(serverEnvironment.hindsightReflect.permissionAtom(environmentId));
 
-  const refreshList = browseQuery.refresh;
-  const refreshRecall = recallQuery.refresh;
-  const refreshBanks = banksQuery.refresh;
   const refreshStats = statsQuery.refresh;
-
-  const retry = () => {
-    refreshBanks();
-    refreshList();
-    refreshRecall();
-    refreshStats();
-  };
+  const retry = () => queries?.refresh(bank, () => selection);
 
   const submitQuery = (query: string) => {
     setSubmittedQuery(query.trim());

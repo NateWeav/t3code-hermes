@@ -107,6 +107,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.hermesKanbanSetBoardIcon]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesCronSetEnabled]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesCronSetMuted]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesRunSourceSet]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesMemoryMutate]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesPatchApply]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesPatchRevert]: AuthOrchestrationOperateScope,

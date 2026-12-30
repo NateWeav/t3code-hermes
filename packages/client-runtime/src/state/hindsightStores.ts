@@ -1,5 +1,5 @@
 /**
- * What the mobile clients' Hindsight page and settings do, without rendering. Create one store per
+ * What the clients' Hindsight page and settings do, without rendering. Create one store per
  * mounted page; its atoms go away with it.
  */
 import {
@@ -83,6 +83,54 @@ export interface HindsightPage extends Omit<HindsightPageState, "selectedBank"> 
   readonly allowed: { readonly retain: boolean; readonly reflect: boolean };
 }
 
+type HindsightSelection = Pick<HindsightPageState, "selectedBank" | "pathway" | "submittedQuery">;
+
+export function createHindsightQueries(
+  registry: AtomRegistry.AtomRegistry,
+  server: ServerAtoms<"hindsightBanks" | "hindsightBrowse" | "hindsightRecall" | "hindsightStats">,
+  environmentId: EnvironmentId,
+) {
+  const banksAtom = server.hindsightBanks({ environmentId, input: {} });
+  const statsAtom = (bank: HindsightBankId) =>
+    server.hindsightStats({ environmentId, input: { bank } });
+  // With a query typed the page recalls by meaning; without one it browses the newest.
+  const memoriesAtom = (bank: HindsightBankId, state: HindsightSelection) =>
+    state.submittedQuery === ""
+      ? server.hindsightBrowse({ environmentId, input: { bank, pathway: state.pathway } })
+      : server.hindsightRecall({
+          environmentId,
+          input: { bank, pathway: state.pathway, query: state.submittedQuery },
+        });
+
+  const bankFor = (data: HindsightBanksResult | null, selected: HindsightBankId | null) =>
+    selected !== null && data?.banks.some((bank) => bank.id === selected)
+      ? selected
+      : (data?.defaultBank ?? data?.banks[0]?.id ?? null);
+
+  let stopAwaitingBanks = () => {};
+  const refresh = (bank: HindsightBankId | null, currentSelection: () => HindsightSelection) => {
+    stopAwaitingBanks();
+    const refreshContents = (found: HindsightBankId) => {
+      registry.refresh(memoriesAtom(found, currentSelection()));
+      registry.refresh(statsAtom(found));
+    };
+    registry.refresh(banksAtom);
+    if (bank !== null) return refreshContents(bank);
+    // After the banks recover, the selected bank's cached list and counts can still be offline.
+    stopAwaitingBanks = registry.subscribe(banksAtom, (result) => {
+      if (result.waiting) return;
+      stopAwaitingBanks();
+      const found = bankFor(
+        AsyncResult.getOrElse(result, () => null),
+        currentSelection().selectedBank,
+      );
+      if (found !== null) refreshContents(found);
+    });
+  };
+
+  return { banksAtom, bankFor, memoriesAtom, statsAtom, refresh };
+}
+
 export function createHindsightStore(
   registry: AtomRegistry.AtomRegistry,
   server: ServerAtoms<
@@ -95,30 +143,21 @@ export function createHindsightStore(
   >,
   environmentId: EnvironmentId,
 ) {
-  const banksAtom = server.hindsightBanks({ environmentId, input: {} });
   const stateAtom = Atom.make(INITIAL_PAGE_STATE).pipe(Atom.withLabel("hindsight:state"));
   const update = (patch: Partial<HindsightPageState>) =>
     registry.update(stateAtom, (state) => ({ ...state, ...patch }));
-  const statsAtom = (bank: HindsightBankId) =>
-    server.hindsightStats({ environmentId, input: { bank } });
-  // With a query typed the page recalls by meaning; without one it browses the newest.
-  const memoriesAtom = (bank: HindsightBankId, state: HindsightPageState) =>
-    state.submittedQuery === ""
-      ? server.hindsightBrowse({ environmentId, input: { bank, pathway: state.pathway } })
-      : server.hindsightRecall({
-          environmentId,
-          input: { bank, pathway: state.pathway, query: state.submittedQuery },
-        });
+  const { banksAtom, bankFor, memoriesAtom, statsAtom, refresh } = createHindsightQueries(
+    registry,
+    server,
+    environmentId,
+  );
 
   const pageAtom = Atom.make((get): HindsightPage => {
     const { selectedBank, ...state } = get(stateAtom);
     const banksResult = get(banksAtom);
     const banksData = AsyncResult.getOrElse(banksResult, () => null);
     const banks = banksData?.banks ?? NO_BANKS;
-    const bank =
-      selectedBank !== null && banks.some((candidate) => candidate.id === selectedBank)
-        ? selectedBank
-        : (banksData?.defaultBank ?? banks[0]?.id ?? null);
+    const bank = bankFor(banksData, selectedBank);
     const memoriesResult =
       bank === null ? null : get(memoriesAtom(bank, { ...state, selectedBank }));
     const memories =
@@ -152,33 +191,9 @@ export function createHindsightStore(
 
   // Counted outside the atoms, so an answer that lands after the page closed still compares right.
   let bankPicks = 0;
-  const refreshContents = (bank: HindsightBankId) => {
-    registry.refresh(memoriesAtom(bank, registry.get(stateAtom)));
-    registry.refresh(statsAtom(bank));
-  };
-  const refreshBank = (bank: HindsightBankId | null) => {
-    registry.refresh(banksAtom);
-    if (bank !== null) refreshContents(bank);
-  };
-  let stopAwaitingBanks = () => {};
-  const refresh = () => {
-    stopAwaitingBanks();
-    const { bank } = registry.get(pageAtom);
-    refreshBank(bank);
-    if (bank !== null) return;
-    // While the bank list fails, no bank is known. Once it is back, the bank's cached answer can
-    // still be the failure, so that is read again too.
-    stopAwaitingBanks = registry.subscribe(banksAtom, (result) => {
-      if (result.waiting) return;
-      stopAwaitingBanks();
-      const found = registry.get(pageAtom).bank;
-      if (found !== null) refreshContents(found);
-    });
-  };
-
   return {
     pageAtom,
-    refresh,
+    refresh: () => refresh(registry.get(pageAtom).bank, () => registry.get(stateAtom)),
     submitQuery: (query: string) => update({ submittedQuery: query.trim() }),
     selectPathway: (pathway: HindsightPathwayFilter) => update({ pathway }),
     selectBank: (selectedBank: HindsightBankId) => {
@@ -200,7 +215,7 @@ export function createHindsightStore(
       );
       update({ isRetaining: false });
       if (result._tag !== "Success") return null;
-      refreshBank(bank);
+      refresh(bank, () => registry.get(stateAtom));
       return result.value.itemsCount;
     },
     /** Resolves whether the answer is now in `reflection`. */
@@ -375,7 +390,7 @@ export function createHindsightMachinesStore(
       machines,
       writable,
       /** Also while switched off: cleanup that failed is retried the same way. */
-      retryable: writable.filter((machine) => machine.summary.retryable),
+      retryable: machines.filter((machine) => machine.summary.retryable),
       handoff,
       shared,
       busy,
@@ -457,7 +472,7 @@ export function hindsightServerUnsaved(
 
 /** A machine's line under the switch. */
 export function describeHindsightMachine(machine: HindsightMachine): string {
-  if (!machine.writable) return "No access from this device";
+  if (!machine.writable && !machine.canApply) return "No access from this device";
   if (machine.unsupported) return "Update T3 Code on this machine";
   const { summary } = machine;
   if (summary.label !== null) {

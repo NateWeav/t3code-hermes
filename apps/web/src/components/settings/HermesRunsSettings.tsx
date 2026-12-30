@@ -3,6 +3,7 @@
  * in the chosen project.
  */
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { HermesRunSource } from "@t3tools/contracts/hermesRuns";
 import { mSource } from "gt-react";
@@ -63,6 +64,7 @@ function HermesRunsControls({ environmentId }: { readonly environmentId: Environ
   const allProjects = useProjects();
   const projects = allProjects.filter((project) => project.environmentId === environmentId);
   const [pending, setPending] = useState<string | null>(null);
+  const canWrite = useAtomValue(serverEnvironment.hermesRunSourceSet.permissionAtom(environmentId));
 
   const save = async (source: HermesRunSource, projectId: ProjectId | null) => {
     setPending(`${source.profile}:${source.sourceKey}`);
@@ -123,6 +125,7 @@ function HermesRunsControls({ environmentId }: { readonly environmentId: Environ
                 {source.projectId !== null ? (
                   <Select
                     value={source.projectId}
+                    disabled={!canWrite || busy}
                     onValueChange={(value) => {
                       if (value && value !== source.projectId)
                         void save(source, value as ProjectId);
@@ -145,7 +148,9 @@ function HermesRunsControls({ environmentId }: { readonly environmentId: Environ
                 ) : null}
                 <Switch
                   checked={source.projectId !== null}
-                  disabled={busy || (source.projectId === null && fallbackProject === null)}
+                  disabled={
+                    !canWrite || busy || (source.projectId === null && fallbackProject === null)
+                  }
                   aria-label={`Show ${source.label} runs as threads`}
                   onCheckedChange={(checked) => void save(source, checked ? fallbackProject : null)}
                 />

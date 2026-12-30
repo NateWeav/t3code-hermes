@@ -6348,7 +6348,6 @@
   "304d81d7536cfb68": "Gemischt",
   "1e827ff95187f71f": "Bereit",
   "d8f78e87d83ce2d9": [["provider"], " installieren"],
-  "308b095b44663ddf": ["Führe das Installationsprogramm von ", ["provider"], " in einem Terminal aus. Es dauert ein paar Minuten und fordert dich am Ende auf, einen Modellanbieter auszuwählen und dich anzumelden."],
   "43958d41c4759e96": "Version unbekannt",
   "5ed9495418623c58": "Läuft nicht",
   "277c54422507ab47": "Keine",
@@ -7095,7 +7094,6 @@
   "38d0ce562f196c74": "Code kopieren",
   "2eb756ce7da7d95d": "Bereit",
   "4ed27bf946e504db": "Einrichten",
-  "070b87cc3257667a": "Führe das Installationsprogramm hier in einem Terminal aus. Am Ende wirst du zur Anmeldung aufgefordert.",
   "c89526a757823139": "Dieser Server kann es nicht für dich installieren. Installiere es hier in einem Terminal.",
   "245104e37f2b1ee4": "Melde dich hier in einem Terminal an. Diese Seite aktualisiert sich, wenn du fertig bist.",
   "6a33b3b66c6e7b3a": "Neu starten",
@@ -13665,5 +13663,11 @@
   "eac20a86d2d06f59": "Terminal verwenden",
   "529cdcb97a66d3ad": ["Führt das Installationsprogramm von ", ["vendor"], " aus, was ein paar Minuten dauert. Unter Linux nutzt es eventuell sudo, ohne nach einem Passwort zu fragen, um eine fehlende Systembibliothek zu installieren."],
   "a7fefd248143e72b": [["command"], " in deinem eigenen Terminal verwenden"],
-  "39c66797ceb51c58": ["Wenn dein Terminal ", ["command"], " nicht findet, füge diese Zeile zu deinem Shell-Profil hinzu."]
+  "39c66797ceb51c58": ["Wenn dein Terminal ", ["command"], " nicht findet, füge diese Zeile zu deinem Shell-Profil hinzu."],
+  "d96f3245b547a586": "Führe das Installationsprogramm hier in einem Terminal aus. Am Ende wirst du zur Anmeldung aufgefordert. Unter Linux fragt es eventuell nach deinem sudo-Passwort, um eine fehlende Systembibliothek zu installieren.",
+  "700fae0abffee682": [
+    "Führe das Installationsprogramm von ",
+    ["provider"],
+    " in einem Terminal aus. Es dauert ein paar Minuten und fordert dich am Ende auf, einen Modellanbieter auszuwählen und dich anzumelden. Unter Linux fragt es eventuell nach deinem sudo-Passwort, um eine fehlende Systembibliothek zu installieren."
+  ]
 }

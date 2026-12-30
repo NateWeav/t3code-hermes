@@ -5917,7 +5917,6 @@
   "304d81d7536cfb68": "Blandat",
   "1e827ff95187f71f": "Redo",
   "d8f78e87d83ce2d9": ["Installera ", ["provider"]],
-  "308b095b44663ddf": ["Kör installationsprogrammet för ", ["provider"], " i en terminal. Det tar några minuter och ber dig i slutet att välja en modelleverantör och logga in."],
   "43958d41c4759e96": "Okänd version",
   "5ed9495418623c58": "Körs inte",
   "277c54422507ab47": "Inga",
@@ -6664,7 +6663,6 @@
   "38d0ce562f196c74": "Kopiera din kod",
   "2eb756ce7da7d95d": "Redo",
   "4ed27bf946e504db": "Konfigurera",
-  "070b87cc3257667a": "Kör installationsprogrammet här i en terminal. Det ber dig logga in i slutet.",
   "c89526a757823139": "Den här servern kan inte installera den åt dig. Installera den här i en terminal.",
   "245104e37f2b1ee4": "Logga in här i en terminal. Sidan uppdateras när du är klar.",
   "6a33b3b66c6e7b3a": "Börja om",
@@ -13157,5 +13155,7 @@
   "eac20a86d2d06f59": "Använd en terminal",
   "529cdcb97a66d3ad": ["Kör installationsprogrammet från ", ["vendor"], ", vilket tar några minuter. På Linux kan det använda sudo, utan att fråga efter lösenord, för att lägga till ett systembibliotek som saknas."],
   "a7fefd248143e72b": ["Använd ", ["command"], " i din egen terminal"],
-  "39c66797ceb51c58": ["Om din terminal inte hittar ", ["command"], ", lägg till den här raden i din skalprofil."]
+  "39c66797ceb51c58": ["Om din terminal inte hittar ", ["command"], ", lägg till den här raden i din skalprofil."],
+  "d96f3245b547a586": "Kör installationsprogrammet här i en terminal. Det ber dig logga in i slutet. På Linux kan det fråga efter ditt sudo-lösenord för att lägga till ett systembibliotek som saknas.",
+  "700fae0abffee682": ["Kör installationsprogrammet för ", ["provider"], " i en terminal. Det tar några minuter och ber dig i slutet att välja en modelleverantör och logga in. På Linux kan det fråga efter ditt sudo-lösenord för att lägga till ett systembibliotek som saknas."]
 }

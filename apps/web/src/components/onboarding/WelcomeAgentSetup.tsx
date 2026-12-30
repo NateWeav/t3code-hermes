@@ -991,7 +991,10 @@ function StepBody({
             {title}
             <StepText>
               {setsUpInTerminal(provider) ? (
-                <T>Run its installer in a terminal here. It asks you to sign in at the end.</T>
+                <T>
+                  Run its installer in a terminal here. It asks you to sign in at the end. On Linux
+                  it may ask for your sudo password to add a missing system library.
+                </T>
               ) : (
                 <T>This server cannot install it for you. Install it in a terminal here.</T>
               )}

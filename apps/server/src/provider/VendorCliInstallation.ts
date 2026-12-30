@@ -189,11 +189,11 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
   const unfinishedHermesFiles = new Set<string>();
   const fileIdentity = (file: string) =>
     fileSystem.stat(file).pipe(
-      Effect.map(({ dev, ino, birthtime }) =>
-        Option.isSome(ino)
-          ? `${dev}:${ino.value}:${Option.getOrUndefined(birthtime)?.getTime()}`
-          : null,
-      ),
+      Effect.map(({ dev, ino, birthtime }) => {
+        // Inodes are reused, so without a creation time this cannot tell whose file it is.
+        const born = Option.getOrUndefined(birthtime)?.getTime() ?? 0;
+        return Option.isSome(ino) && born > 0 ? `${dev}:${ino.value}:${born}` : null;
+      }),
       Effect.orElseSucceed(() => null),
     );
   const isUnfinishedHermesFile = (file: string) =>

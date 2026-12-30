@@ -3145,7 +3145,6 @@
   "304d81d7536cfb68": "Mixto",
   "1e827ff95187f71f": "Listo",
   "d8f78e87d83ce2d9": ["Instalar ", ["provider"]],
-  "308b095b44663ddf": ["Ejecuta el instalador de ", ["provider"], " en una terminal. Tarda unos minutos y al final te pide que elijas un proveedor de modelos e inicies sesión."],
   "6c7fd3af77114a3a": [["provider"], " aún no tiene un proveedor de modelos. Ejecuta esto en una terminal para elegir uno e iniciar sesión."],
   "719fd8a661e0e66c": ["Elige un modelo de ", ["provider"]],
   "421979edd92af7e3": [["provider"], " tiene la sesión iniciada, pero no muestra ningún modelo. Ejecuta esto en una terminal para elegir uno."],
@@ -8611,5 +8610,6 @@
   "3bc863e1b606f92e": "Pegar JSON",
   "529cdcb97a66d3ad": ["Ejecuta el instalador de ", ["vendor"], ", que tarda unos minutos. En Linux puede usar sudo, sin pedir contraseña, para añadir una biblioteca del sistema que falte."],
   "a7fefd248143e72b": ["Usar ", ["command"], " en tu propia terminal"],
-  "39c66797ceb51c58": ["Si tu terminal no encuentra ", ["command"], ", añade esta línea a tu perfil de shell."]
+  "39c66797ceb51c58": ["Si tu terminal no encuentra ", ["command"], ", añade esta línea a tu perfil de shell."],
+  "700fae0abffee682": ["Ejecuta el instalador de ", ["provider"], " en una terminal. Tarda unos minutos y al final te pide que elijas un proveedor de modelos e inicies sesión. En Linux puede pedirte la contraseña de sudo para añadir una biblioteca del sistema que falte."]
 }

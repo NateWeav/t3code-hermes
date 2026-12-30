@@ -9,7 +9,7 @@ Click **Set up** next to Hermes on the Welcome page, or turn on **Hermes** in **
 1. **Install**: Select **Install** to run Hermes's own installer on the environment. It takes a few minutes. On Linux it may use `sudo` to add a missing system library, but only where `sudo` needs no password. It leaves your shell profile alone. If you also want `hermes` in your own terminal and it isn't found, add the line T3 Code shows after the install: `export PATH="$HOME/.local/bin:$PATH"`.
 2. **Sign in**: Select **Sign in**, then answer Hermes's questions by number to choose a model provider, such as Nous Portal, OpenRouter, Anthropic, or your own endpoint. Sign in or paste its API key when it asks.
 
-T3 Code never installs over Hermes files that are already there. If it finds a Hermes config or checkout but no working `hermes`, or if you prefer a terminal, run the commands yourself:
+T3 Code never installs over Hermes files that are already there. If it finds a Hermes config or checkout but no working `hermes`, or if you prefer a terminal, run the commands yourself. On Linux the installer may ask for your `sudo` password to add a missing system library, and it may edit your shell profile:
 
 - macOS / Linux: `curl -fsSL https://hermesagent.com/install.sh | bash`
 - Windows: `powershell -c "iex (irm https://hermesagent.com/install.ps1)"`

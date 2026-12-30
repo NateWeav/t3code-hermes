@@ -1700,15 +1700,61 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
         summary: row.summary,
       });
       const wake = events.findLastIndex(
-        (event) => event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
       );
       assert.deepEqual(
-        providerThreadRosters(events.slice(0, wake)).at(-1)?.map((task) => task.taskId),
+        providerThreadRosters(events.slice(0, wake))
+          .at(-1)
+          ?.map((task) => task.taskId),
         [TESTS_PROC, DEV_PROC],
       );
       assert.deepEqual(providerThreadRosters(events).at(-1), [
         { taskId: DEV_PROC, kind: "command", description: "pnpm lint" },
       ]);
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect.each([
+    { name: "Hermes stays silent past the quiet limit", stop: false },
+    { name: "Stop", stop: true },
+  ] as const)("releases an exited command whose wake never came on $name", (row) =>
+    Effect.gen(function* () {
+      const tests = { toolCallId: "tc-tests", processId: TESTS_PROC, command: "pnpm test" };
+      const pending: Array<boolean> = [];
+      const { stops } = yield* runMockTurn({
+        name: `background-exit-unwoken-${row.stop}`,
+        mockEnvironment: {},
+        continuationRequests: { offer: () => Effect.void },
+        promptUpdates: [
+          ...hermesBackgroundStart({ ...tests, notify: true }),
+          { process: { ...tests, status: "running" } },
+          { process: { ...tests, status: "exited", exitCode: 0, reason: "exited" } },
+        ],
+        afterTurn: ({ session, providerThread, events }) =>
+          Effect.gen(function* () {
+            const listed = session.hasPendingBackgroundWork!;
+            pending.push(yield* listed);
+            if (row.stop) {
+              const turn = events.findLast((event) => event.type === "provider_turn.updated");
+              assert(turn?.type === "provider_turn.updated");
+              yield* TestClock.adjust("1 second");
+              yield* session.interruptTurn({
+                providerThread,
+                providerTurnId: turn.providerTurn.id,
+                requestRuntimeRestart: true,
+              });
+            } else {
+              yield* TestClock.adjust("119 seconds");
+              pending.push(yield* listed);
+              yield* TestClock.adjust("1 second");
+            }
+            pending.push(yield* listed);
+          }).pipe(Effect.orDie),
+      });
+      assert.deepEqual(pending, row.stop ? [true, false] : [true, true, false]);
+      // It already ended, so Stop has nothing to ask Hermes to kill.
+      assert.deepEqual(stops, []);
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 

@@ -4464,10 +4464,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
         // `extractAwaitableBackgroundTasks` state: running root work, published as the roster.
         // `wakes`: the agent wakes when it ends, so its thread can hold on it. `reported`: the
-        // agent reports its end, so no wake releases it. The ids the agent marked hold its thread.
+        // agent reports its end, so no wake releases it. `exited`: its end was reported, and it stays
+        // listed until the wake it owes starts. The ids the agent marked hold its thread.
         const awaitableBackgroundTasks = new Map<
           string,
-          { readonly description?: string; readonly wakes: boolean; readonly reported: boolean }
+          {
+            readonly description?: string;
+            readonly wakes: boolean;
+            readonly reported: boolean;
+            readonly exited?: true;
+          }
         >();
         const awaitedBackgroundTaskIds = new Set<string>();
         // Every root-thread emit carries the roster, so none clobbers it with a stale copy.
@@ -4535,7 +4541,28 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           readonly ended: Deferred.Deferred<void>;
         } | null = null;
         const isReportedBackgroundTask = (taskId: string) =>
-          awaitableBackgroundTasks.get(taskId)?.reported === true;
+          awaitableBackgroundTasks.get(taskId)?.reported === true &&
+          awaitableBackgroundTasks.get(taskId)?.exited !== true;
+        /** An agent can end a turn on a command's exit without a word, so no wake releases it. */
+        const releaseExitedTaskWithoutWake = Effect.fnUntraced(function* (taskId: string) {
+          const exited = awaitableBackgroundTasks.get(taskId);
+          let released = false;
+          while (!released) {
+            yield* Effect.sleep(ACP_OPEN_REPLY_QUIET_LIMIT);
+            released = yield* runtimeCallbackPermit.withPermit(
+              Effect.gen(function* () {
+                if (awaitableBackgroundTasks.get(taskId) !== exited) return true;
+                const active = yield* Ref.get(activeTurn);
+                if (active !== null && !active.finalized) return false;
+                if ((yield* Ref.get(continuationRequested)) !== false) return false;
+                awaitableBackgroundTasks.delete(taskId);
+                awaitedBackgroundTaskIds.delete(taskId);
+                yield* emitAwaitedBackgroundRoster();
+                return true;
+              }),
+            );
+          }
+        });
         // A tool result shows work that wakes the agent; a report (`reportBackgroundTask`) shows
         // work whose end the agent reports. One task can be both.
         const applyAwaitableBackgroundTasks =
@@ -4547,6 +4574,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             let rosterChanged = false;
             for (const task of tasks) {
               const known = awaitableBackgroundTasks.get(task.taskId);
+              if (known?.exited === true && (source === "report" || task.status === "running")) {
+                continue;
+              }
               if (task.status === "running") {
                 const description = task.description ?? known?.description;
                 rosterChanged ||= known === undefined || known.description !== description;
@@ -4555,12 +4585,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   wakes: source === "toolResult" || known?.wakes === true,
                   reported: source === "report" || known?.reported === true,
                 });
-              } else if (source === "report" || known?.reported !== true) {
-                if (known?.wakes === true) {
-                  const reportsStartedWake =
-                    wokenBeforeExitReport.has(task.taskId) &&
-                    ((yield* Ref.get(continuationRequested)) !== false ||
-                      (yield* Ref.get(activeTurn)) !== null);
+              } else if (source === "report" || known?.reported !== true || known.exited === true) {
+                if (known?.wakes === true && known.exited !== true) {
+                  const woken = wokenBeforeExitReport.has(task.taskId);
+                  const wakeRequested = (yield* Ref.get(continuationRequested)) !== false;
+                  const active = yield* Ref.get(activeTurn);
+                  const reportsStartedWake = woken && (wakeRequested || active !== null);
                   if (!reportsStartedWake && task.exit !== undefined) {
                     // The wake follows, after the open turn if there is one.
                     yield* recordWakeReport(
@@ -4572,6 +4602,23 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       },
                       { owed: true },
                     );
+                  }
+                  // A wake that starts during a wake's own run joins it, so none would release this.
+                  const inWakeRun =
+                    active !== null &&
+                    !active.finalized &&
+                    acpIsProviderContinuationMessage(active.input.message);
+                  if (
+                    source === "report" &&
+                    task.exit !== undefined &&
+                    (woken ? wakeRequested : !inWakeRun) &&
+                    stoppingBackgroundTasks?.taskIds.includes(task.taskId) !== true
+                  ) {
+                    awaitableBackgroundTasks.set(task.taskId, { ...known, exited: true });
+                    yield* releaseExitedTaskWithoutWake(task.taskId).pipe(
+                      Effect.forkIn(sessionScope),
+                    );
+                    continue;
                   }
                 }
                 // Only its own report ends a reported task: a tool result can say it moved on.
@@ -8805,7 +8852,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 [...pendingWake.reports.keys()].some((key) => !pendingWake.offered.has(key));
               const woken = explained
                 ? []
-                : [...awaitableBackgroundTasks].filter(([, task]) => task.wakes);
+                : [...awaitableBackgroundTasks].filter(
+                    ([, task]) => task.wakes && task.exited !== true,
+                  );
               // A reported task stays until its own end is reported.
               const released = woken.filter(([, task]) => !task.reported);
               wokenBeforeExitReport = new Set(
@@ -14611,6 +14660,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   : isContinuationTurn || turnInput.restartContinuationOfRunId !== undefined
                     ? turnInput.providerThread.goal
                     : null;
+            if (isContinuationTurn) {
+              const { reports, offered } = yield* Ref.get(wakeReports);
+              for (const [taskId, task] of awaitableBackgroundTasks) {
+                // One whose report this wake does not carry still owes its own.
+                if (task.exited !== true || (reports.has(taskId) && !offered.has(taskId))) continue;
+                awaitableBackgroundTasks.delete(taskId);
+                awaitedBackgroundTaskIds.delete(taskId);
+              }
+            }
             const activeProviderThread = withAwaitedBackgroundRoster({
               ...resolvedProviderThread,
               providerSessionId: input.providerSessionId,

@@ -685,7 +685,9 @@ write's diff (`18585f05a9`). It also makes "Allow for session" cover only the ex
 covered other commands with that flag, and every later script. Its `bf905263d8` version (`main`, 2026-12-28)
 is the same change beside the longer wait upstream gave the calls that start an editor's MCP servers
 (`851f129ddd`, `b7febd05e6`). Its `c7c285646a` version (`main`, 2026-12-29) is the same change after
-upstream advertised `embeddedContext` for editor selections (`fd23fb6110`).
+upstream advertised `embeddedContext` for editor selections (`fd23fb6110`). Its `5374f28e17` version
+(`main`, 2026-12-30) is the same change beside upstream's `approvals.ask_in_local_turns` opt-in for
+whole-script approval in local turns (`ddfdab1b0b`, `63411cb869`).
 Restart the Hermes gateway after applying it: the gate runs there. Run the
 patch's `tests/acp_adapter/test_gateway_command_approval.py` in a scratch checkout, as for
 `acp-delegation-progress`.
@@ -777,7 +779,9 @@ replaces the patch's own, so a conflicting name now refuses the whole call inste
 re-baselined on upstream's prompt text for GPT models (`dde78e1f27`). Its `92c0b28d45` version (`main`,
 2026-12-29) is the same change, with the snapshot re-baselined on upstream's `browser_exec` text for a
 conversation's own tab (`2abbd42ce0`). Its `4a3640ef0b` version (`main`, 2026-12-29) is the same change, with
-the snapshot re-baselined on upstream's batch guidance for GPT models (`b405815121`). Run the patch's
+the snapshot re-baselined on upstream's batch guidance for GPT models (`b405815121`). Its `5374f28e17`
+version (`main`, 2026-12-30) is the same change, with the snapshot re-baselined after upstream dropped the
+Desktop settings line off non-Desktop prompts (`70474ba541`, `26cde6884e`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and
 `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as

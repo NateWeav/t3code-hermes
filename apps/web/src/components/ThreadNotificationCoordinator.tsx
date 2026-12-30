@@ -11,6 +11,10 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isHermesTasksAnnouncedTurn } from "@t3tools/contracts/hermesRuns";
+import type {
+  DesktopThreadNotification,
+  DesktopThreadNotificationTarget,
+} from "@t3tools/contracts/ipc";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -23,11 +27,16 @@ import {
   ShieldQuestionIcon,
 } from "lucide-react";
 
-import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
+import {
+  getClientSettings,
+  isClientSettingsHydrated,
+  subscribeClientSettings,
+  subscribeClientSettingsHydration,
+} from "../hooks/useSettings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
-import { isWindowsPlatform } from "../lib/utils";
+import { isWindowsPlatform, randomUUID } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
-import { environmentSummaries } from "../state/presentation";
+import { environmentSummaries, environmentUnreachableAtom } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import {
@@ -71,13 +80,16 @@ interface NotificationState extends ThreadNotificationObservation {
 }
 
 type ToastId = ReturnType<typeof toastManager.add>;
+/** A shown notification; on Windows desktop it lives in the main process and has no events here. */
+type PendingNotification = Pick<Notification, "close"> &
+  Partial<Pick<Notification, "addEventListener">> & { nativeId?: string };
 
 interface PendingAttention {
   readonly environmentId: EnvironmentId;
   /** Unset for alerts that belong to no thread, such as Hermes Tasks deliveries. */
   readonly threadId?: ThreadId;
   readonly kind: AttentionKind;
-  readonly notification: Notification | null;
+  readonly notification: PendingNotification | null;
   /** The thread's last visit when alerted; unset for alerts with no thread. */
   readonly visitedAtMs?: number;
 }
@@ -157,10 +169,17 @@ export function startThreadNotifications(
   const badged = new Set<string>();
   const macDesktop = window.desktopBridge?.getClientPlatform() === "darwin";
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
+  const windowsDesktop = window.desktopBridge?.getClientPlatform() === "win32";
+  const nativeNotifications = windowsDesktop
+    ? window.desktopBridge?.threadNotifications
+    : undefined;
   let notificationSequence = 0;
   let excludedEnvironmentIds: ReadonlySet<EnvironmentId> = new Set();
   let scopedProjectKeys: ReadonlySet<string> | null = null;
-  const inSidebarScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
+  const inSidebarScope = (
+    environmentId: EnvironmentId,
+    thread: Pick<EnvironmentThreadShell, "projectId">,
+  ) =>
     !excludedEnvironmentIds.has(environmentId) &&
     (scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`));
 
@@ -201,29 +220,36 @@ export function startThreadNotifications(
   };
   const visitedAtMs = (thread: EnvironmentThreadShell) =>
     thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
-  const forgetNotification = (tag: string, notification: Notification | null) => {
+  const forgetNotification = (tag: string, notification: PendingNotification | null) => {
     if (pending.get(tag)?.notification !== notification) return;
     pending.delete(tag);
     if (badged.delete(tag)) syncBadge();
   };
-  const onAttention = (
-    environmentId: EnvironmentId,
-    tag: string,
+  const trackNotification = (
+    {
+      tag,
+      environmentId,
+      threadId,
+      visitedAtMs,
+    }: Pick<DesktopThreadNotification, "tag" | "environmentId"> &
+      Partial<Pick<DesktopThreadNotification, "threadId" | "visitedAtMs">>,
     kind: AttentionKind,
-    notification: Notification | null,
-    thread?: EnvironmentThreadShell,
+    notification: PendingNotification | null,
+    restoring = false,
   ) => {
     pending.get(tag)?.notification?.close();
     pending.set(tag, {
       environmentId,
-      ...(thread === undefined ? {} : { threadId: thread.id, visitedAtMs: visitedAtMs(thread) }),
+      ...(threadId === undefined
+        ? {}
+        : { threadId, visitedAtMs: visitedAtMs ?? Number.NEGATIVE_INFINITY }),
       kind,
       notification,
     });
     badged.add(tag);
-    syncBadge(kind !== "completion");
-    if (macDesktop && notification) {
-      notification.addEventListener("close", () => forgetNotification(tag, notification));
+    if (!restoring) syncBadge(kind !== "completion");
+    if (macDesktop) {
+      notification?.addEventListener?.("close", () => forgetNotification(tag, notification));
     }
   };
   const closeVisitedPending = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
@@ -306,13 +332,17 @@ export function startThreadNotifications(
       ? new Set(registry.get(environmentThreadShells.threadRefsAtom).map(threadKey))
       : null;
     const shouldClose = (key: string) => {
+      if (hidden.has(key)) return true;
       const ref = parseThreadKey(key);
-      const state = watched.get(ref.environmentId)?.previous.get(ref.threadId);
+      if (excludedEnvironmentIds.has(ref.environmentId)) return true;
+      const entry = watched.get(ref.environmentId);
+      // Restored Windows notifications can precede both discovery and the first live snapshot.
+      if (nativeNotifications && (!entry || entry.reconnecting)) return false;
+      const thread =
+        entry?.previous.get(ref.threadId)?.thread ?? entry?.restingSideChats.get(ref.threadId);
       return (
-        hidden.has(key) ||
         (live !== null && !live.has(key)) ||
-        excludedEnvironmentIds.has(ref.environmentId) ||
-        (scopedProjectKeys !== null && (!state || !inSidebarScope(ref.environmentId, state.thread)))
+        (scopedProjectKeys !== null && (!thread || !inSidebarScope(ref.environmentId, thread)))
       );
     };
     closeMatchingNotifications(shouldClose);
@@ -329,6 +359,98 @@ export function startThreadNotifications(
   // macOS can focus T3 before Notification Center finishes delivery. Withdrawing then
   // leaves an empty banner with no click target. Let the user open or dismiss it.
   const clearOnFocus = macDesktop ? clearBadge : clearPending;
+  const openNotification = (
+    { environmentId, threadId, sideChatParentId }: Omit<DesktopThreadNotificationTarget, "id">,
+    focusBrowser: boolean,
+  ) => {
+    const threadRef = { environmentId, threadId };
+    if (revealThreadPopout(threadRef)) return;
+    if (focusBrowser) window.focus();
+    void window.desktopBridge?.revealWindow().catch(() => undefined);
+    const entry = watched.get(environmentId);
+    // A notification can launch the app before this environment connects.
+    const thread =
+      entry?.previous.get(threadId)?.thread ??
+      entry?.restingSideChats.get(threadId) ??
+      (sideChatParentId ? { lineage: { sideChat: true, parentThreadId: sideChatParentId } } : null);
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: resolveThreadOpenRoute(threadRef, thread, false),
+    });
+  };
+  const presentBrowserNotification = (
+    input: Omit<DesktopThreadNotification, "id">,
+    kind: AttentionKind,
+  ) => {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") {
+      trackNotification(input, kind, null);
+      return;
+    }
+    const { tag } = input;
+    try {
+      const notification = new Notification(input.title, {
+        body: input.body,
+        // Closing the previous banner must not withdraw its replacement with the same native ID.
+        tag:
+          isWindowsPlatform(navigator.platform) || macDesktop
+            ? `${tag}-${(notificationSequence += 1)}`
+            : tag,
+        silent: true,
+        // Electron on Windows drops clicks after a toast moves into Notification Center.
+        requireInteraction: input.completion && windowsDesktop,
+      });
+      trackNotification(input, kind, notification);
+      notification.addEventListener("click", () => {
+        notification.close();
+        forgetNotification(tag, notification);
+        openNotification(input, true);
+      });
+    } catch {
+      // Some browsers expose Notification but reject desktop presentation.
+      trackNotification(input, kind, null);
+    }
+  };
+  const fallback = (input: DesktopThreadNotification) => {
+    const entry = pending.get(input.tag);
+    if (entry?.notification?.nativeId !== input.id) return;
+    // Replaces the entry, so an alert Windows could not show still counts on the badge.
+    presentBrowserNotification(input, entry.kind);
+  };
+  const nativeHandle = (nativeId: string) => ({
+    nativeId,
+    close: () => {
+      void nativeNotifications?.close(nativeId).catch(() => undefined);
+    },
+  });
+  const stopNativeEvents = nativeNotifications?.onEvent((event) => {
+    if (event.type === "failed") return fallback(event.notification);
+    if (event.type === "restore") {
+      const hydrated = isClientSettingsHydrated();
+      const disabled = hydrated && !hasDesktopNotifications(getClientSettings().notificationMode);
+      for (const input of event.notifications) {
+        if (pending.has(input.tag)) continue;
+        const notification = nativeHandle(input.id);
+        if (disabled) {
+          notification.close();
+          continue;
+        }
+        trackNotification(input, "completion", notification, true);
+      }
+      if (!hydrated) return;
+      pruneRemovedEnvironments();
+      for (const [id, entry] of watched) {
+        if (!entry.reconnecting) reconcileNativeNotifications(id, entry);
+      }
+      closeHiddenPending();
+      syncBadge();
+      return;
+    }
+    const { id, environmentId, threadId } = event.target;
+    const tag = threadNotificationTag(environmentId, threadId);
+    const entry = pending.get(tag);
+    if (entry?.notification?.nativeId === id) forgetNotification(tag, entry.notification);
+    openNotification(event.target, false);
+  });
 
   const present = (
     environmentId: EnvironmentId,
@@ -420,39 +542,48 @@ export function startThreadNotifications(
     if (document.visibilityState === "visible" && document.hasFocus()) return;
     const tag = threadNotificationTag(environmentId, thread.id);
     const badgeKind = kind === "input" && status === "failed" ? "failed" : kind;
-    if (
-      !hasDesktopNotifications(mode) ||
-      typeof Notification === "undefined" ||
-      Notification.permission !== "granted"
-    ) {
-      onAttention(environmentId, tag, badgeKind, null, thread);
+    const input = {
+      tag,
+      environmentId,
+      threadId: thread.id,
+      sideChatParentId: thread.lineage.sideChat ? thread.lineage.parentThreadId : null,
+      title,
+      body: thread.title,
+      visitedAtMs: thread.lastVisitedAt ? visitedAtMs(thread) : null,
+      completion: kind === "completion",
+    };
+    if (!hasDesktopNotifications(mode)) {
+      trackNotification(input, badgeKind, null);
       return;
     }
-    const windows = isWindowsPlatform(navigator.platform);
-    try {
-      const notification = new Notification(title, {
-        body: thread.title,
-        // Closing the previous banner must not withdraw its replacement with the same native ID.
-        // Windows also closes a toast that reuses a tag as soon as it shows, so its click never fires.
-        tag: windows || macDesktop ? `${tag}-${(notificationSequence += 1)}` : tag,
-        silent: true,
-        // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && windows,
-      });
-      onAttention(environmentId, tag, badgeKind, notification, thread);
-      notification.addEventListener("click", () => {
-        notification.close();
-        forgetNotification(tag, notification);
-        if (revealThreadPopout(threadRef)) return;
-        window.focus();
-        void window.desktopBridge?.revealWindow().catch(() => undefined);
-        openThread();
-      });
-    } catch {
-      // Some browsers expose Notification but reject desktop presentation.
-      onAttention(environmentId, tag, badgeKind, null, thread);
-    }
+    if (!nativeNotifications) return presentBrowserNotification(input, badgeKind);
+    const native = { ...input, id: randomUUID(), body: input.body.slice(0, 1024) };
+    trackNotification(native, badgeKind, nativeHandle(native.id));
+    void nativeNotifications
+      .show(native)
+      .then((accepted) => {
+        if (!accepted) fallback(native);
+      })
+      .catch(() => fallback(native));
   };
+
+  function reconcileNativeNotifications(environmentId: EnvironmentId, entry: WatchedEnvironment) {
+    for (const [tag, item] of pending) {
+      const { notification, threadId, visitedAtMs } = item;
+      if (!notification?.nativeId || item.environmentId !== environmentId) continue;
+      if (threadId === undefined || visitedAtMs === undefined) continue;
+      const raw = entry.previous.get(threadId)?.raw ?? entry.restingSideChats.get(threadId);
+      if (
+        raw &&
+        !raw.archivedAt &&
+        inSidebarScope(environmentId, raw) &&
+        (raw.lastVisitedAt?.epochMilliseconds ?? -Infinity) <= visitedAtMs
+      )
+        continue;
+      notification.close();
+      forgetNotification(tag, notification);
+    }
+  }
 
   const observeThreads = (
     environmentId: EnvironmentId,
@@ -555,6 +686,7 @@ export function startThreadNotifications(
     }
     entry.reconnecting = false;
     entry.previous = next;
+    if (nativeNotifications) reconcileNativeNotifications(environmentId, entry);
     entry.gate.retain(new Set(next.keys()));
     const now = Date.now();
     for (const [prior, state] of changed) {
@@ -652,7 +784,11 @@ export function startThreadNotifications(
 
   const pruneRemovedEnvironments = () => {
     const activeIds = new Set(registry.get(environmentSummaries.environmentIdsAtom));
-    const isRemoved = (environmentId: EnvironmentId) => !activeIds.has(environmentId);
+    const isRemoved = (environmentId: EnvironmentId) =>
+      !activeIds.has(environmentId) &&
+      (!nativeNotifications ||
+        watched.has(environmentId) ||
+        registry.get(environmentUnreachableAtom(environmentId)));
     closeMatchingNotifications((key) => isRemoved(parseThreadKey(key).environmentId), isRemoved);
   };
 
@@ -667,9 +803,10 @@ export function startThreadNotifications(
   const applyMode = () => {
     const nextMode = getClientSettings().notificationMode;
     if (nextMode === appliedMode) return;
-    appliedMode = nextMode;
     stopModeListeners();
-    clearPending();
+    if (appliedMode !== null || !hasDesktopNotifications(nextMode)) clearPending();
+    else syncBadge();
+    appliedMode = nextMode;
     const stops: Array<() => void> = [];
     if (hasNotificationSound(nextMode)) {
       // Electron's default autoplay policy needs no gesture, unlike browsers.
@@ -730,12 +867,16 @@ export function startThreadNotifications(
     registry.subscribe(primaryEnvironmentIdAtom, syncSidebarScope),
   ];
   const onSettings = () => {
+    // A failed read leaves the default mode off. Only saved settings can withdraw retained toasts.
+    if (nativeNotifications && !isClientSettingsHydrated()) return;
     syncSidebarScope();
     applyMode();
     applyStatusDots();
+    if (nativeNotifications && pending.size > 0) pruneRemovedEnvironments();
     syncEnvironments();
   };
   const unsubscribeSettings = subscribeClientSettings(onSettings);
+  const unsubscribeHydration = nativeNotifications && subscribeClientSettingsHydration(onSettings);
   const unsubscribeEnvironmentIds = registry.subscribe(
     environmentSummaries.environmentIdsAtom,
     () => {
@@ -756,10 +897,16 @@ export function startThreadNotifications(
     }
   });
   onSettings();
+  const onAttention: OnAttention = (environmentId, tag, kind, notification) =>
+    trackNotification({ environmentId, tag }, kind, notification);
   activeAttention = onAttention;
 
+  void nativeNotifications?.setReady(true).catch(() => undefined);
   return () => {
     if (activeAttention === onAttention) activeAttention = null;
+    unsubscribeHydration?.();
+    stopNativeEvents?.();
+    void nativeNotifications?.setReady(false).catch(() => undefined);
     unsubscribeSettings();
     unsubscribeSidebarScope();
     for (const unsubscribe of unsubscribeProjects) unsubscribe();

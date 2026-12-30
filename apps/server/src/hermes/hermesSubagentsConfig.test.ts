@@ -136,13 +136,13 @@ describe("makeHermesT3SubagentsSync", () => {
         enabled,
         config: { homePath: path.dirname(configFile), t3SubagentsOnly },
       });
-      const inVault = (enabled: boolean, name = "HERMES_HOME") => ({
+      const inVault = (enabled: boolean, name = "HERMES_HOME", reference = "hermes/home") => ({
         ...hermes(shared.configFile, enabled, true),
         config: { t3SubagentsOnly: true },
         environment: [
           {
             name,
-            value: { provider: SecretProviderId.make("vault"), reference: "hermes/home" },
+            value: { provider: SecretProviderId.make("vault"), reference },
             sensitive: true,
           },
         ],
@@ -158,7 +158,10 @@ describe("makeHermesT3SubagentsSync", () => {
               instance,
             ]),
           ),
-        }).pipe(Effect.provideService(HostProcess.Environment, { HOME: userHome }));
+        }).pipe(
+          Effect.provideService(HostProcess.Environment, { HOME: userHome }),
+          Effect.provideService(HostProcess.HomeDirectory, userHome),
+        );
       const on = hermes(shared.configFile, true, true);
 
       // An instance that is off shares the home and does not undo it.
@@ -184,8 +187,12 @@ describe("makeHermesT3SubagentsSync", () => {
       yield* apply({ work: inVault(true), spare: hermes(shared.configFile, false, false) });
       assert.include(yield* shared.read, "- delegation # managed by T3 Code");
       assert.strictEqual(yield* extra.read, original);
-      yield* apply({ work: inVault(false) });
+      // A home read for another reference is not this account's.
+      yield* apply({ work: inVault(true, "HERMES_HOME", "hermes/other") });
       assert.strictEqual(yield* shared.read, original);
+      // Nor is the server user's own home when HOME is the secret.
+      yield* apply({ work: inVault(true, "HOME") });
+      assert.isFalse(yield* fs.exists(path.join(userHome, ".hermes", "config.yaml")));
 
       runningHome = path.dirname(shared.configFile);
       yield* apply({ work: inVault(true, "hermes_home") }).pipe(

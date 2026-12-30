@@ -78,8 +78,23 @@ export const canonicalHermesHome = Effect.fn("canonicalHermesHome")(function* (
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const userHome = hermesUserHome(environment, yield* HostProcess.HomeDirectory);
-  const home = path.resolve(resolveHermesHome(environment, userHome));
+  const windows = (yield* HostProcess.Platform) === "win32";
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  const read = (name: string) =>
+    (windows
+      ? Object.entries(environment).findLast(([key]) => key.toUpperCase() === name)?.[1]
+      : environment[name]
+    )?.trim();
+  const configured = read("HERMES_HOME");
+  // Python ignores HOME on Windows, and Hermes keeps its default home in LOCALAPPDATA there.
+  const userHome = windows
+    ? read("USERPROFILE") || homeDirectory
+    : hermesUserHome(environment, homeDirectory);
+  const home = path.resolve(
+    windows && !configured
+      ? path.join(read("LOCALAPPDATA") || path.join(userHome, "AppData", "Local"), "hermes")
+      : resolveHermesHome({ HERMES_HOME: configured }, userHome),
+  );
   return yield* fileSystem.realPath(home).pipe(Effect.orElseSucceed(() => home));
 });
 

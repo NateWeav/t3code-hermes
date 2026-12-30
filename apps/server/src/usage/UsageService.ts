@@ -1188,7 +1188,7 @@ export const make = Effect.gen(function* () {
     // saved without these fields may count denied Hermes history, so they must not match.
     inheritedHermesHome: hashCacheDiscriminator(readHostEnv("HERMES_HOME")),
     inheritedHermesUserHome: hashCacheDiscriminator(
-      `${readHostEnv("HOME")}\0${readHostEnv("USERPROFILE")}`,
+      ["HOME", "USERPROFILE", "LOCALAPPDATA"].map(readHostEnv).join("\0"),
     ),
     providerInstances: Object.entries(settings.providerInstances)
       .map(([id, instance]) => {

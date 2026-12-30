@@ -139,14 +139,24 @@ it.layer(testLayer)("HermesDriver", (it) => {
       const variable = yield* create("hermes-variable", "", "~/linked");
       const { continuationKey } = folder.continuationIdentity;
       expect(variable.continuationIdentity.continuationKey).toBe(continuationKey);
-      // An account can also be separated by HOME, which moves the default home.
+      // An account can also be separated by the variable its default home is in.
       vi.stubEnv("HERMES_HOME", undefined);
-      const [first, second] = yield* Effect.all([
-        create("hermes-first", "", path.join(tempDir, "one"), "HOME"),
-        create("hermes-second", "", path.join(tempDir, "two"), "HOME"),
+      const separated = (name: string) =>
+        Effect.all([
+          create("hermes-first", "", path.join(tempDir, "one"), name),
+          create("hermes-second", "", path.join(tempDir, "two"), name),
+        ]).pipe(
+          Effect.map((accounts) =>
+            accounts.map((account) => account.continuationIdentity.continuationKey),
+          ),
+        );
+      const [byHome, byLocalAppData] = yield* Effect.all([
+        separated("HOME"),
+        separated("LOCALAPPDATA").pipe(Effect.provideService(HostProcess.Platform, "win32")),
       ]).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
-      expect(first.continuationIdentity.continuationKey).not.toBe(
-        second.continuationIdentity.continuationKey,
+      expect(new Set(byHome).size).toBe(2);
+      expect(byLocalAppData).toEqual(
+        ["one", "two"].map((folder) => `hermes:home:${path.join(tempDir, folder, "hermes")}`),
       );
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),

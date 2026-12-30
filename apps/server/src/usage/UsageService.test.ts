@@ -906,6 +906,13 @@ describe("UsageService", () => {
         yield* outputTokens({ hermes: hermes("allowed"), work: hermes("allowed", workHome) }),
         11,
       );
+      // The homes a wrong fallback would read: Hermes's defaults on POSIX and on Windows.
+      yield* writeHermesSession(NodePath.join(home, ".hermes"), "alice-session", 20);
+      yield* writeHermesSession(
+        NodePath.join(home, "AppData", "Local", "hermes"),
+        "windows-session",
+        40,
+      );
       const secretHome = {
         provider: SecretProviderId.make("personal"),
         reference: "op://Private/Hermes/home",
@@ -957,7 +964,6 @@ describe("UsageService", () => {
         ),
       );
       assert.strictEqual(totalOutputTokens(yield* tildeWithSecretHome.readSummary(WINDOW)), 100);
-      yield* writeHermesSession(NodePath.join(home, ".hermes"), "alice-session", 20);
       const windowsSecretUserProfile = yield* UsageService.make.pipe(
         Effect.provide(
           layerService({

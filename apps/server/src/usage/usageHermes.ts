@@ -5,12 +5,10 @@ import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ProviderInstanceConfig,
-  type ProviderInstanceEnvironment,
 } from "@t3tools/contracts/providerInstance";
 import type { HermesSettings } from "@t3tools/contracts/settings";
 import type { UsageSummary } from "@t3tools/contracts/usage";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageReader,
   ProviderUsageScan,
@@ -22,7 +20,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { canonicalHermesHome } from "../hermes/hermesCronState.ts";
-import { hermesInstanceEnvironment, resolveHermesLaunch } from "../hermes/hermesLaunch.ts";
+import {
+  hasUnresolvedHermesHome,
+  hermesInstanceEnvironment,
+  resolveHermesLaunch,
+} from "../hermes/hermesLaunch.ts";
 import { readDirectoryVolumeId } from "./usageTranscriptReader.ts";
 
 interface HermesSessionRow {
@@ -163,49 +165,6 @@ export function readHermesUsageRecords(
 export type HermesUsageReaderEnv = FileSystem.FileSystem | Path.Path;
 
 const HERMES_DRIVER_KIND = ProviderDriverKind.make("hermes");
-
-function hasUnresolvedHermesHome(
-  environment: ProviderInstanceEnvironment,
-  hostEnvironment: NodeJS.ProcessEnv,
-  homeDirectory: string,
-  windows: boolean,
-): boolean {
-  const match = (name: string) =>
-    environment.findLast((variable) =>
-      windows ? variable.name.toUpperCase() === name : variable.name === name,
-    );
-  const readHost = (name: string) =>
-    (windows
-      ? Object.entries(hostEnvironment).findLast(([key]) => key.toUpperCase() === name)?.[1]
-      : hostEnvironment[name]
-    )?.trim();
-  const isTilde = (value: string) =>
-    value === "~" || value.startsWith("~/") || (windows && value.startsWith("~\\"));
-
-  const hermesHome = match("HERMES_HOME");
-  if (hermesHome !== undefined) {
-    if (typeof hermesHome.value !== "string") return true;
-    // mergeProviderInstanceEnvironment expands a leading `~` against HostProcess.HomeDirectory.
-    const expanded = expandHomePath(hermesHome.value, homeDirectory).trim();
-    if (expanded !== "" && !isTilde(expanded)) return false;
-  } else {
-    const hostHermesHome = readHost("HERMES_HOME");
-    if (hostHermesHome !== undefined && hostHermesHome !== "" && !isTilde(hostHermesHome)) {
-      return false;
-    }
-  }
-  const homeValue = match("HOME")?.value;
-  if (homeValue !== undefined && typeof homeValue !== "string") return true;
-  const userProfile = match("USERPROFILE");
-  if (windows) {
-    // On Windows Python's Path.home() reads USERPROFILE even when HOME is set.
-    return userProfile !== undefined && typeof userProfile.value !== "string";
-  }
-  if (homeValue !== undefined ? homeValue.trim() !== "" : Boolean(readHost("HOME"))) {
-    return false;
-  }
-  return userProfile !== undefined && typeof userProfile.value !== "string";
-}
 
 /**
  * Hermes session counters are canonical and cumulative, so each database is

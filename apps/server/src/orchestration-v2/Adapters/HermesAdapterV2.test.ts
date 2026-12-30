@@ -3100,13 +3100,18 @@ describe("Hermes permission modes", () => {
    */
   const makeHermes = Effect.fn("makeHermes")(function* (options: {
     readonly reopenFollowsLaunch?: boolean;
+    /** T3 cannot tell whether this Hermes has the patch. */
+    readonly patchUnknown?: boolean;
+    readonly sessions?: Map<string, FakeSession>;
+    /** Runs once Hermes set the bypass of a session it reopens, before it replies. */
+    readonly onReopened?: Effect.Effect<void>;
     readonly commandApproval?: boolean;
     readonly refusesMode?: (mode: string) => boolean;
     readonly asksOnPrompt?: boolean;
   }) {
     const fileSystem = yield* FileSystem.FileSystem;
     const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hermes-modes-" });
-    const sessions = new Map<string, FakeSession>();
+    const sessions = options.sessions ?? new Map<string, FakeSession>();
     const prompted: Array<{ readonly session: string } & FakeSession> = [];
     const refused = new EffectAcpErrors.AcpRequestError({ code: -32603, errorMessage: "refused" });
     const configOptions = (mode: string): ReadonlyArray<EffectAcpSchema.SessionConfigOption> => [
@@ -3125,7 +3130,9 @@ describe("Hermes permission modes", () => {
       environment: { HERMES_HOME: home },
       childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
       selfInvocation: yield* resolveSelfInvocation(),
-      reopenFollowsLaunch: Effect.succeed(options.reopenFollowsLaunch === true),
+      reopenFollowsLaunch: Effect.succeed(
+        options.patchUnknown === true ? undefined : options.reopenFollowsLaunch === true,
+      ),
       makeRuntime: (runtimeInput) => {
         const yolo =
           hermesSpawnEnvironment({}, runtimeInput.runtimePolicy).HERMES_YOLO_MODE === "1";
@@ -3135,6 +3142,7 @@ describe("Hermes permission modes", () => {
             const session = sessions.get(sessionId) ?? { yolo, mode: "ask" };
             if (options.reopenFollowsLaunch === true) session.yolo = yolo;
             sessions.set(sessionId, session);
+            if (id !== undefined) yield* options.onReopened ?? Effect.void;
             yield* controller.emitConfigOptions(configOptions(session.mode));
             return {
               sessionId,
@@ -3279,6 +3287,61 @@ describe("Hermes permission modes", () => {
   const full = runtimePolicy("full-access");
   const plan = ProviderAdapterRuntimePolicy.make({ ...full, interactionMode: "plan" });
   const supervised = runtimePolicy("approval-required");
+
+  it.effect.each([
+    { start: "cold", patchUnknown: false, afterSupervisedReopen: "hermes-1" },
+    { start: "warm", patchUnknown: false, afterSupervisedReopen: "hermes-1" },
+    { start: "cold", patchUnknown: true, afterSupervisedReopen: "hermes-4" },
+  ])(
+    "distrusts a session whose Full access reopen was cut off ($start, patch unknown: $patchUnknown)",
+    ({ start, patchUnknown, afterSupervisedReopen }) =>
+      Effect.gen(function* () {
+        const sessions = new Map<string, FakeSession>();
+        const bypassed = yield* Deferred.make<void>();
+        let cutOff = false;
+        const patched = yield* makeHermes({
+          sessions,
+          patchUnknown,
+          reopenFollowsLaunch: true,
+          onReopened: Effect.suspend(() =>
+            cutOff
+              ? Deferred.succeed(bypassed, undefined).pipe(Effect.andThen(Effect.never))
+              : Effect.void,
+          ),
+        });
+        const run = yield* openThread(patched.adapter, "cut-off", supervised);
+        const { providerThread: reopened } = yield* run(supervised);
+        assert.isFalse(reopened.nativeMetadata?.approvalBypass);
+
+        cutOff = true;
+        const reopening = yield* (
+          start === "warm"
+            ? run(full).pipe(Effect.asVoid)
+            : openThread(patched.adapter, "cut-off", full, { reopened }).pipe(Effect.asVoid)
+        ).pipe(Effect.scoped, Effect.forkScoped);
+        yield* Deferred.await(bypassed);
+        yield* Fiber.interrupt(reopening);
+        cutOff = false;
+        assert.isTrue(sessions.get("hermes-1")?.yolo);
+
+        // The patch is gone, and the thread's saved record still says the session asks.
+        const stock = yield* makeHermes({ sessions });
+        const resume = yield* openThread(stock.adapter, "cut-off", supervised, { reopened });
+        yield* resume(supervised);
+        assert.deepEqual(stock.prompted, [{ session: "hermes-2", yolo: false, mode: "ask" }]);
+
+        // Reopening it in Supervised with the patch clears the bypass, when T3 can tell it did.
+        const repaired = yield* openThread(patched.adapter, "cut-off", supervised, { reopened });
+        yield* repaired(supervised);
+        const again = yield* openThread(stock.adapter, "cut-off", supervised, { reopened });
+        yield* again(supervised);
+        assert.deepEqual(stock.prompted.at(-1), {
+          session: afterSupervisedReopen,
+          yolo: false,
+          mode: "ask",
+        });
+      }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
 
   it.effect("Plan takes the bypass off a Full access thread and leaving Plan restores it", () =>
     Effect.gen(function* () {

@@ -675,10 +675,13 @@ export interface AcpAdapterFlavor {
    */
   readonly approvalBypass?: {
     readonly launchedFor: (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) => boolean;
-    /** Whether a session this process reopens takes the process's bypass instead of keeping its own. */
+    /**
+     * Whether a session this process reopens takes the process's bypass instead of keeping its own.
+     * Undefined when that cannot be told, so the session may hold either.
+     */
     readonly followsLaunch: (
       runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
-    ) => Effect.Effect<boolean>;
+    ) => Effect.Effect<boolean | undefined>;
   };
   /** Why a message must not reach the agent, for commands of its own that change its permissions. */
   readonly refusedMessage?: (text: string) => string | undefined;
@@ -3679,11 +3682,36 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }),
           );
         });
-        const beginSessionLoad = (sessionId: string) =>
-          Effect.suspend(() => {
-            replayedInstructions = new Set();
-            return Ref.set(loadingSessionId, sessionId);
-          });
+        const bypassMarkers = `${host.paths.stateDir}/acp/approval-bypass`;
+        const bypassMarker = (sessionId: string) => {
+          const key = JSON.stringify([driver, options.instanceId, sessionId]);
+          return `${bypassMarkers}/${NodeCrypto.createHash("sha256").update(key).digest("hex")}`;
+        };
+        // Reopening can turn the bypass on before the agent replies, and a start cut off there never
+        // saves the thread's record. The marker overrides that record until a reopen clears the bypass.
+        const markPossibleBypass = Effect.fnUntraced(function* (sessionId: string) {
+          const bypass = flavor.approvalBypass;
+          if (bypass === undefined || !bypass.launchedFor(launchPolicy)) return;
+          const marker = bypassMarker(sessionId);
+          if (yield* fileSystem.exists(marker)) return;
+          if ((yield* bypass.followsLaunch(runtime)) === false) return;
+          yield* fileSystem.makeDirectory(bypassMarkers, { recursive: true });
+          const file = yield* fileSystem.open(marker, { flag: "w" });
+          yield* file.sync;
+        }, Effect.scoped);
+        const beginSessionLoad = Effect.fnUntraced(function* (sessionId: string) {
+          yield* markPossibleBypass(sessionId).pipe(
+            Effect.mapError(
+              (cause) =>
+                new EffectAcpErrors.AcpTransportError({
+                  detail: "Could not record that the reopened session may skip approvals",
+                  cause,
+                }),
+            ),
+          );
+          replayedInstructions = new Set();
+          yield* Ref.set(loadingSessionId, sessionId);
+        });
         let hashedRuntimeInstructions = { text: "", digest: "" };
         const runtimeInstructionDigest = (text: string) => {
           if (hashedRuntimeInstructions.text !== text) {
@@ -11287,9 +11315,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           threadId: ThreadId | null,
           resumeSessionId?: string,
         ) {
-          if (resumeSessionId !== undefined) yield* beginSessionLoad(resumeSessionId);
           const startup = Effect.gen(function* () {
             yield* spawnAcpRuntime(threadId, resumeSessionId);
+            if (resumeSessionId !== undefined) yield* beginSessionLoad(resumeSessionId);
             yield* wireAcpRuntimeHandlers(runtime, yield* Ref.get(runtimeCallbackGeneration));
             return yield* runtime.start();
           });
@@ -11524,28 +11552,41 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return true;
         });
 
-        /** Fails when a session would approve on its own what the policy does not. */
+        /** What a session approves on its own. Fails when the policy does not allow that. */
         const requireNoStrayBypass = Effect.fnUntraced(function* (
           sessionId: string,
           providerThread: OrchestrationV2ProviderThread,
           policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
         ) {
           const bypass = flavor.approvalBypass;
-          if (bypass === undefined) return;
+          if (bypass === undefined) return undefined;
           const launched = bypass.launchedFor(launchPolicy);
           const recorded = nativeApprovals.get(sessionId) ?? {
             approvalBypass: providerThread.nativeMetadata?.approvalBypass,
             approvalGrants: providerThread.nativeMetadata?.approvalGrants,
           };
-          const approvalBypass =
-            recorded.approvalBypass === launched || (yield* bypass.followsLaunch(runtime))
-              ? launched
-              : recorded.approvalBypass;
-          nativeApprovals.set(sessionId, { ...recorded, approvalBypass });
-          if (launched) return;
+          const marked = yield* fileSystem
+            .exists(bypassMarker(sessionId))
+            .pipe(Effect.orElseSucceed(() => true));
+          const previous = marked ? true : recorded.approvalBypass;
+          const follows = previous === launched ? true : yield* bypass.followsLaunch(runtime);
+          const approvals = {
+            ...recorded,
+            approvalBypass: follows === undefined ? true : follows ? launched : previous,
+          };
+          // A fork asks about a source this process may not have reopened, which keeps its own record.
+          if ((yield* Ref.get(activeSessionId)) === sessionId) {
+            nativeApprovals.set(sessionId, approvals);
+            if (marked && approvals.approvalBypass === false) {
+              yield* fileSystem.remove(bypassMarker(sessionId)).pipe(Effect.ignore);
+            }
+          }
+          if (launched) return approvals;
           // Plan also needs a session known to hold no grant, which the agent would not ask about.
           const plan = policy.interactionMode === "plan";
-          if (approvalBypass === false && (!plan || recorded.approvalGrants === false)) return;
+          if (approvals.approvalBypass === false && (!plan || approvals.approvalGrants === false)) {
+            return approvals;
+          }
           return yield* new ProviderAdapter.ProviderAdapterProtocolError({
             driver,
             detail:
@@ -16272,7 +16313,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     forkInput.sourceProviderThread,
                   );
                   // A fork copies its source's permissions; refused, it falls back to a portable fork.
-                  yield* requireNoStrayBypass(
+                  const sourceApprovals = yield* requireNoStrayBypass(
                     sourceSessionId,
                     forkInput.sourceProviderThread,
                     forkInput.runtimePolicy ?? launchPolicy,
@@ -16293,7 +16334,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     yield* readSessionTerminalEnvironment(forkInput.targetThreadId),
                   );
                   yield* Ref.set(activeSessionId, forked.sessionId);
-                  const sourceApprovals = nativeApprovals.get(sourceSessionId);
                   if (sourceApprovals !== undefined) {
                     nativeApprovals.set(forked.sessionId, sourceApprovals);
                   }

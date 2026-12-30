@@ -72,10 +72,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
 
   it.live("retries a Hermes install over the checkout its own stopped installer left", () =>
     Effect.gen(function* () {
-      const { service, env, finished } = yield* makeHarness(
-        `if [ ! -e "$HOME/.hermes/hermes-agent" ]; then
+      const { fs, home, service, env, finished } = yield* makeHarness(
+        `if [ ! -e "$HOME/.hermes/ran" ]; then
   mkdir -p "$HOME/.hermes/hermes-agent/.git"
-  touch "$HOME/.hermes/config.yaml"
+  touch "$HOME/.hermes/config.yaml" "$HOME/.hermes/ran"
   exit 1
 fi
 mkdir -p "$HOME/.local/bin"
@@ -88,6 +88,16 @@ chmod +x "$HOME/.local/bin/hermes"
       );
       const first = yield* service.start({ driver: "hermes", env });
       assert.strictEqual((yield* finished("hermes", first.operationId)).phase, "failed");
+
+      // The user's own checkout in the same place is not that one.
+      const checkout = `${home}/.hermes/hermes-agent`;
+      yield* fs.rename(checkout, `${home}/aside`);
+      yield* fs.makeDirectory(checkout);
+      const refused = yield* service.start({ driver: "hermes", env });
+      assert.include((yield* finished("hermes", refused.operationId)).message, "left them alone");
+      yield* fs.remove(checkout);
+      yield* fs.rename(`${home}/aside`, checkout);
+
       const second = yield* service.start({ driver: "hermes", env });
       assert.deepInclude(yield* finished("hermes", second.operationId), {
         phase: "succeeded",

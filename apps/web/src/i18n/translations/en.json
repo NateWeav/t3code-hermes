@@ -12880,5 +12880,7 @@
   "2b2a670d42a82cb0": "Turned off",
   "1f15e9a2e3f8a5e6": "Install it and sign in. It takes a few minutes.",
   "eac20a86d2d06f59": "Use a terminal",
-  "529cdcb97a66d3ad": ["Runs ", ["vendor"], "'s installer, which takes a few minutes. On Linux it may use sudo, without asking for a password, to add a missing system library."]
+  "529cdcb97a66d3ad": ["Runs ", ["vendor"], "'s installer, which takes a few minutes. On Linux it may use sudo, without asking for a password, to add a missing system library."],
+  "a7fefd248143e72b": ["Use ", ["command"], " in your own terminal"],
+  "39c66797ceb51c58": ["If your terminal can't find ", ["command"], ", add this line to your shell profile."]
 }

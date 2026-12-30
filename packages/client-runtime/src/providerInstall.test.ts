@@ -2,7 +2,7 @@ import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { expect, it } from "vite-plus/test";
 
-import { providerInstallStep, providerProgram } from "./providerInstall.ts";
+import { programPathHint, providerInstallStep, providerProgram } from "./providerInstall.ts";
 
 it("follows an install by what the environment reports, until it reports the provider", () => {
   const codex = {
@@ -100,4 +100,15 @@ it("offers each action for a downloaded program in one place on the provider's p
   const broken = { ...behind, phase: "failed", installedVersion: null } as ProviderInstallState;
   expect(program(missing, broken)).toMatchObject({ action: null, canRemove: true, problem: null });
   expect(program(missing, { ...broken, canRemove: false })).toBeNull();
+});
+
+it("gives the line that puts a freshly installed Hermes on the user's own PATH", () => {
+  const hermes = { driver: "hermes", installed: true } as ServerProvider;
+  const command = (executablePath: string, provider = hermes) =>
+    programPathHint(provider, { phase: "succeeded", executablePath })?.command;
+  expect(command("/home/ada/.local/bin/hermes")).toBe('export PATH=/home/ada/.local/bin:"$PATH"');
+  expect(command("/home/a b/.local/bin/hermes")).toBe(`export PATH='/home/a b/.local/bin':"$PATH"`);
+  // Its Windows installer adds itself, and another folder is one the user already had on PATH.
+  expect(command("C:\\Users\\ada\\hermes\\bin\\hermes.exe")).toBeUndefined();
+  expect(command("/opt/homebrew/bin/hermes")).toBeUndefined();
 });

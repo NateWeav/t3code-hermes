@@ -13368,5 +13368,7 @@
   "2b2a670d42a82cb0": "Desativado",
   "1f15e9a2e3f8a5e6": "Instale e entre. Leva alguns minutos.",
   "eac20a86d2d06f59": "Usar um terminal",
-  "529cdcb97a66d3ad": ["Executa o instalador da ", ["vendor"], ", o que leva alguns minutos. No Linux, ele pode usar sudo, sem pedir senha, para adicionar uma biblioteca do sistema ausente."]
+  "529cdcb97a66d3ad": ["Executa o instalador da ", ["vendor"], ", o que leva alguns minutos. No Linux, ele pode usar sudo, sem pedir senha, para adicionar uma biblioteca do sistema ausente."],
+  "a7fefd248143e72b": ["Usar ", ["command"], " no seu próprio terminal"],
+  "39c66797ceb51c58": ["Se o seu terminal não encontrar ", ["command"], ", adicione esta linha ao seu perfil do shell."]
 }

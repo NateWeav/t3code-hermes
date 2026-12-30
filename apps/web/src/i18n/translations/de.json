@@ -13662,5 +13662,7 @@
   "2b2a670d42a82cb0": "Ausgeschaltet",
   "1f15e9a2e3f8a5e6": "Installieren und anmelden. Das dauert ein paar Minuten.",
   "eac20a86d2d06f59": "Terminal verwenden",
-  "529cdcb97a66d3ad": ["Führt das Installationsprogramm von ", ["vendor"], " aus, was ein paar Minuten dauert. Unter Linux nutzt es eventuell sudo, ohne nach einem Passwort zu fragen, um eine fehlende Systembibliothek zu installieren."]
+  "529cdcb97a66d3ad": ["Führt das Installationsprogramm von ", ["vendor"], " aus, was ein paar Minuten dauert. Unter Linux nutzt es eventuell sudo, ohne nach einem Passwort zu fragen, um eine fehlende Systembibliothek zu installieren."],
+  "a7fefd248143e72b": [["command"], " in deinem eigenen Terminal verwenden"],
+  "39c66797ceb51c58": ["Wenn dein Terminal ", ["command"], " nicht findet, füge diese Zeile zu deinem Shell-Profil hinzu."]
 }

@@ -31,6 +31,7 @@ import {
   isProviderUpdateActive,
 } from "@t3tools/client-runtime/provider-update";
 import { providerPageStatus } from "@t3tools/client-runtime/provider-page-text";
+import { asksBeforeInstall } from "@t3tools/client-runtime/provider-install";
 import { providerTerminalSetup } from "@t3tools/client-runtime/provider-terminal-setup";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -72,6 +73,7 @@ import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-en
 import { leaveSettingsPage, pushSettingsPage } from "./settings-navigation";
 import { ProviderAccount } from "./ProviderAccount";
 import { ProviderProgramSection, ProviderVersionSection } from "./ProviderProgram";
+import { ProviderPathHintSection } from "./ProviderPathHintSection";
 import { ProviderTerminalSetupSection } from "./ProviderTerminalSetupSection";
 import { ProviderUsageAccess } from "./ProviderUsageAccess";
 import { useProviderInstanceEditor } from "./useProviderInstanceEditor";
@@ -433,6 +435,9 @@ function ProviderDetail(props: {
             {signInKey.row}
           </SettingsSection>
         )}
+        {!locked && provider?.setup?.canInstall && asksBeforeInstall(provider) ? (
+          <ProviderPathHintSection environmentId={environment.environmentId} provider={provider} />
+        ) : null}
         {terminalSetup === null ? null : (
           <ProviderTerminalSetupSection
             environment={environment}

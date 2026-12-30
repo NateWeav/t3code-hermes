@@ -8608,5 +8608,7 @@
   "e16b34af251301d1": "Otro tema ya tiene este nombre.",
   "b1735c6043d3add0": ["Introduce un color como ", ["example"], "."],
   "3bc863e1b606f92e": "Pegar JSON",
-  "529cdcb97a66d3ad": ["Ejecuta el instalador de ", ["vendor"], ", que tarda unos minutos. En Linux puede usar sudo, sin pedir contraseña, para añadir una biblioteca del sistema que falte."]
+  "529cdcb97a66d3ad": ["Ejecuta el instalador de ", ["vendor"], ", que tarda unos minutos. En Linux puede usar sudo, sin pedir contraseña, para añadir una biblioteca del sistema que falte."],
+  "a7fefd248143e72b": ["Usar ", ["command"], " en tu propia terminal"],
+  "39c66797ceb51c58": ["Si tu terminal no encuentra ", ["command"], ", añade esta línea a tu perfil de shell."]
 }

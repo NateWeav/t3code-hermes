@@ -3,6 +3,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { type M, mSource, msg, type Msg } from "gt-i18n";
 
 import { providerClients } from "./providerClients.ts";
+import { quoteProviderBinary } from "./providerTerminalSetup.ts";
 import { readCodexSetupMode } from "./providerInstanceSettings.ts";
 import { readProviderConfigString } from "./providerSettingsForm.ts";
 import { isProviderCheckPending } from "./state/providerInstanceDisplay.ts";
@@ -64,6 +65,31 @@ const VENDORS: Readonly<Record<string, string>> = {
  */
 export const asksBeforeInstall = (provider: Pick<ServerProvider, "driver">): boolean =>
   provider.driver === "hermes";
+
+export interface ProgramPathHint {
+  readonly title: Msg | string;
+  readonly note: Msg | string;
+  readonly command: string;
+}
+
+/**
+ * What to add for a program T3 Code just installed to run in the user's own terminal too. T3 Code
+ * keeps Hermes's installer away from the shell profile, which on macOS and Linux it would edit.
+ */
+export function programPathHint(
+  provider: Pick<ServerProvider, "driver" | "installed">,
+  installation: Pick<ProviderInstallState, "phase" | "executablePath"> | null,
+): ProgramPathHint | null {
+  if (provider.driver !== "hermes" || !provider.installed || installation?.phase !== "succeeded")
+    return null;
+  const directory = /^(\/.*\/\.local\/bin)\/hermes$/.exec(installation.executablePath ?? "")?.[1];
+  if (directory === undefined) return null;
+  return {
+    title: msg`Use ${{ command: "hermes" }} in your own terminal`,
+    note: msg`If your terminal can't find ${{ command: "hermes" }}, add this line to your shell profile.`,
+    command: `export PATH=${quoteProviderBinary(directory, directory, "linux")}:"$PATH"`,
+  };
+}
 
 /**
  * Said before an install that runs the vendor's own script, which works outside T3 Code's folder.

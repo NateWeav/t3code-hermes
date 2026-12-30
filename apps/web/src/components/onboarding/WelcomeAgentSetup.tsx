@@ -12,7 +12,12 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { plaintextStorageQuestion } from "@t3tools/client-runtime/provider-sign-in";
-import { asksBeforeInstall, vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
+import {
+  asksBeforeInstall,
+  programPathHint,
+  vendorInstallerNote,
+  type ProgramPathHint,
+} from "@t3tools/client-runtime/provider-install";
 import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import {
   isVendorCliInstallDriver,
@@ -641,6 +646,7 @@ export function SetupAgentRow({
       provider={provider}
       phase={phase}
       install={install}
+      pathHint={programPathHint(provider, installQuery.data)}
       auth={auth}
       // Only a sign-in state that never loaded blocks the step; a later failure keeps its last state.
       authError={auth === null ? authQuery.error : null}
@@ -667,6 +673,7 @@ function OpenAgentSetup({
   provider,
   phase,
   install,
+  pathHint,
   auth,
   authError,
   onRetryAuth,
@@ -681,6 +688,7 @@ function OpenAgentSetup({
   readonly provider: ServerProvider;
   readonly phase: WelcomeSetupStep;
   readonly install: ProviderInstallState | null;
+  readonly pathHint: ProgramPathHint | null;
   readonly auth: ProviderAuthState | null;
   readonly authError: string | null;
   readonly onRetryAuth: () => void;
@@ -750,6 +758,7 @@ function OpenAgentSetup({
               environmentLabel={environmentLabel}
               provider={provider}
               install={install}
+              pathHint={pathHint}
               auth={auth}
               authError={authError}
               onRetryAuth={onRetryAuth}
@@ -834,6 +843,7 @@ function StepBody({
   environmentLabel,
   provider,
   install,
+  pathHint,
   auth,
   authError,
   onRetryAuth,
@@ -851,6 +861,7 @@ function StepBody({
   readonly environmentLabel: string;
   readonly provider: ServerProvider;
   readonly install: ProviderInstallState | null;
+  readonly pathHint: ProgramPathHint | null;
   readonly auth: ProviderAuthState | null;
   // Why the sign-in state could not load; the sign-in waits for it.
   readonly authError: string | null;
@@ -955,11 +966,21 @@ function StepBody({
     case "terminalInstall": {
       if (done) {
         return (
-          <StepTitle done>
-            {provider.version
-              ? gt`Installed · ${{ version: provider.version }}`
-              : gt({ context: "agent setup step" })`Installed`}
-          </StepTitle>
+          <>
+            <StepTitle done>
+              {provider.version
+                ? gt`Installed · ${{ version: provider.version }}`
+                : gt({ context: "agent setup step" })`Installed`}
+            </StepTitle>
+            {pathHint === null ? null : (
+              <>
+                <StepText dir={textDirection(m(pathHint.note))}>{m(pathHint.note)}</StepText>
+                <div className="mt-2">
+                  <CommandBlock command={pathHint.command} />
+                </div>
+              </>
+            )}
+          </>
         );
       }
       const title = <StepTitle done={false}>{gt`Install ${{ agent: name }}`}</StepTitle>;

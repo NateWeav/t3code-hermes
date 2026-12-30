@@ -8768,5 +8768,7 @@
   "e16b34af251301d1": "Ein anderes Design hat diesen Namen.",
   "b1735c6043d3add0": ["Gib eine Farbe ein, zum Beispiel ", ["example"], "."],
   "3bc863e1b606f92e": "JSON einfügen",
-  "529cdcb97a66d3ad": ["Führt das Installationsprogramm von ", ["vendor"], " aus, was ein paar Minuten dauert. Unter Linux nutzt es eventuell sudo, ohne nach einem Passwort zu fragen, um eine fehlende Systembibliothek zu installieren."]
+  "529cdcb97a66d3ad": ["Führt das Installationsprogramm von ", ["vendor"], " aus, was ein paar Minuten dauert. Unter Linux nutzt es eventuell sudo, ohne nach einem Passwort zu fragen, um eine fehlende Systembibliothek zu installieren."],
+  "a7fefd248143e72b": [["command"], " in deinem eigenen Terminal verwenden"],
+  "39c66797ceb51c58": ["Wenn dein Terminal ", ["command"], " nicht findet, füge diese Zeile zu deinem Shell-Profil hinzu."]
 }

@@ -30,6 +30,7 @@ import {
   isProviderUpdateActive,
 } from "@t3tools/client-runtime/provider-update";
 import { providerPageStatus } from "@t3tools/client-runtime/provider-page-text";
+import { asksBeforeInstall } from "@t3tools/client-runtime/provider-install";
 import { providerTerminalSetup } from "@t3tools/client-runtime/provider-terminal-setup";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProviderSecretSetting } from "@t3tools/client-runtime/provider-secret-forms";
@@ -81,6 +82,7 @@ import { ProviderModelsRow } from "./ProviderModelsRow.tsx";
 import { showReason } from "./ProblemRow.tsx";
 import { ProviderProgramSection, ProviderVersionSection } from "./ProviderProgram.tsx";
 import { ProviderStatusDot } from "./ProviderStatusDot.tsx";
+import { ProviderPathHintSection } from "./ProviderPathHintSection.tsx";
 import { ProviderTerminalSetupSection } from "./ProviderTerminalSetupSection.tsx";
 import { ProviderAccount, ProviderSignInKeySection } from "./ProvidersScreen.tsx";
 import { ProviderUsageAccess } from "./ProviderUsageAccess.tsx";
@@ -387,6 +389,9 @@ function ProviderDetail(props: {
     ) : signInKey === null ? null : (
       <ProviderSignInKeySection key="account" signInKey={signInKey} />
     ),
+    !locked && provider?.setup?.canInstall && asksBeforeInstall(provider) ? (
+      <ProviderPathHintSection key="path-hint" environmentId={environmentId} provider={provider} />
+    ) : null,
     terminalSetup === null ? null : (
       <ProviderTerminalSetupSection
         key="terminal-setup"

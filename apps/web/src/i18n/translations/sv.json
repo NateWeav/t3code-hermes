@@ -13154,5 +13154,7 @@
   "2b2a670d42a82cb0": "Avstängd",
   "1f15e9a2e3f8a5e6": "Installera och logga in. Det tar några minuter.",
   "eac20a86d2d06f59": "Använd en terminal",
-  "529cdcb97a66d3ad": ["Kör installationsprogrammet från ", ["vendor"], ", vilket tar några minuter. På Linux kan det använda sudo, utan att fråga efter lösenord, för att lägga till ett systembibliotek som saknas."]
+  "529cdcb97a66d3ad": ["Kör installationsprogrammet från ", ["vendor"], ", vilket tar några minuter. På Linux kan det använda sudo, utan att fråga efter lösenord, för att lägga till ett systembibliotek som saknas."],
+  "a7fefd248143e72b": ["Använd ", ["command"], " i din egen terminal"],
+  "39c66797ceb51c58": ["Om din terminal inte hittar ", ["command"], ", lägg till den här raden i din skalprofil."]
 }

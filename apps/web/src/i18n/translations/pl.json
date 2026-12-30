@@ -14281,5 +14281,7 @@
   "2b2a670d42a82cb0": "Wyłączone",
   "1f15e9a2e3f8a5e6": "Zainstaluj i zaloguj się. Zajmuje to kilka minut.",
   "eac20a86d2d06f59": "Użyj terminala",
-  "529cdcb97a66d3ad": ["Uruchamia instalator firmy ", ["vendor"], ", co zajmuje kilka minut. W systemie Linux może użyć sudo, bez pytania o hasło, aby dodać brakującą bibliotekę systemową."]
+  "529cdcb97a66d3ad": ["Uruchamia instalator firmy ", ["vendor"], ", co zajmuje kilka minut. W systemie Linux może użyć sudo, bez pytania o hasło, aby dodać brakującą bibliotekę systemową."],
+  "a7fefd248143e72b": ["Używaj ", ["command"], " we własnym terminalu"],
+  "39c66797ceb51c58": ["Jeśli terminal nie może znaleźć ", ["command"], ", dodaj ten wiersz do profilu powłoki."]
 }

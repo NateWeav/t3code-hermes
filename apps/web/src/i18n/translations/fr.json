@@ -13467,5 +13467,7 @@
   "2b2a670d42a82cb0": "Désactivé",
   "1f15e9a2e3f8a5e6": "Installez-le et connectez-vous. Cela prend quelques minutes.",
   "eac20a86d2d06f59": "Utiliser un terminal",
-  "529cdcb97a66d3ad": ["Exécute le programme d’installation de ", ["vendor"], ", ce qui prend quelques minutes. Sous Linux, il peut utiliser sudo, sans demander de mot de passe, pour ajouter une bibliothèque système manquante."]
+  "529cdcb97a66d3ad": ["Exécute le programme d’installation de ", ["vendor"], ", ce qui prend quelques minutes. Sous Linux, il peut utiliser sudo, sans demander de mot de passe, pour ajouter une bibliothèque système manquante."],
+  "a7fefd248143e72b": ["Utiliser ", ["command"], " dans votre propre terminal"],
+  "39c66797ceb51c58": ["Si votre terminal ne trouve pas ", ["command"], ", ajoutez cette ligne à votre profil shell."]
 }

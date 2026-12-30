@@ -9250,5 +9250,7 @@
   "e16b34af251301d1": "Inny motyw ma już tę nazwę.",
   "b1735c6043d3add0": ["Wpisz kolor, na przykład ", ["example"], "."],
   "3bc863e1b606f92e": "Wklej JSON",
-  "529cdcb97a66d3ad": ["Uruchamia instalator firmy ", ["vendor"], ", co zajmuje kilka minut. W systemie Linux może użyć sudo, bez pytania o hasło, aby dodać brakującą bibliotekę systemową."]
+  "529cdcb97a66d3ad": ["Uruchamia instalator firmy ", ["vendor"], ", co zajmuje kilka minut. W systemie Linux może użyć sudo, bez pytania o hasło, aby dodać brakującą bibliotekę systemową."],
+  "a7fefd248143e72b": ["Używaj ", ["command"], " we własnym terminalu"],
+  "39c66797ceb51c58": ["Jeśli terminal nie może znaleźć ", ["command"], ", dodaj ten wiersz do profilu powłoki."]
 }

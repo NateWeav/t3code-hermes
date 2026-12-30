@@ -8,7 +8,14 @@ import type * as EffectAcpErrors from "effect-acp/errors";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
 import type { HermesSettings } from "@t3tools/contracts/settings";
+import {
+  collectSessionConfigOptionValues,
+  findSessionConfigOption,
+} from "@t3tools/provider-acp/server/runtimeModel";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
+import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
+import { isHermesReasoningLevel } from "../hermes/hermesReasoning.ts";
+import { HERMES_REASONING_OPTION_ID } from "../hermes/hermesReasoningOptions.ts";
 import {
   applyHermesAcpModelSelection,
   currentHermesModelIdFromSessionSetup,
@@ -66,6 +73,23 @@ export const makeHermesTextGeneration = Effect.fn("makeHermesTextGeneration")(fu
               cause,
             }),
         });
+
+        // Model switches can change the offered levels. Keep this choice local to the new session.
+        const effort = getModelSelectionStringOptionValue(
+          modelSelection,
+          HERMES_REASONING_OPTION_ID,
+        )
+          ?.trim()
+          .toLowerCase();
+        if (isHermesReasoningLevel(effort)) {
+          const option = findSessionConfigOption(
+            yield* runtime.getConfigOptions,
+            "reasoning_effort",
+          );
+          if (option && collectSessionConfigOptionValues(option).includes(effort)) {
+            yield* runtime.setConfigOption(option.id, effort);
+          }
+        }
 
         // Hermes startup can take as long as the answer on a loaded machine; only the answer is timed.
         return yield* runtime

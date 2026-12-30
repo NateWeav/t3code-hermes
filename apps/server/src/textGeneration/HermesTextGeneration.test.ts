@@ -24,6 +24,14 @@ const PromptRequest = Schema.Struct({
   }),
 });
 const decodePromptRequest = Schema.decodeUnknownOption(Schema.fromJsonString(PromptRequest));
+const decodeConfigRequest = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      method: Schema.Literal("session/set_config_option"),
+      params: Schema.Struct({ configId: Schema.String, value: Schema.String }),
+    }),
+  ),
+);
 const modelSelection = createModelSelection(ProviderInstanceId.make("hermes"), "hermes-4");
 
 const withMockHermes = <A, E, R>(
@@ -55,12 +63,14 @@ const withMockHermes = <A, E, R>(
       ...env,
     });
     const result = yield* run(textGeneration);
-    const prompts = (yield* fileSystem.readFileString(requestLogPath))
-      .trim()
-      .split("\n")
+    const requests = (yield* fileSystem.readFileString(requestLogPath)).trim().split("\n");
+    const prompts = requests
       .flatMap((line) => Option.toArray(decodePromptRequest(line)))
       .flatMap((request) => request.params.prompt.flatMap((block) => block.text ?? []));
-    return { result, prompt: prompts.join("\n") };
+    const settings = requests.flatMap((line) =>
+      Option.toArray(decodeConfigRequest(line)).map((request) => request.params),
+    );
+    return { result, prompt: prompts.join("\n"), settings };
   }).pipe(Effect.scoped);
 
 // The mock agent is launched through a POSIX shell script.
@@ -104,7 +114,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
 
       it.effect("titles a thread from its linked context and the thread it forked from", () =>
         Effect.gen(function* () {
-          const { result, prompt } = yield* withMockHermes(
+          const { result, prompt, settings } = yield* withMockHermes(
             JSON.stringify({ title: "Login redirect loop", needsRefinement: true }),
             (textGeneration) =>
               textGeneration.generateThreadTitle({
@@ -112,9 +122,14 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
                 message: "look at this",
                 linkedContext: "PR #42: Login redirects back to itself",
                 forkSource: { title: "Auth cleanup", history: "We moved sessions to cookies." },
-                modelSelection,
+                modelSelection: {
+                  ...modelSelection,
+                  options: [{ id: "reasoningEffort", value: "high" }],
+                },
               }),
+            { T3_ACP_HERMES_REASONING: "1" },
           );
+          assert.deepStrictEqual(settings, [{ configId: "reasoning_effort", value: "high" }]);
           assert.deepStrictEqual(result, { title: "Login redirect loop", needsRefinement: true });
           assert.include(prompt, "PR #42: Login redirects back to itself");
           assert.include(prompt, "We moved sessions to cookies.");

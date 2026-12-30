@@ -47,6 +47,7 @@ import * as CommandPolicy from "../src/orchestration-v2/CommandPolicy.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as PortScanner from "../src/preview/PortScanner.ts";
 import * as AntigravityInstallation from "../src/provider/AntigravityInstallation.ts";
+import { HERMES_FALLBACK_MODEL_ID } from "../src/provider/acp/HermesAcpSupport.ts";
 import { BUILT_IN_DRIVERS, BUILT_IN_USAGE_DRIVERS } from "../src/provider/builtInDrivers.ts";
 import * as CodexInstallation from "../src/provider/CodexInstallation.ts";
 import * as CodexManagedTokenBroker from "../src/provider/CodexManagedTokenBroker.ts";
@@ -91,7 +92,8 @@ export interface ProviderFacts {
 
 /** Drivers that launch a configured ACP executable, so the mock agent can stand in for them. */
 const MOCK_AGENT_CONFIG: Readonly<Record<string, (command: string) => object>> = {
-  hermes: (command) => ({ binaryPath: command }),
+  // The v2 mock has no session/set_model. Ask Hermes to keep the profile's model.
+  hermes: (command) => ({ binaryPath: command, customModels: [HERMES_FALLBACK_MODEL_ID] }),
   antigravity: (command) => ({ binaryPath: command }),
   acpRegistry: (command) => ({ source: "local", commandPath: command }),
 };
@@ -322,6 +324,7 @@ const readFacts = Effect.fn("parityFeatures.readFacts")(function* (
       const mockConfig = MOCK_AGENT_CONFIG[kind]?.(sandbox.mockAgent);
       const runnable = yield* create(mockConfig ?? {}, {
         T3_ACP_PROMPT_RESPONSE_TEXT: '{"title":"Fix login loop"}',
+        ...(kind === "hermes" ? { T3_ACP_HERMES_REASONING: "1" } : {}),
         ...(kind === "antigravity"
           ? {
               T3_ACP_ANTIGRAVITY: "1",

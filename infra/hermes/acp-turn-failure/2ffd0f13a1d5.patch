@@ -1,0 +1,310 @@
+diff --git a/acp_adapter/gateway_failure.py b/acp_adapter/gateway_failure.py
+new file mode 100644
+index 0000000000..a5610e8c2c
+--- /dev/null
++++ b/acp_adapter/gateway_failure.py
+@@ -0,0 +1,46 @@
++"""Why a gateway turn failed, as the structured data an ACP editor reads.
++
++``session/prompt`` has only a JSON-RPC error to fail with. The owner's ``error_surface`` already names the
++failure for the Desktop card; this is its bounded, provider-text-free projection, sent as
++``error.data.hermes.failure``. A field Hermes does not know is absent, never guessed.
++"""
++from __future__ import annotations
++
++from datetime import datetime, UTC
++import math
++import time
++from typing import Any, Optional
++
++
++def _reset_time(surface: dict) -> Optional[str]:
++    """The provider's own reset time as UTC ISO 8601, only while it is still ahead."""
++    value = surface.get("resets_at", surface.get("limit_resets_at"))
++    if type(value) not in (int, float) or not math.isfinite(value) or value <= time.time():
++        return None
++    try:
++        return datetime.fromtimestamp(value, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
++    except (OverflowError, OSError, ValueError):
++        return None
++
++
++def turn_failure(surface: Any) -> Optional[dict]:
++    """``{kind, httpStatus?, resetsAt?, provider?}`` for a failed turn, else None."""
++    if not isinstance(surface, dict) or not isinstance(kind := surface.get("code"), str) or not kind:
++        return None
++    failure: dict[str, Any] = {"kind": kind[:128]}
++    if type(status := surface.get("status_code")) is int and 100 <= status <= 599:
++        failure["httpStatus"] = status
++    if (resets_at := _reset_time(surface)) is not None:
++        failure["resetsAt"] = resets_at
++    if isinstance(label := surface.get("provider_label"), str) and label.strip():
++        failure["provider"] = label.strip()[:128]
++    return failure
++
++
++def saved_surface(result: dict) -> Optional[dict]:
++    """The surface of a turn that settled while this viewer was away, built from its stored receipt."""
++    if isinstance(result.get("error_surface"), dict):
++        return result["error_surface"]
++    from agent.error_surface import build_error_surface_from_result
++    return build_error_surface_from_result(
++        result, provider=str(result.get("provider") or ""), model=str(result.get("model") or ""))
+diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
+index e9ba4a64b3..a20025e4dd 100644
+--- a/acp_adapter/gateway_server.py
++++ b/acp_adapter/gateway_server.py
+@@ -57,6 +57,9 @@ def _turn_failed(terminal):
+ 
+     surface = terminal.get("error_surface")
+     data = {"details": "admitted_turn_failed", **({"error_surface": masked(surface)} if isinstance(surface, dict) else {})}
++    from acp_adapter.gateway_failure import turn_failure
++    if (failure := turn_failure(data.get("error_surface"))) is not None:
++        data["hermes"] = {"failure": failure}
+     return GatewayClientError(json.dumps(data, default=str))
+ 
+ 
+@@ -1357,6 +1360,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+                 "response_reused": result.get("response_reused"), "receipt": True})
+             async with self._changed:
+                 self._terminals[admission_id] = {"outcome": outcome}
++                if outcome == "failed":
++                    from acp_adapter.gateway_failure import saved_surface
++                    self._terminals[admission_id]["error_surface"] = saved_surface(result)
+                 self._changed.notify_all()
+         finally:
+             self._settling.discard(admission_id)
+diff --git a/agent/error_surface.py b/agent/error_surface.py
+index 1d4d1de384..7baa12a133 100644
+--- a/agent/error_surface.py
++++ b/agent/error_surface.py
+@@ -211,7 +211,9 @@ def _apply_effect_evidence(surface: dict, result: dict) -> dict:
+     if result.get("tools_may_have_run") is True:
+         surface["retryable"] = False
+         surface["tools_may_have_run"] = True
+-        surface.pop("resets_at", None)
++        if (resets_at := surface.pop("resets_at", None)) is not None:
++            # Still true, and what a client that continues the conversation (never resends it) waits for.
++            surface["limit_resets_at"] = resets_at
+     return surface
+ 
+ 
+@@ -287,6 +289,8 @@ def build_error_surface_from_result(result: Any, provider: str = "", model: str
+         if not isinstance(result, dict):
+             return None
+         surface = _build_result_surface(result, provider, model)
++        if surface is not None and type(status := result.get("failure_status_code")) is int:
++            surface["status_code"] = status
+         return _apply_effect_evidence(surface, result) if surface is not None else None
+     except Exception:  # pragma: no cover — never break the error path
+         logger.debug("error_surface: result classification failed", exc_info=True)
+diff --git a/agent/managed_worker.py b/agent/managed_worker.py
+index 8897705032..6c735353be 100644
+--- a/agent/managed_worker.py
++++ b/agent/managed_worker.py
+@@ -34,7 +34,7 @@ RESULT_FIELDS = ('final_response', 'failed', 'interrupted', 'completed', 'partia
+                  'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens',
+                  'estimated_cost_usd', 'cost_status', 'cost_source', 'service_tier', 'failure_reason',
+                  'session_id', 'requested_model', 'served_model', '_turn_input_tokens', '_turn_output_tokens',
+-                 'failure_retryable', 'failure_resets_at', 'auth_kind', 'billing_block', 'free_tier', 'free_plan_limit', 'usage_window_message', 'compression_deferred',
++                 'failure_retryable', 'failure_resets_at', 'failure_status_code', 'auth_kind', 'billing_block', 'free_tier', 'free_plan_limit', 'usage_window_message', 'compression_deferred',
+                  'tools_may_have_run', 'refused_turn_boundary_row_id', 'pending_steer', 'silence_turn_id', 'preapproved_skipped',
+                  'prompt_cache_miss_v1')
+ # The chat's content-free prompt-cache miss ledger (``agent.prompt_cache_lifecycle.miss.CARRY_FIELD``): sent
+diff --git a/agent/turn_api_error.py b/agent/turn_api_error.py
+index 45061a60f1..d20f243b36 100644
+--- a/agent/turn_api_error.py
++++ b/agent/turn_api_error.py
+@@ -75,6 +75,8 @@ def handle_api_error(
+         if action == "return" and isinstance(result, dict) and result.get("failed"):
+             # Every terminal exit, classified early returns included (on_session_end).
+             result = result | {"failure_attempts": failed_on_route}
++            if type(status := getattr(api_error, "status_code", None)) is int:
++                result["failure_status_code"] = status
+         return ApiErrorVerdict(
+             action=action, thinking_spinner=thinking_spinner, messages=messages,
+             active_system_prompt=active_system_prompt, conversation_history=conversation_history,
+diff --git a/gateway/run_turn_runner.py b/gateway/run_turn_runner.py
+index ce9b5c8db7..e822f03f58 100644
+--- a/gateway/run_turn_runner.py
++++ b/gateway/run_turn_runner.py
+@@ -109,7 +109,7 @@ _LEDGER_PASSTHROUGH_KEYS = (
+ # so the authority's ``message.complete`` carries the same error card the TUI path builds;
+ # ``usage_window_message`` also marks a window-plan refusal for the chat rewording.
+ _FAILURE_DESCRIPTOR_KEYS = (
+-    "auth_kind", "free_tier", "free_plan_limit", "failure_retryable", "failure_resets_at",
++    "auth_kind", "free_tier", "free_plan_limit", "failure_retryable", "failure_resets_at", "failure_status_code",
+     "usage_window_message", "primary_auth_failure", "tools_may_have_run")
+ 
+ 
+diff --git a/tests/acp_adapter/test_acp_slash_mutation_refusal.py b/tests/acp_adapter/test_acp_slash_mutation_refusal.py
+index 9c26b146db..8874b0976b 100644
+--- a/tests/acp_adapter/test_acp_slash_mutation_refusal.py
++++ b/tests/acp_adapter/test_acp_slash_mutation_refusal.py
+@@ -93,4 +93,6 @@ async def test_failed_turn_error_names_the_turns_failure():
+         'outcome': 'failed', 'text': "You've hit your daily limit", 'error_surface': surface}})
+     with pytest.raises(GatewayClientError) as raised:
+         await task
+-    assert json.loads(str(raised.value)) == {'details': 'admitted_turn_failed', 'error_surface': surface}
++    assert json.loads(str(raised.value)) == {
++        'details': 'admitted_turn_failed', 'error_surface': surface,
++        'hermes': {'failure': {'kind': 'usage_window'}}}  # the reset time has passed
+diff --git a/tests/acp_adapter/test_gateway_turn_failure.py b/tests/acp_adapter/test_gateway_turn_failure.py
+new file mode 100644
+index 0000000000..1b4aa50aa2
+--- /dev/null
++++ b/tests/acp_adapter/test_gateway_turn_failure.py
+@@ -0,0 +1,153 @@
++"""A failed editor prompt says why: the failure kind, HTTP status and the provider's own reset time.
++
++Real gateway daemon, real ``hermes acp`` stdio process (``acp_adapter.entry``, the ``GatewayACPAgent`` viewer)
++and a real ``AIAgent`` against a loopback model that refuses it. The reason rides ``error.data.hermes.failure``.
++"""
++import asyncio
++from datetime import datetime, UTC
++from http.server import BaseHTTPRequestHandler
++import json
++import time
++
++import pytest
++
++from acp_adapter.gateway_failure import saved_surface, turn_failure
++from acp_adapter.gateway_server import GatewayACPAgent, _turn_failed
++from tests.acp_adapter.test_gateway_sessions import editor
++
++ONE_ATTEMPT = {"agent": {"api_max_retries": 1}}
++
++
++class RefusingModel(BaseHTTPRequestHandler):
++    """Answers each agent request with the next ``server.script`` entry; the last one repeats."""
++
++    def log_message(self, *args):
++        pass
++
++    def _send(self, status, body, mime="application/json", headers=()):
++        self.send_response(status)
++        self.send_header("Content-Type", mime)
++        self.send_header("Content-Length", str(len(body)))
++        for name, value in headers:
++            self.send_header(name, value)
++        self.end_headers()
++        self.wfile.write(body)
++
++    def do_GET(self):
++        self._send(200, json.dumps({"data": [{"id": "local-wire-stub", "object": "model"}]}).encode())
++
++    def do_POST(self):
++        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
++        script = self.server.script
++        if not body.get("tools"):  # auxiliary calls offer no tools
++            step = {"reply": "ok"}
++        else:
++            self.server.asked.append(body.get("messages") or [])
++            step = script.pop(0) if len(script) > 1 else script[0]
++        if "status" in step:
++            error = {"error": {"message": step["message"], "type": step.get("type", "error"), **step.get("body", {})}}
++            self._send(step["status"], json.dumps(error).encode(), headers=step.get("headers", {}).items())
++            return
++        delta = {"role": "assistant", "content": step.get("reply")}
++        if "tool" in step:
++            delta["tool_calls"] = [{"index": 0, "id": "call-1", "type": "function", "function": {
++                "name": step["tool"], "arguments": json.dumps(step["arguments"])}}]
++        finish = "tool_calls" if "tool" in step else "stop"
++        base = {"id": "local", "model": "local-wire-stub", "created": 1}
++        if not body.get("stream"):
++            self._send(200, json.dumps({**base, "object": "chat.completion", "choices": [
++                {"index": 0, "message": delta, "finish_reason": finish}]}).encode())
++            return
++        chunks = [{**base, "object": "chat.completion.chunk", "choices": [
++            {"index": 0, "delta": part, "finish_reason": end}]} for part, end in ((delta, None), ({}, finish))]
++        self._send(200, ("".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n").encode(),
++                   "text/event-stream")
++
++
++async def _prompt(daemon, tmp_path, model_peer, script):
++    model_peer.RequestHandlerClass, model_peer.script, model_peer.asked = RefusingModel, script, []
++    async with editor(daemon, tmp_path) as acp:
++        assert "result" in await acp.rpc("initialize", protocolVersion=1, clientCapabilities={})
++        created = await acp.rpc("session/new", cwd=str(tmp_path), mcpServers=[])
++        assert "result" in created, created
++        return await asyncio.wait_for(acp.rpc("session/prompt", sessionId=created["result"]["sessionId"],
++                                              prompt=[{"type": "text", "text": "Please do the work"}]), 60)
++
++
++def _failure(reply):
++    assert reply.get("error", {}).get("code") == -32603, reply
++    assert reply["error"]["data"]["details"] == "admitted_turn_failed"  # what editors read before this field
++    failure = reply["error"]["data"]["hermes"]["failure"]
++    assert reply["error"]["data"]["error_surface"]["code"] == failure["kind"]  # upstream's own field stays
++    return failure
++
++
++def _seconds_ahead(failure):
++    return datetime.fromisoformat(failure["resetsAt"]).timestamp() - time.time()
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
++@pytest.mark.parametrize("daemon", [ONE_ATTEMPT], indirect=True, ids=["one-attempt"])
++@pytest.mark.parametrize("step, kind, reset", [
++    ({"status": 429, "message": "Rate limit exceeded", "headers": {"Retry-After": "7200"}}, "rate_limit", True),
++    ({"status": 429, "message": "The usage limit has been reached", "type": "usage_limit_reached",
++      "body": {"resets_in_seconds": 7200}}, "rate_limit", True),
++    ({"status": 429, "message": "Rate limit exceeded"}, "rate_limit", False),
++    ({"status": 401, "message": "Incorrect API key provided"}, "auth", False),
++], ids=["retry-after", "plan-window", "no-reset", "auth"])
++async def test_a_refused_turn_carries_its_reason(daemon, tmp_path, model_peer, step, kind, reset):
++    failure = _failure(await _prompt(daemon, tmp_path, model_peer, [step]))
++    assert (failure["kind"], failure["httpStatus"]) == (kind, step["status"]), failure
++    assert ("resetsAt" in failure) is reset, failure
++    if reset:
++        assert 7000 < _seconds_ahead(failure) <= 7200
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
++@pytest.mark.parametrize("daemon", [ONE_ATTEMPT], indirect=True, ids=["one-attempt"])
++async def test_a_limit_met_after_a_tool_ran_still_names_its_reset(daemon, tmp_path, model_peer):
++    (tmp_path / "note.txt").write_text("hello")
++    failure = _failure(await _prompt(daemon, tmp_path, model_peer, [
++        {"tool": "read_file", "arguments": {"path": str(tmp_path / "note.txt")}},
++        {"status": 429, "message": "Rate limit exceeded", "headers": {"Retry-After": "7200"}}]))
++    assert any(m.get("role") == "tool" and "hello" in str(m.get("content")) for m in model_peer.asked[-1])
++    assert failure["kind"] == "rate_limit", failure
++    assert 7000 < _seconds_ahead(failure) <= 7200
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
++async def test_a_transient_429_hermes_retries_past_is_no_failure(daemon, tmp_path, model_peer):
++    reply = await _prompt(daemon, tmp_path, model_peer, [
++        {"status": 429, "message": "Rate limit exceeded", "headers": {"Retry-After": "1"}}, {"reply": "done"}])
++    assert reply.get("result", {}).get("stopReason") == "end_turn", reply
++    assert len(model_peer.asked) == 2
++
++
++@pytest.mark.asyncio
++async def test_a_turn_settled_from_its_receipt_keeps_the_reason():
++    agent = GatewayACPAgent()
++    resets_at = time.time() + 600
++    saved = {"result": {"final_response": "", "failed": True, "error": "HTTP 429", "failure_reason": "rate_limit",
++                        "failure_resets_at": resets_at, "failure_status_code": 429}}
++    await agent._settled_receipt(None, "s", "s", {"admission_id": "a", "outcome": "failed"}, saved)
++    failure = turn_failure(agent._terminals["a"]["error_surface"])
++    assert (failure["kind"], failure["httpStatus"]) == ("rate_limit", 429)
++    assert datetime.fromisoformat(failure["resetsAt"]).timestamp() == pytest.approx(resets_at, abs=0.01)
++
++
++def test_unknown_or_past_values_are_left_out():
++    assert turn_failure(None) is None and turn_failure({"layer": "provider"}) is None
++    assert saved_surface({}) is None
++    for resets_at in (time.time() - 1, float("nan"), float("inf"), True, "soon", 1e300):
++        assert turn_failure({"code": "rate_limit", "resets_at": resets_at}) == {"kind": "rate_limit"}
++    surface = {"code": "rate_limit", "resets_at": datetime(2100, 1, 1, tzinfo=UTC).timestamp()}
++    assert turn_failure(surface)["resetsAt"] == "2100-01-01T00:00:00.000Z"
++
++
++def test_a_key_in_the_provider_label_is_masked():
++    key = "sk-live-" + "9f8e7d6c5b4a39281706"
++    data = json.loads(str(_turn_failed({"error_surface": {"code": "auth", "provider_label": f"Proxy {key}"}})))
++    assert data["hermes"]["failure"]["provider"].startswith("Proxy ") and key not in json.dumps(data)

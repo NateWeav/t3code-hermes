@@ -231,6 +231,11 @@
       "neededFor": "Hermes models that return reasoning text, with display.show_reasoning on. Without it, an ACP reply repeats the streamed reasoning as a code block, followed by a second copy of the reply.",
       "versions": [
         {
+          "hermesCommit": "2ffd0f13a1d502e540964e4d97be6822ce217707",
+          "hermesCommitDate": "2026-12-30T23:44:33Z",
+          "file": "acp-reasoning-once/2ffd0f13a1d5.patch"
+        },
+        {
           "hermesCommit": "bf905263d8a6caa7f24e013a0257ce64295aaaf3",
           "hermesCommitDate": "2026-12-28T11:48:43Z",
           "file": "acp-reasoning-once/bf905263d8a6.patch"
@@ -824,6 +829,11 @@
       "neededFor": "The usage limit notice, its reset time and automatic resume when a Hermes model runs out of quota, and errors that say what went wrong. Without it, T3 Code never learns when a limit resets, and most failed turns give no reason.",
       "versions": [
         {
+          "hermesCommit": "2ffd0f13a1d502e540964e4d97be6822ce217707",
+          "hermesCommitDate": "2026-12-30T23:44:33Z",
+          "file": "acp-turn-failure/2ffd0f13a1d5.patch"
+        },
+        {
           "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
           "hermesCommitDate": "2026-12-29T10:05:55Z",
           "file": "acp-turn-failure/eb711742b49b.patch"
@@ -852,6 +862,11 @@
       "title": "Stop background subagents",
       "neededFor": "Stop ending the subagents Hermes runs in the background. Without it they keep running in the Hermes gateway after Stop and can go on changing files, and T3 Code says it could not confirm that they stopped.",
       "versions": [
+        {
+          "hermesCommit": "2ffd0f13a1d502e540964e4d97be6822ce217707",
+          "hermesCommitDate": "2026-12-30T23:44:33Z",
+          "file": "acp-subagent-stop/2ffd0f13a1d5.patch"
+        },
         {
           "hermesCommit": "baf8635867a175a81fb797b69819c73993bac9eb",
           "hermesCommitDate": "2026-12-28T07:42:52Z",

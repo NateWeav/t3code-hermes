@@ -1,9 +1,9 @@
 diff --git a/acp_adapter/gateway_delegation.py b/acp_adapter/gateway_delegation.py
 new file mode 100644
-index 0000000000..f9f7c614c3
+index 0000000000..32e33a80e8
 --- /dev/null
 +++ b/acp_adapter/gateway_delegation.py
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,106 @@
 +"""Live subagent progress for ``delegate_task`` on the gateway path.
 +
 +The owner publishes each child's ``subagent.*`` frame with ``parent_tool_call_id`` (``agent/subagents/progress.py``
@@ -60,7 +60,11 @@ index 0000000000..f9f7c614c3
 +        self._forget((sid, call_id))
 +        self.parents[(sid, call_id)] = {"children": {}, "ids": set()}
 +        if len(self.parents) > _MAX_PARENTS:
-+            self._forget(next(iter(self.parents)))
++            # Evict the oldest call whose children all finished, so a live background child keeps its owner;
++            # only when every older call still has one running does the oldest go regardless.
++            older = [k for k in self.parents if k != (sid, call_id)]
++            self._forget(next((k for k in older if all(
++                c.get("complete") for c in self.parents[k]["children"].values())), older[0]))
 +
 +    def _forget(self, key) -> None:
 +        for subagent_id in self.parents.pop(key, {"ids": ()})["ids"]:
@@ -80,19 +84,20 @@ index 0000000000..f9f7c614c3
 +        if depth and (subagent_id is None or self.owners.get((sid, fields["parent_id"])) != key):
 +            return None
 +        if subagent_id is not None:
-+            if self.owners.setdefault((sid, subagent_id), key) != key:
-+                return None
-+            parent["ids"].add(subagent_id)
 +            child_key = ("child", subagent_id)
 +        elif "delegation_id" in fields:
 +            child_key = (fields["delegation_id"], fields.get("task_index", 0))
 +        else:
 +            child_key = ("index", fields.get("task_index", 0))
 +        children = parent["children"]
-+        if child_key not in children:
-+            if len(children) >= _MAX_CHILDREN:
++        # A child past the cap is never owned: approvals must not name a call that shows no progress for it.
++        if child_key not in children and len(children) >= _MAX_CHILDREN:
++            return None
++        if subagent_id is not None:
++            if self.owners.setdefault((sid, subagent_id), key) != key:
 +                return None
-+            children[child_key] = {"fields": {}}
++            parent["ids"].add(subagent_id)
++        children.setdefault(child_key, {"fields": {}})
 +        child = children[child_key]
 +        if child.get("complete"):
 +            return None
@@ -106,7 +111,7 @@ index 0000000000..f9f7c614c3
 +            snapshot["tool"] = tool[:256]
 +        return acp.update_tool_call(call_id, status="in_progress", raw_output={"hermesDelegation": snapshot})
 diff --git a/acp_adapter/gateway_reply.py b/acp_adapter/gateway_reply.py
-index c9ef49a000..4783aeb119 100644
+index 5eeaa0452a..ded65bf670 100644
 --- a/acp_adapter/gateway_reply.py
 +++ b/acp_adapter/gateway_reply.py
 @@ -31,6 +31,8 @@ class GatewayReplyMixin:
@@ -120,7 +125,7 @@ index c9ef49a000..4783aeb119 100644
              return
 @@ -43,6 +45,12 @@ class GatewayReplyMixin:
                  call_id, name, result=result if isinstance(result, str) else None, function_args=args,
-                 is_error=payload.get("is_error") is True))
+                 is_error=payload.get("is_error") is True, inline_diff=payload.get("inline_diff")))
  
 +    async def _project_subagent(self, kind, sid, editor_id, payload):
 +        """A child's ``subagent.*`` frame as a bounded update on its parent ``delegate_task`` call."""
@@ -132,11 +137,11 @@ index c9ef49a000..4783aeb119 100644
          """Show the settled reply's unseen remainder, then end the turn: its reply's id closes, and a tool
          call it left open (blocked by a guard, an approval denied) ends ``failed``, as the in-process agent
 diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
-index c2cb28a51c..9e8e7ff780 100644
+index 11320ca1ff..894bc1283b 100644
 --- a/acp_adapter/gateway_server.py
 +++ b/acp_adapter/gateway_server.py
-@@ -106,6 +106,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
-         self._pending_cancels = set()
+@@ -162,6 +162,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+         self._cut, self._inflight, self._lost, self._resumes, self._adopted = {}, {}, {}, {}, {}
          # (session, tool_call_id) -> (tool name, args, admission) of a call still open on the editor.
          self._tool_args = {}
 +        from acp_adapter.gateway_delegation import DelegationProgress
@@ -144,7 +149,7 @@ index c2cb28a51c..9e8e7ff780 100644
          # Session -> AssistantMessageIdAllocator: the ``messageId`` of the assistant message being streamed.
          self._message_ids = {}
          # Editor-held compression-tip id -> logical session id (see ``_resume``).
-@@ -993,6 +995,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+@@ -1327,6 +1329,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
          if kind in {"tool.start", "tool.complete"}:
              await self._project_tool(kind, sid, editor_id, aid, payload)
              return
@@ -155,10 +160,22 @@ index c2cb28a51c..9e8e7ff780 100644
              text = _text(payload)
              self._streamed[aid] = self._streamed.get(aid, "") + text
 diff --git a/acp_adapter/tools.py b/acp_adapter/tools.py
-index b1866ea9df..be4557eb11 100644
+index fc2f7901bc..b5bbaa543f 100644
 --- a/acp_adapter/tools.py
 +++ b/acp_adapter/tools.py
-@@ -786,12 +786,15 @@ def build_tool_start(tool_call_id: str, tool_name: str, arguments: Args, *, edit
+@@ -57,6 +57,11 @@ Args = dict[str, Any]
+ _Formatter = Callable[[str, Optional[str], Optional[Args]], Optional[str]]
+ 
+ 
++def _keeps_structured_result(tool_name: str) -> bool:
++    """Tools whose readable content drops part of the result (later matches and pages, long strings)."""
++    return tool_name in {"web_search", "search_files"} or tool_name.startswith("mcp__")
++
++
+ def get_tool_kind(tool_name: str) -> ToolKind:
+     """Return the ACP ToolKind for a hermes tool, defaulting to 'other'."""
+     return TOOL_KIND_MAP.get(tool_name, "other")
+@@ -789,12 +794,15 @@ def build_tool_start(tool_call_id: str, tool_name: str, arguments: Args) -> Tool
      except Exception as exc:
          logger.debug("ACP tool-start render failed for %r: %s", tool_name, exc)
          safe_name = tool_name if isinstance(tool_name, str) and tool_name else "tool"
@@ -169,78 +186,79 @@ index b1866ea9df..be4557eb11 100644
 +        )
  
  
- def _build_tool_start(tool_call_id: str, tool_name: str, arguments: Args, *, edit_diff: Any = None) -> ToolCallStart:
+ def _build_tool_start(tool_call_id: str, tool_name: str, arguments: Args) -> ToolCallStart:
      """Build the ToolCallStart event (unguarded; see ``build_tool_start``)."""
 -    raw_input = None
 +    raw_input = arguments if tool_name == "delegate_task" else None
-     if tool_name in ("patch", "write_file") and edit_diff is not None:
-         content = [acp.tool_diff_content(path=edit_diff.path, old_text=edit_diff.old_text, new_text=edit_diff.new_text)]
-     elif tool_name in _START_CONTENT_BUILDERS:
-@@ -822,11 +825,14 @@ def build_tool_complete(
+     if tool_name in _START_CONTENT_BUILDERS:
+         built = builder(arguments) if (builder := _START_CONTENT_BUILDERS[tool_name]) is not None else None
+         content = None if built is None else [_text(built) if isinstance(built, str) else built]
+@@ -824,13 +832,17 @@ def build_tool_complete(
          content = [_text(error_text)] if error_text else None
      else:
-         content = _build_tool_complete_content(tool_name, result, function_args=function_args, snapshot=snapshot)
+         content = _build_tool_complete_content(tool_name, result, function_args=function_args)
 -    structured = isinstance(_json_loads_maybe(result), (dict, list))
 +    parsed = _json_loads_maybe(result)
 +    structured = isinstance(parsed, (dict, list))
+     failed = is_error or _tool_result_failed(result, tool_name)
      return acp.update_tool_call(
          tool_call_id, kind=get_tool_kind(tool_name),
-         status="failed" if is_error or _tool_result_failed(result, tool_name) else "completed", content=content,
+         status="failed" if failed else "completed", content=content,
+         locations=None if failed else _edit_locations(tool_name, result, inline_diff),
 -        raw_output=None if tool_name in _POLISHED_TOOLS or structured else result,
 +        raw_output=(parsed if structured else result) if tool_name == "delegate_task" else (
-+            None if tool_name in _POLISHED_TOOLS or structured else result
++            parsed if structured and _keeps_structured_result(tool_name)
++            else None if tool_name in _POLISHED_TOOLS or structured else result
 +        ),
      )
  
  
 diff --git a/agent/subagents/background.py b/agent/subagents/background.py
-index 6f7f05ca9e..2982e8d547 100644
+index b0fad9c2f1..5594470323 100644
 --- a/agent/subagents/background.py
 +++ b/agent/subagents/background.py
-@@ -810,6 +810,7 @@ def _dispatch_admitted(
-     progress_fn: Optional[Callable[[], tuple]], capacity_error: str, slot_key: Optional[str] = None,
-     task_indexes: Optional[list[int]] = None,
+@@ -1209,6 +1209,7 @@ def _dispatch_record(
+     task_indexes: Optional[list[int]] = None, call_task_indexes: Optional[list[int]] = None,
      task_transcripts: Optional[dict[str, str]] = None,
+     never_started: Optional[Callable[[str], dict[str, Any]]] = None, children: tuple = (),
 +    on_finalize: Optional[Callable[[dict[str, Any], str], None]] = None,
  ) -> dict[str, Any]:
-     """Shared dispatch core for single (``goals is None``) and batch units. Capacity check +
-     record insert happen under ONE lock hold so concurrent dispatches can't both pass the check
-@@ -840,7 +841,8 @@ def _dispatch_admitted(
-         "_context": contextvars.copy_context(),
+     """The in-memory record of one single (``goals is None``) or batch unit. ``never_started(why)``: the result of a
+     unit that was handed out but whose worker was cancelled before its runner ran; it releases what the runner would
+@@ -1236,6 +1237,7 @@ def _dispatch_record(
          # Stale-monitor bookkeeping (see _stale_monitor_loop).
          "_progress_token": None, "_progress_ts": dispatched_at, "_interrupted_at": None,
--        "_home": hermes_home_key(get_hermes_home())}  # the profile that dispatched it (``active_count(home=...)``)
-+        "_home": hermes_home_key(get_hermes_home()),  # the profile that dispatched it (``active_count(home=...)``)
-+        "_on_finalize": on_finalize}
-     with _records_lock:
-         if any((field, record[field]) in _refused_by for field in _FENCED_FIELDS):
-             return {"status": "rejected", "error": "This session was closed (exit or /new): no new background work."}
-@@ -945,12 +947,14 @@ def dispatch_async_delegation_batch(
-     progress_fn: Optional[Callable[[], tuple]] = None, slot_key: Optional[str] = None,
-     task_indexes: Optional[list[int]] = None,
+         "_never_started": never_started, "_children": tuple(children),
++        "_on_finalize": on_finalize,
+         "_home": hermes_home_key(get_hermes_home())}  # the profile that dispatched it (``active_count(home=...)``)
+ 
+ 
+@@ -1373,6 +1375,7 @@ def dispatch_async_delegation_batch(
      task_transcripts: Optional[dict[str, str]] = None,
+     never_started: Optional[Callable[[str], dict[str, Any]]] = None,
+     registration: Optional[Callable] = None, children: tuple = (),
 +    on_finalize: Optional[Callable[[dict[str, Any], str], None]] = None,
  ) -> dict[str, Any]:
      """Dispatch a fan-out unit (a whole batch, or one ``group`` of a delegate_task call) as ONE
      background unit: ``runner`` runs its tasks and returns the combined ``{"results": [...],
-     "total_duration_seconds": N}`` dict. The unit occupies ONE async slot — or joins the slot named
+@@ -1380,13 +1383,14 @@ def dispatch_async_delegation_batch(
      by ``slot_key`` (in-unit parallelism is bounded separately) — and produces a SINGLE completion
--    event carrying per-task ``results``."""
-+    event carrying per-task ``results``. ``on_finalize(result, status)`` observes the
-+    winning terminal result, including forced stalls, outside the registry lock."""
+     event carrying per-task ``results``. ``registration`` is the per-unit hand-off seam: the ``submit`` of an
+     open ``registered_batch`` that already recorded this unit. With it only ``delegation_id`` and ``runner`` are
+-    used and every other argument is ignored; without it the unit registers on its own."""
++    used and every other argument is ignored; without it the unit registers on its own. ``on_finalize(result,
++    status)`` observes the winning terminal result, including forced stalls, outside the registry lock."""
      delegation_id = delegation_id or _new_delegation_id()
-     # ``goals`` is the whole call (result task_index indexes it); the unit's own goals label the record.
-     unit_goals = [goals[i] for i in task_indexes] if task_indexes is not None else list(goals)
-@@ -962,7 +966,7 @@ def dispatch_async_delegation_batch(
-         parent_session_id=parent_session_id, runner=runner,
-         origin_ui_session_id=origin_ui_session_id, origin_session_id=origin_session_id,
-         interrupt_fn=interrupt_fn, max_async_children=max_async_children, progress_fn=progress_fn, slot_key=slot_key,
--        task_indexes=task_indexes, task_transcripts=task_transcripts,
-+        task_indexes=task_indexes, task_transcripts=task_transcripts, on_finalize=on_finalize,
-         capacity_error=(
-             f"Async delegation capacity reached ({max_async_children} running). Wait for one to finish "
-             "(its result will re-enter the chat), or raise delegation.max_concurrent_children in "
-@@ -1001,12 +1005,20 @@ def _finalize(delegation_id: str, result: Any, status: str) -> None:
+     if registration is not None:
+         return registration(delegation_id, runner)
+     unit = dict(delegation_id=delegation_id, model=model, interrupt_fn=interrupt_fn, progress_fn=progress_fn,
+                 task_indexes=task_indexes, call_task_indexes=call_task_indexes, task_transcripts=task_transcripts,
+-                never_started=never_started, children=children)
++                never_started=never_started, children=children, on_finalize=on_finalize)
+     with registered_batch(
+         [unit], goals=goals, context=context, toolsets=toolsets, role=role, session_key=session_key,
+         parent_session_id=parent_session_id, origin_ui_session_id=origin_ui_session_id, origin_session_id=origin_session_id,
+@@ -1448,12 +1452,20 @@ def _finalize(delegation_id: str, result: Any, status: str) -> bool:
          record["completed_at"] = time.time()
          record["interrupt_fn"] = None  # drop the closure; child is done
          record["progress_fn"] = None  # stop stale-monitor sampling
@@ -263,22 +281,22 @@ index 6f7f05ca9e..2982e8d547 100644
          if delegation_id in _records:
              _records[delegation_id]["status"] = status
 diff --git a/agent/subagents/batch.py b/agent/subagents/batch.py
-index c2808f2c15..74d671ad01 100644
+index 6a22898ca0..1db2513dd1 100644
 --- a/agent/subagents/batch.py
 +++ b/agent/subagents/batch.py
-@@ -21,7 +21,9 @@ from agent.subagents.config import _get_max_async_children
- from agent.subagents.progress import (
-     SUBAGENT_FAILURE_STATUSES, _print_completion_line, _quiet, describe_subagent_failure, format_batch_tag,
+@@ -27,7 +27,9 @@ from agent.subagents.progress import (
+     SUBAGENT_FAILURE_STATUSES, _print_completion_line, _quiet, _safe_progress, describe_subagent_failure,
+     format_batch_tag,
  )
--from agent.subagents.registry import _capture_gateway_steer_authority
+-from agent.subagents.registry import _capture_gateway_steer_authority, _forget_queued_subagent
 +from agent.subagents.registry import (
-+    _active_subagents, _active_subagents_lock, _capture_gateway_steer_authority,
++    _active_subagents, _active_subagents_lock, _capture_gateway_steer_authority, _forget_queued_subagent,
 +)
  from agent.subagents.results import _finalize_child_results
  
  logger = logging.getLogger("agent.subagents.spawn")  # log-record parity with the origin module
-@@ -448,6 +450,47 @@ def _dispatch_unit(unit: _Batch, unit_id: Optional[str], slot_key: Optional[str]
-     from agent.subagents.background import dispatch_async_delegation_batch
+@@ -508,6 +510,47 @@ def _units_of(batch: _Batch) -> list[_Batch]:
+ def _unit_fields(unit: _Batch, unit_id: Optional[str], call_task_indexes: Optional[list[int]] = None) -> dict:
      child_agents = [c for (_, _, c) in unit.children]
  
 +    def _on_finalize(result, status):
@@ -325,20 +343,20 @@ index c2808f2c15..74d671ad01 100644
      def _interrupt():
          for c in child_agents:
              _signal_child_stop(c, "Async delegation cancelled")
-@@ -466,7 +509,7 @@ def _dispatch_unit(unit: _Batch, unit_id: Optional[str], slot_key: Optional[str]
-         task_transcripts={str(i): str(unit.live_writers[i].path) for i, _, _ in unit.children
+@@ -525,7 +568,7 @@ def _unit_fields(unit: _Batch, unit_id: Optional[str], call_task_indexes: Option
                            if i < len(unit.live_writers) and unit.live_writers[i] is not None
                            and unit.live_writers[i].path is not None},
--        progress_fn=lambda: _batch_progress_token(child_agents), **routing,
-+        progress_fn=lambda: _batch_progress_token(child_agents), on_finalize=_on_finalize, **routing,
+         progress_fn=lambda: _batch_progress_token([(i, c) for (i, _, c) in unit.children]),
+-        children=tuple(child_agents),
++        children=tuple(child_agents), on_finalize=_on_finalize,
      )
  
- def _restore_parent_cancellation(unit: _Batch) -> None:
+ 
 diff --git a/agent/subagents/progress.py b/agent/subagents/progress.py
-index 42de38d5a9..27a7422448 100644
+index e488a78c78..d8c610cf80 100644
 --- a/agent/subagents/progress.py
 +++ b/agent/subagents/progress.py
-@@ -339,6 +339,9 @@ class _ChildProgressRelay:
+@@ -359,6 +359,9 @@ class _ChildProgressRelay:
          self.batch: list[str] = []
          self.parent_scope: Any = None  # owning parent agent; set by _build_child_progress_callback
          self.tool_count = 0  # per-subagent running counter
@@ -348,7 +366,7 @@ index 42de38d5a9..27a7422448 100644
  
      def _prefix(self) -> str:
          # The batch tag is resolved lazily from session_ref: the relay is built
-@@ -360,6 +363,8 @@ class _ChildProgressRelay:
+@@ -380,6 +383,8 @@ class _ChildProgressRelay:
              if self.session_ref.get(src):
                  kw[dst] = str(self.session_ref[src])
          kw["tool_count"] = self.tool_count
@@ -357,7 +375,7 @@ index 42de38d5a9..27a7422448 100644
          return kw
  
      def _relay(self, event_type: str, tool_name: str | None = None, preview: str | None = None, args=None, **kwargs):
-@@ -452,7 +457,15 @@ class _ChildProgressRelay:
+@@ -469,7 +474,15 @@ class _ChildProgressRelay:
          key = _normalize_event(event_type)
          method = None if key is None else _EVENT_HANDLERS.get(key, "_on_tool_started")
          if method is not None:
@@ -374,7 +392,7 @@ index 42de38d5a9..27a7422448 100644
  
  def _build_child_progress_callback(
      task_index: int, goal: str, parent_agent, task_count: int = 1, *, subagent_id: Optional[str] = None,
-@@ -472,4 +485,8 @@ def _build_child_progress_callback(
+@@ -489,6 +502,10 @@ def _build_child_progress_callback(
          task_index, goal, spinner, parent_cb, task_count, subagent_id, parent_id, depth, model, toolsets, session_ref,
      )
      relay.parent_scope = parent_agent
@@ -383,11 +401,13 @@ index 42de38d5a9..27a7422448 100644
 +        from tools.context import current_tool_call_id
 +        relay.parent_tool_call_id = current_tool_call_id() or None
      return relay
+ 
+ 
 diff --git a/gateway/local_viewer_events.py b/gateway/local_viewer_events.py
-index a5602e44d8..e3180a6ba8 100644
+index 6d38dc5e60..a08efd5e92 100644
 --- a/gateway/local_viewer_events.py
 +++ b/gateway/local_viewer_events.py
-@@ -132,8 +132,11 @@ def publish_progress(turn, event_type, name, preview, kwargs) -> None:
+@@ -140,8 +140,11 @@ def publish_progress(turn, event_type, name, preview, kwargs) -> None:
          if event_type == "subagent.text":
              return
          from tui_gateway.tool_progress import _subagent_payload
@@ -399,14 +419,14 @@ index a5602e44d8..e3180a6ba8 100644
 +            payload["parent_tool_call_id"] = str(kwargs["parent_tool_call_id"])
 +        _publish_subagent(turn, event_type, payload)
          return
-     if event_type == "tool.progress":
-         from tools.context import tool_progress_payload
+     if event_type == "tool.output_risk":
+         from tui_gateway.tool_progress import _output_risk_payload
 diff --git a/tests/acp_adapter/test_delegation_tools.py b/tests/acp_adapter/test_delegation_tools.py
 new file mode 100644
-index 0000000000..daf9f33f56
+index 0000000000..f5227a6aeb
 --- /dev/null
 +++ b/tests/acp_adapter/test_delegation_tools.py
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,94 @@
 +"""``delegate_task``'s structured arguments and results reach the editor through the gateway viewer."""
 +
 +import json
@@ -415,7 +435,6 @@ index 0000000000..daf9f33f56
 +import pytest
 +
 +from acp_adapter.gateway_server import GatewayACPAgent
-+from acp_adapter.server import HermesACPAgent
 +from acp_adapter.tools import build_tool_complete, build_tool_start
 +
 +
@@ -473,8 +492,7 @@ index 0000000000..daf9f33f56
 +
 +@pytest.mark.asyncio
 +async def test_hermes_acp_viewer_projects_the_gateway_frames_with_structured_payloads():
-+    agent = HermesACPAgent()  # what `hermes acp` builds
-+    assert type(agent) is GatewayACPAgent
++    agent = GatewayACPAgent()  # what `hermes acp` builds
 +    agent._conn = AsyncMock()
 +    arguments = {"goal": "Watch CI", "background": True}
 +    result = {"status": "dispatched", "mode": "background", "delegation_id": "batch", "subagent_ids": ["child"]}
@@ -485,18 +503,36 @@ index 0000000000..daf9f33f56
 +    start, complete = [call.kwargs["update"] for call in agent._conn.session_update.await_args_list]
 +    assert start.raw_input == arguments
 +    assert complete.status == "completed" and complete.raw_output == result
++
++
++@pytest.mark.parametrize(("tool_name", "result"), [
++    ("web_search", {"success": True, "data": {"web": [
++        {"title": f"Page {i}", "url": f"https://example.com/{i}", "description": "d" * 2000} for i in range(5)]}}),
++    ("search_files", {"total_count": 30, "matches": [
++        {"path": f"src/{i}.py", "line": i + 1, "content": "needle"} for i in range(30)]}),
++    ("mcp__tracker__get_issue", {"result": "x" * 2000}),
++])
++def test_results_the_readable_text_cuts_short_arrive_whole(tool_name, result):
++    update = build_tool_complete("tc-1", tool_name, json.dumps(result))
++    assert update.raw_output == result
++    assert update.content  # Keep the stock human-readable rendering.
++
++
++def test_a_result_that_is_not_json_is_unchanged():
++    assert build_tool_complete("tc-1", "mcp__tracker__ping", "pong").raw_output == "pong"
++    assert build_tool_complete("tc-1", "web_search", "Search is unavailable").raw_output is None
 diff --git a/tests/acp_adapter/test_gateway_delegation_progress.py b/tests/acp_adapter/test_gateway_delegation_progress.py
 new file mode 100644
-index 0000000000..c70c402144
+index 0000000000..cdfc8cb1b8
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_delegation_progress.py
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,546 @@
 +"""Subagent progress reaches an editor through ``hermes acp``, which is a viewer of the gateway daemon.
 +
 +The owner publishes each child's ``subagent.*`` frame (``gateway/local_viewer_events.py``); the viewer projects it
 +onto the parent ``delegate_task`` call. These tests run the owner's real publish path (child relay, turn callback,
-+event stream, the descendant gate for background children) into the viewer ``HermesACPAgent()`` builds, with no
-+session manager, which is what ``hermes acp`` runs.
++event stream, the descendant gate for background children) into the ``GatewayACPAgent()`` viewer that
++``hermes acp`` runs.
 +"""
 +import asyncio
 +import json
@@ -512,9 +548,8 @@ index 0000000000..c70c402144
 +from acp.schema import ToolCallProgress, ToolCallStart
 +
 +from acp_adapter.gateway_server import GatewayACPAgent
-+from acp_adapter.server import HermesACPAgent
 +from agent.subagents import background as ad
-+from agent.subagents.batch import _dispatch_unit
++from agent.subagents.batch import _Batch, _run_registered_unit, _unit_fields
 +from agent.subagents.progress import _build_child_progress_callback
 +from agent.subagents.registry import _register_subagent, _unregister_subagent
 +from agent.tool_executor import _dispatch_authorized_once, _ManagedToolResult, _ToolCallRef
@@ -522,7 +557,7 @@ index 0000000000..c70c402144
 +from gateway.run_turn_runner import TurnRunner
 +from gateway.session_authority import SessionAuthority
 +from gateway.session_events import SessionEvents
-+from tools.process_registry import process_registry
++from terminal_backends.process_registry import process_registry
 +
 +SID = "s"
 +
@@ -599,8 +634,7 @@ index 0000000000..c70c402144
 +@asynccontextmanager
 +async def editor_session():
 +    """``hermes acp``'s agent attached to a session, its event pump running, and the owner publishing to it."""
-+    agent = HermesACPAgent()  # acp_adapter/entry.py: no session manager, so the gateway viewer
-+    assert type(agent) is GatewayACPAgent
++    agent = GatewayACPAgent()  # what acp_adapter/entry.py builds
 +    updates = []
 +
 +    async def session_update(session_id, update, **kwargs):
@@ -793,10 +827,15 @@ index 0000000000..c70c402144
 +        tasks = [{"goal": goal} for goal in goals]
 +        for index, task in enumerate(tasks):
 +            children.append(owner.child(index, task["goal"], delegation_id=delegation_id))
-+        unit = SimpleNamespace(
-+            children=[(i, tasks[i], c) for i, c in enumerate(children)], task_list=tasks, context=None,
-+            top_role="leaf", creds={"model": "test/parent"}, live_writers=[])
-+        return json.dumps(_dispatch_unit(unit, delegation_id, None, {"session_key": ""}))
++        unit = _Batch(
++            task_list=tasks, children=[(i, tasks[i], c) for i, c in enumerate(children)], parent_agent=owner.parent,
++            creds={"model": "test/parent"}, context=None, top_role="leaf", max_children=len(tasks), live_deleg_id=None,
++            live_writers=[], live_paths=[], origin_wake_sid="", origin_ui_session_id="", origin_owner_transport=None,
++            origin_owner_session_record=None, origin_session_history_delivery=False, overall_start=0.0,
++            unit_id=delegation_id)
++        return json.dumps(ad.dispatch_async_delegation_batch(
++            goals=list(goals), context=None, toolsets=None, role="leaf", session_key="",
++            runner=lambda: _run_registered_unit(unit), **_unit_fields(unit, delegation_id)))
 +
 +    args = delegate_args(*goals)
 +    result = run_as_tool_call(owner, "call_1", args, dispatch)
@@ -858,6 +897,21 @@ index 0000000000..c70c402144
 +    crashed = [p for _, _, p in progress(updates) if p["task_index"] == 1][-1]
 +    assert "runner died" in crashed["summary"]
 +    assert process_registry.completion_queue.get(timeout=5)["status"] == "error"
++
++
++@pytest.mark.asyncio
++async def test_unit_that_never_starts_settles_each_queued_child_once(registry):
++    async with editor_session() as (agent, owner, updates, settle):
++        children = dispatch_background(owner, ["Watch CI", "Run lint"], "deleg_queued")
++        for child in children:  # listed as queued from the dispatch on, as ``_register_queued`` does
++            _register_subagent({**child.record, "status": "queued"})
++        registry.jobs[0][1].cancel()  # its executor drops the unit before a worker takes it
++        await settle()
++
++    terminals = [(call, p["task_index"], p["status"]) for call, _, p in progress(updates)
++                 if p["event"] == "subagent.complete"]
++    assert terminals == [("call_1", 0, "interrupted"), ("call_1", 1, "interrupted")]
++    assert process_registry.completion_queue.get(timeout=5)["delegation_id"] == "deleg_queued"
 +
 +
 +@pytest.mark.asyncio
@@ -991,8 +1045,50 @@ index 0000000000..c70c402144
 +    # A restarted call forgets the previous call's children rather than inheriting them.
 +    tracker.start(SID, "call_299")
 +    assert (SID, "sa-299") not in tracker.owners
++
++
++def test_eviction_keeps_a_call_whose_background_child_is_still_running():
++    from acp_adapter.gateway_delegation import DelegationProgress
++    tracker = DelegationProgress()
++    tracker.start(SID, "call_live")
++    tracker.update(SID, "subagent.start", {"parent_tool_call_id": "call_live", "subagent_id": "sa-live", "task_index": 0})
++    for index in range(300):
++        tracker.start(SID, f"call_{index}")
++        for event in ("subagent.start", "subagent.complete"):
++            tracker.update(SID, event, {"parent_tool_call_id": f"call_{index}", "subagent_id": f"sa-{index}", "task_index": 0})
++    assert len(tracker.parents) == 256 and (SID, "call_live") in tracker.parents
++    # Approval attribution reads this index.
++    assert tracker.owners[(SID, "sa-live")] == (SID, "call_live")
++    assert tracker.update(SID, "subagent.complete", {
++        "parent_tool_call_id": "call_live", "subagent_id": "sa-live", "task_index": 0}) is not None
++
++
++def test_a_child_past_the_cap_is_never_owned():
++    from acp_adapter.gateway_delegation import DelegationProgress
++    tracker = DelegationProgress()
++    tracker.start(SID, "call_1")
++    for index in range(130):
++        tracker.update(SID, "subagent.start", {"parent_tool_call_id": "call_1", "subagent_id": f"sa-{index}", "task_index": index})
++    assert (SID, "sa-128") not in tracker.owners and (SID, "sa-129") not in tracker.owners
++    assert len(tracker.parents[(SID, "call_1")]["ids"]) == 128
++    assert tracker.update(SID, "subagent.progress", {
++        "parent_tool_call_id": "call_1", "subagent_id": "sa-0", "task_index": 0}) is not None
+diff --git a/tests/acp_adapter/test_tools.py b/tests/acp_adapter/test_tools.py
+index 721e36a812..b631117bb4 100644
+--- a/tests/acp_adapter/test_tools.py
++++ b/tests/acp_adapter/test_tools.py
+@@ -144,7 +144,8 @@ class TestBuildToolComplete:
+         assert "README.md:3" in text
+         assert "TODO: fix this" in text
+         assert "Results truncated" in text
+-        assert result.raw_output is None
++        # The text can cut matches short, so the whole result travels beside it.
++        assert [match["line"] for match in result.raw_output["matches"]] == [3, 9]
+ 
+ 
+     def test_delegate_result_renders_each_typed_missed_steer_once_beside_summary_and_error(self):
 diff --git a/tests/gateway/test_local_viewer_events_turn.py b/tests/gateway/test_local_viewer_events_turn.py
-index e25caa6e9f..351b4599c4 100644
+index eba3a2671b..948f349486 100644
 --- a/tests/gateway/test_local_viewer_events_turn.py
 +++ b/tests/gateway/test_local_viewer_events_turn.py
 @@ -395,10 +395,14 @@ def test_progress_publishes_subagent_lifecycle_events_for_local_viewers():
@@ -1033,10 +1129,10 @@ index e25caa6e9f..351b4599c4 100644
          _unregister_subagent('sa-0-abc12345')
      replay = live.event_stream.since(live.event_stream.epoch, 0)['events']
 diff --git a/tools/context.py b/tools/context.py
-index 0c2fc23f31..85ca7d3a30 100644
+index 98cc3e42a4..495422a4f2 100644
 --- a/tools/context.py
 +++ b/tools/context.py
-@@ -468,6 +468,7 @@ _MIN_INTERVAL_S = 0.5
+@@ -634,6 +634,7 @@ _MIN_INTERVAL_S = 0.5
  
  ProgressReporter = Callable[[float, Optional[float], Optional[str]], None]
  _current: contextvars.ContextVar[Optional[ProgressReporter]] = contextvars.ContextVar("tool_progress_reporter", default=None)
@@ -1044,8 +1140,8 @@ index 0c2fc23f31..85ca7d3a30 100644
  
  
  def _reporter(callback, tool_name: str, tool_call_id: str) -> ProgressReporter:
-@@ -494,9 +495,11 @@ def _reporter(callback, tool_name: str, tool_call_id: str) -> ProgressReporter:
- def bound_tool_progress(callback, tool_name: str, tool_call_id: str) -> Iterator[None]:
+@@ -660,9 +661,11 @@ def _reporter(callback, tool_name: str, tool_call_id: str) -> ProgressReporter:
+ def bound_tool_progress(callback, tool_name: str, tool_call_id: str) -> Generator[None, None, None]:
      """Bind this call's relay for the block (no-op when the agent has no progress callback)."""
      token = _current.set(_reporter(callback, tool_name, tool_call_id or "") if callback else None)
 +    id_token = _call_id.set(tool_call_id or "")
@@ -1056,7 +1152,7 @@ index 0c2fc23f31..85ca7d3a30 100644
          _current.reset(token)
  
  
-@@ -505,6 +508,11 @@ def current_tool_progress() -> Optional[ProgressReporter]:
+@@ -671,6 +674,11 @@ def current_tool_progress() -> Optional[ProgressReporter]:
      return _current.get()
  
  

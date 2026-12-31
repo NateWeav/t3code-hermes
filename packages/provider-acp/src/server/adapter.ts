@@ -9281,7 +9281,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               type: "command_output.delta",
               driver,
               threadId: context.input.threadId,
-              itemId: providerTurnItemId(`${context.nativeThreadId}:tool:${update.toolCallId}`),
+              itemId: providerTurnItemId(`${context.nativeTurnId}:tool:${update.toolCallId}`),
               chunk: output.data,
             });
           }

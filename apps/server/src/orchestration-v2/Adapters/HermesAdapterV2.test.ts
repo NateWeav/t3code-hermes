@@ -1154,6 +1154,43 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 
+  it.effect("streams a running command's output to that command's own row", () =>
+    Effect.gen(function* () {
+      const toolCallId = "tc-live-output";
+      const { events } = yield* runMockTurn({
+        name: "live-command-output",
+        mockEnvironment: {},
+        promptUpdates: [
+          {
+            sessionUpdate: "tool_call",
+            toolCallId,
+            title: "terminal: make",
+            kind: "execute",
+            status: "in_progress",
+            rawInput: { command: "make" },
+          },
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId,
+            _meta: { terminal_output: { terminal_id: toolCallId, data: "building\n" } },
+          },
+          { sessionUpdate: "tool_call_update", toolCallId, status: "completed" },
+        ],
+      });
+      const row = events.find(
+        (event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
+      );
+      if (row?.type !== "turn_item.updated") throw new Error("no command row");
+      assert.deepEqual(
+        events.flatMap((event) =>
+          event.type === "command_output.delta" ? [[event.itemId, event.chunk]] : [],
+        ),
+        [[row.turnItem.id, "building\n"]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("nests a grandchild a background child launches after the turn settled", () =>
     Effect.gen(function* () {
       const toolCallId = "toolu_delegate_nested_after_turn";

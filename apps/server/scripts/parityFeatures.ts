@@ -30,6 +30,7 @@ import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsag
 import * as MuseUsageHome from "@t3tools/provider-muse/server/MuseUsageHome";
 import * as OpenCodeRuntime from "@t3tools/provider-opencode/server/OpenCodeRuntime";
 import * as OpenCodeServerLedger from "@t3tools/provider-opencode/server/OpenCodeServerLedger";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
@@ -166,6 +167,8 @@ const layerSandbox = (sandbox: { readonly home: string; readonly mockAgent: stri
         Layer.mock(BackgroundPolicy.BackgroundPolicy)({
           shouldRunScopeWork: () => Effect.succeed(false),
         }),
+        // Hermes offers its terminal sign-in only where the server can open a terminal.
+        Layer.mock(PtyAdapter.PtyAdapter)({}),
         Layer.succeed(HttpClient.HttpClient)(
           HttpClient.make(() => Effect.die("The parity sandbox has no network.")),
         ),

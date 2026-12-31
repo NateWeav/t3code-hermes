@@ -133,7 +133,13 @@ const repositoryPath = (input: string): Effect.Effect<string, CheckoutReadError>
     : Effect.succeed(path);
 };
 
-const clip = (lines: ReadonlyArray<string>, maxLines: number, more: string) => {
+const clip = (
+  lines: ReadonlyArray<string>,
+  maxLines: number,
+  more: string,
+  /** Git's own output was cut, so `lines` is not all of it. */
+  truncated: boolean,
+) => {
   const kept: Array<string> = [];
   let size = 0;
   for (const line of lines.slice(0, maxLines)) {
@@ -142,7 +148,7 @@ const clip = (lines: ReadonlyArray<string>, maxLines: number, more: string) => {
     if (size > MAX_REPLY_CHARS) break;
     kept.push(text);
   }
-  return kept.length < lines.length
+  return truncated || kept.length < lines.length
     ? [...kept, `[Cut short. ${more}]`].join("\n")
     : kept.join("\n");
 };
@@ -218,7 +224,7 @@ const makeHandlers = Effect.fn("CheckoutReader.makeHandlers")(function* (cwd: st
   return CheckoutToolkit.of({
     git_diff: Effect.fn("CheckoutReader.git_diff")(function* ({ from, to, path, summary }) {
       const range = `${yield* commitOf(from)}...${yield* commitOf(to)}`;
-      const { stdout } = yield* git([
+      const { stdout, stdoutTruncated } = yield* git([
         "diff",
         ...DIFF_ARGS,
         ...(summary ? ["--stat=200", "--summary"] : []),
@@ -233,17 +239,20 @@ const makeHandlers = Effect.fn("CheckoutReader.makeHandlers")(function* (cwd: st
             path === undefined
               ? "Pass path to read one file or folder."
               : "Use read_file for the rest.",
+            stdoutTruncated,
           );
     }),
     git_log: Effect.fn("CheckoutReader.git_log")(function* ({ from, to }) {
-      const { stdout } = yield* git([
+      const { stdout, stdoutTruncated } = yield* git([
         "log",
         `--max-count=${MAX_COMMITS}`,
         "--no-color",
         "--format=%h %s%n%w(0,4,4)%b",
         `${yield* commitOf(from)}..${yield* commitOf(to)}`,
       ]);
-      return stdout === "" ? "No commits." : clip(linesOf(stdout), Infinity, "Use a later from.");
+      return stdout === ""
+        ? "No commits."
+        : clip(linesOf(stdout), Infinity, "Use a later from.", stdoutTruncated);
     }),
     read_file: Effect.fn("CheckoutReader.read_file")(function* (input) {
       const path = yield* repositoryPath(input.path);
@@ -258,17 +267,25 @@ const makeHandlers = Effect.fn("CheckoutReader.makeHandlers")(function* (cwd: st
       if (mode === "040000") return yield* refuse(`${path} is a folder. Use list_files.`);
       const blob = yield* git(["cat-file", "blob", sha], MAX_BLOB_BYTES);
       if (blob.stdout.includes("\0")) return `${path} is a binary file.`;
-      const lines = linesOf(blob.stdout);
+      // The last line of a cut file may be half a line.
+      const lines = linesOf(blob.stdout).slice(0, blob.stdoutTruncated ? -1 : undefined);
       const start = Math.max(1, input.start ?? 1);
-      const wanted = lines
-        .slice(start - 1, Math.max(start, input.end ?? lines.length))
-        .map((line, index) => `${start + index}\t${line}`);
+      const end = Math.max(start, input.end ?? lines.length);
+      const wanted = lines.slice(start - 1, end).map((line, index) => `${start + index}\t${line}`);
+      const length = blob.stdoutTruncated
+        ? `Only the first 4 MiB of ${path}, ${lines.length} lines, can be read. Use search to find text after that.`
+        : `${path} has ${lines.length} lines.`;
       return wanted.length === 0
-        ? `${path} has ${lines.length} lines.`
-        : clip(wanted, Infinity, `The file has ${lines.length} lines. Pass start and end.`);
+        ? length
+        : clip(
+            wanted,
+            Infinity,
+            `${length} Pass start and end.`,
+            blob.stdoutTruncated && end >= lines.length,
+          );
     }),
     search: Effect.fn("CheckoutReader.search")(function* ({ text, regex, path }) {
-      const { stdout } = yield* git([
+      const { stdout, stdoutTruncated } = yield* git([
         "grep",
         "-n",
         "-I",
@@ -286,11 +303,11 @@ const makeHandlers = Effect.fn("CheckoutReader.makeHandlers")(function* (cwd: st
       const matches = linesOf(stdout).map((line) => line.slice(head.length + 1));
       return matches.length === 0
         ? "No matches."
-        : clip(matches, MAX_MATCHES, "Narrow the text or pass path.");
+        : clip(matches, MAX_MATCHES, "Narrow the text or pass path.", stdoutTruncated);
     }),
     list_files: Effect.fn("CheckoutReader.list_files")(function* ({ path }) {
       const scope = yield* pathArgs(path);
-      const { stdout } = yield* git([
+      const { stdout, stdoutTruncated } = yield* git([
         "ls-tree",
         "-r",
         "-z",
@@ -300,7 +317,9 @@ const makeHandlers = Effect.fn("CheckoutReader.makeHandlers")(function* (cwd: st
         ...scope,
       ]);
       const files = stdout.split("\0").filter((file) => file !== "");
-      return files.length === 0 ? "No files." : clip(files, MAX_FILES, "Pass a folder as path.");
+      return files.length === 0
+        ? "No files."
+        : clip(files, MAX_FILES, "Pass a folder as path.", stdoutTruncated);
     }),
   });
 });

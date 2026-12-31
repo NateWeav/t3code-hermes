@@ -48,7 +48,7 @@ import {
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import * as ServerSettings from "../serverSettings.ts";
-import { resolveEnabledHermesInstance, resolveHermesHome } from "./hermesCronState.ts";
+import { canonicalHermesHome, resolveEnabledHermesInstance } from "./hermesCronState.ts";
 import {
   describeRestartOutput,
   latestModifiedMs,
@@ -114,6 +114,8 @@ export class HermesPatchService extends Context.Service<
     readonly revert: (
       input: HermesPatchChangeInput,
     ) => Effect.Effect<HermesPatchesSnapshot, HermesPatchError>;
+    /** The instance `list` describes, or null when Hermes is turned off. */
+    readonly defaultInstanceId: Effect.Effect<ProviderInstanceId | null>;
     /** The version of the checkout `executable` runs from, read without starting Hermes. */
     readonly installedVersion: (executable: string) => Effect.Effect<string | null>;
     /**
@@ -291,7 +293,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     return {
       binary: instance.settings.binaryPath || "hermes",
       env,
-      hermesHome: resolveHermesHome(env),
+      hermesHome: yield* provide(canonicalHermesHome(env)),
     };
   });
 
@@ -1161,7 +1163,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
         commandPath: input.executable,
         binary: input.executable,
         env: input.env,
-        hermesHome: resolveHermesHome(input.env),
+        hermesHome: yield* provide(canonicalHermesHome(input.env)),
       };
       const onProgress = input.onProgress ?? (() => Effect.void);
       let restart: Fiber.Fiber<void> | null = null;
@@ -1363,6 +1365,10 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
     revert: Effect.fn("HermesPatchService.revert")(function* (input) {
       return yield* change(input, "reverse");
     }),
+    defaultInstanceId: settingsService.getSettings.pipe(
+      Effect.map((settings) => resolveEnabledHermesInstance(settings)?.instanceId ?? null),
+      Effect.orElseSucceed(() => null),
+    ),
     installedVersion,
     updateInstallHoldingLock,
     changes: Stream.fromPubSub(changesPubSub),

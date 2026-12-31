@@ -931,6 +931,7 @@ describe("providerMaintenanceRunner", () => {
           undefined,
           undefined,
           {
+            defaultInstanceId: Effect.succeed(hermesId),
             updateInstallHoldingLock: () =>
               Effect.sync(() => {
                 log.push("updated");

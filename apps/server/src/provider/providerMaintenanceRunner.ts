@@ -1096,15 +1096,10 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
   const updateHermes = Effect.fn("ProviderMaintenanceRunner.updateHermes")(function* (
     input?: Parameters<ProviderMaintenanceRunnerShape["updateHermes"]>[0],
   ) {
-    const instances = (yield* providerRegistry.getProviders).filter(
-      (provider) => provider.driver === HERMES_DRIVER && provider.enabled,
-    );
-    // The instance the Patches tab shows (`resolveEnabledHermesInstance`).
-    const defaultId = defaultInstanceIdForDriver(HERMES_DRIVER);
-    const instanceId =
-      input?.instanceId ??
-      (instances.find((instance) => instance.instanceId === defaultId) ?? instances[0])?.instanceId;
-    if (instanceId === undefined) {
+    // Not from provider snapshots: an instance whose secret is locked reads as disabled there, and
+    // the next one can be another account's Hermes.
+    const instanceId = input?.instanceId ?? (yield* hermesPatches.defaultInstanceId);
+    if (instanceId === null) {
       return yield* new HermesPatchError({
         reason: "unavailable",
         detail: "Hermes is turned off in T3 Code.",

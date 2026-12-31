@@ -15,7 +15,7 @@ export const HERMES_BACKGROUND_SUBAGENT_LIFECYCLE_LAUNCH_PROMPT = [
 ].join("\n");
 
 export const HERMES_BACKGROUND_SUBAGENT_LIFECYCLE_STOP_PROMPT =
-  'Stop Agent B now with the delegate_task tool (action "stop" and its subagent_id from the launch result). Then reply with exactly: B_STOPPED';
+  'Stop Agent B now with the delegate_task tool (action "stop" and its subagent_id from the launch result). Then reply with exactly: B_STOPPED. If a later turn is started by Agent B\'s stop notification, reply with exactly: STOP_WAKE_ACK and stop.';
 
 export const HERMES_BACKGROUND_SUBAGENT_LIFECYCLE_RESUME_PROMPT = [
   'Use the delegate_task tool with action "continue" and background set to true to send Agent A (its subagent_id from the launch result) this message: Reply with exactly: A_SECOND',

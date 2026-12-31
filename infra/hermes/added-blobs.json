@@ -65,7 +65,8 @@
     "61379133f2",
     "627f697244",
     "a1034e836d",
-    "efc233455c"
+    "efc233455c",
+    "f26345cc53"
   ],
   "tests/acp_adapter/test_gateway_editor_http_mcp.py": ["8d5b7cd014", "ec11171c62"],
   "tests/acp_adapter/test_gateway_launch_yolo_resume.py": [

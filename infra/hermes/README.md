@@ -260,7 +260,10 @@ after upstream removed that argument (`01d014afb4`). Its `bf905263d8` version (`
 change beside the longer wait upstream gave the calls that start an editor's MCP servers (`851f129ddd`,
 `b7febd05e6`). Its `92c0b28d45` version (`main`, 2026-12-29) also registers `background` with Hermes's
 argument check: earlier versions honour the parameter but have the result tell the model it is "not a
-parameter of delegate_task and was probably ignored". The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+parameter of delegate_task and was probably ignored". Its `355036fdea` version (`main`, 2026-12-31) is the same
+change after upstream moved the check that a toolset list leaves a subagent some tool into `_cap_gives_tools`
+(`cf37294273`), which also judges a plugin's list. It also lets a nested subagent continue a child it launched:
+earlier versions check `action="continue"` against the profile's depth only, and refuse it. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.
@@ -593,7 +596,9 @@ becomes after a text answer carries its id, and a refused steer gets none. Upstr
 `test_steer_leftover_identity.py` steers between turns by hand, so it now opens intake first. Its
 `000940c75f` version (`main`, 2026-12-25) drops the classic CLI change and its test, since upstream now queues a
 refused `/steer` as the next message itself (`d3a41c3c07`). Its `c7c285646a` version (`main`, 2026-12-29) is
-the same change after upstream advertised `embeddedContext` for editor selections (`fd23fb6110`).
+the same change after upstream advertised `embeddedContext` for editor selections (`fd23fb6110`). Its
+`355036fdea` version (`main`, 2026-12-31) refuses in `_buffer_steer`, where upstream now queues both a steer
+and a redirect sent while a tool runs (`6882f67825`), so a redirect after intake closed is still refused.
 Restart the Hermes gateway
 after applying it: the gateway runs the turns that read steers. The patch's
 `tests/acp_adapter/test_gateway_active_steer.py`
@@ -858,7 +863,9 @@ now records such a match as unconfirmed so it is never saved as the endpoint's w
 `6c0c00d8fa` version (`main`, 2026-12-10) is the same change beside upstream's relocated llama.cpp
 `/props` probe (`63d0b2bfe1`). Its `7243d96d4d` version (`main`, 2026-12-18) is the same change
 after upstream moved `parse_context_limit_from_error` to `agent/model_metadata_cache.py`
-(`e5e153dfe6`). Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
+(`e5e153dfe6`). Its `355036fdea` version (`main`, 2026-12-31) is the same change beside the flag upstream now
+keeps for whether the last resolution was unconfirmed (`f0d90ab381`), which a reused window sets as a fresh
+one does. Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
 as for `acp-delegation-progress`.
 
 ## `acp-background-processes`

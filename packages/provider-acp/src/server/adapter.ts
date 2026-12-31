@@ -694,6 +694,8 @@ export interface AcpAdapterFlavor {
    */
   readonly approvalBypass?: {
     readonly launchedFor: (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) => boolean;
+    /** Names where the agent keeps its sessions. Instances can share a store, or be moved to another. */
+    readonly sessionStore: string;
     /**
      * Whether a session this process reopens takes the process's bypass instead of keeping its own.
      * Undefined when that cannot be told, so the session may hold either.
@@ -3719,25 +3721,70 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }),
           );
         });
-        const bypassMarkers = `${host.paths.stateDir}/acp/approval-bypass`;
-        const bypassMarker = (sessionId: string) => {
-          const key = JSON.stringify([driver, options.instanceId, sessionId]);
-          return `${bypassMarkers}/${NodeCrypto.createHash("sha256").update(key).digest("hex")}`;
+        // A session can hold more than its thread's saved record says when T3 stops before saving it.
+        // A marker is on disk before the session gets it, and overrides the record. One for any store
+        // counts, but a reopen clears only its own store's: a copied store repeats session ids.
+        const approvalMarkerName = (...parts: ReadonlyArray<string>) =>
+          NodeCrypto.createHash("sha256")
+            .update(JSON.stringify([driver, ...parts]))
+            .digest("hex");
+        const approvalMarker = (kind: "bypass" | "grants", sessionId: string) => {
+          const root = `${host.paths.stateDir}/acp/approval-${kind}`;
+          const directory = `${root}/${approvalMarkerName(sessionId)}`;
+          const store = flavor.approvalBypass?.sessionStore ?? "";
+          return { root, directory, file: `${directory}/${approvalMarkerName(store)}` };
         };
-        // Reopening can turn the bypass on before the agent replies, and a start cut off there never
-        // saves the thread's record. The marker overrides that record until a reopen clears the bypass.
-        const markPossibleBypass = Effect.fnUntraced(function* (sessionId: string) {
-          const bypass = flavor.approvalBypass;
-          if (bypass === undefined || !bypass.launchedFor(launchPolicy)) return;
-          const marker = bypassMarker(sessionId);
-          if (yield* fileSystem.exists(marker)) return;
-          if ((yield* bypass.followsLaunch(runtime)) === false) return;
-          yield* fileSystem.makeDirectory(bypassMarkers, { recursive: true });
-          const file = yield* fileSystem.open(marker, { flag: "w" });
+        const isApprovalMarked = Effect.fnUntraced(
+          function* (kind: "bypass" | "grants", sessionId: string) {
+            const { root, directory } = approvalMarker(kind, sessionId);
+            if (yield* fileSystem.exists(directory)) {
+              if ((yield* fileSystem.readDirectory(directory)).length > 0) return true;
+            }
+            if (kind === "grants") return false;
+            // The first builds with markers named them by instance, not store, so nothing clears them.
+            const { providerInstances } = yield* host.settings.get;
+            for (const id of new Set([
+              options.instanceId,
+              driver,
+              ...Object.keys(providerInstances),
+            ])) {
+              if (yield* fileSystem.exists(`${root}/${approvalMarkerName(id, sessionId)}`))
+                return true;
+            }
+            return false;
+          },
+          Effect.orElseSucceed(() => true),
+        );
+        const writeApprovalMarker = Effect.fnUntraced(function* (
+          kind: "bypass" | "grants",
+          sessionId: string,
+        ) {
+          const marker = approvalMarker(kind, sessionId);
+          yield* fileSystem.makeDirectory(marker.directory, { recursive: true });
+          const file = yield* fileSystem.open(marker.file, { flag: "w" });
           yield* file.sync;
         }, Effect.scoped);
+        // Reopening can turn the bypass on before the agent replies. Only a reopen that asks clears it
+        // again: the returned effect takes the marker away once that load is done.
+        const markPossibleBypass = Effect.fnUntraced(function* (sessionId: string) {
+          const bypass = flavor.approvalBypass;
+          if (bypass === undefined) return Effect.void;
+          const { file } = approvalMarker("bypass", sessionId);
+          const marked = yield* fileSystem.exists(file).pipe(Effect.orElseSucceed(() => false));
+          if (!bypass.launchedFor(launchPolicy)) {
+            if (!marked) return Effect.void;
+            return Effect.gen(function* () {
+              if ((yield* bypass.followsLaunch(runtime)) !== true) return;
+              yield* fileSystem.remove(file, { force: true }).pipe(Effect.ignore);
+            });
+          }
+          if (!marked && (yield* bypass.followsLaunch(runtime)) !== false) {
+            yield* writeApprovalMarker("bypass", sessionId);
+          }
+          return Effect.void;
+        });
         const beginSessionLoad = Effect.fnUntraced(function* (sessionId: string) {
-          yield* markPossibleBypass(sessionId).pipe(
+          const loaded = yield* markPossibleBypass(sessionId).pipe(
             Effect.mapError(
               (cause) =>
                 new EffectAcpErrors.AcpTransportError({
@@ -3748,6 +3795,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
           replayedInstructions = new Set();
           yield* Ref.set(loadingSessionId, sessionId);
+          return loaded;
         });
         let hashedRuntimeInstructions = { text: "", digest: "" };
         const runtimeInstructionDigest = (text: string) => {
@@ -11093,21 +11141,35 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               // allow_always saves a workspace rule) cannot be answered with
               // it by a stale client or a hand-made respond call.
               const offeredOptions = flavor.approvalOptions?.(params);
-              const decision =
+              let decision =
                 answered === "acceptForSession" &&
                 offeredOptions !== undefined &&
                 !offeredOptions.some((option) => option.decision === "acceptForSession")
                   ? "accept"
                   : answered;
               if (decision === "acceptForSession" && flavor.approvalBypass !== undefined) {
-                const granted = { approvalGrants: true };
                 const { sessionId } = params;
-                nativeApprovals.set(sessionId, { ...nativeApprovals.get(sessionId), ...granted });
-                context.nativeMetadata = { ...context.nativeMetadata, ...granted };
-                // Session info updates rebuild the thread's metadata from this one.
-                yield* Ref.update(nativeMetadataBySessionId, (current) =>
-                  new Map(current).set(sessionId, { ...current.get(sessionId), ...granted }),
+                // The agent keeps the grant even if T3 stops right after answering.
+                const marked = yield* writeApprovalMarker("grants", sessionId).pipe(
+                  Effect.as(true),
+                  Effect.catch((cause) =>
+                    Effect.logWarning(
+                      "Could not record a session approval, so it is sent as a one-time approval.",
+                      { driver, cause },
+                    ).pipe(Effect.as(false)),
+                  ),
                 );
+                if (marked) {
+                  const granted = { approvalGrants: true };
+                  nativeApprovals.set(sessionId, { ...nativeApprovals.get(sessionId), ...granted });
+                  context.nativeMetadata = { ...context.nativeMetadata, ...granted };
+                  // Session info updates rebuild the thread's metadata from this one.
+                  yield* Ref.update(nativeMetadataBySessionId, (current) =>
+                    new Map(current).set(sessionId, { ...current.get(sessionId), ...granted }),
+                  );
+                } else {
+                  decision = "accept";
+                }
               }
               if (decision === "accept" || decision === "acceptForSession") {
                 clientPolicyGrants.recordApproval({
@@ -11372,9 +11434,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         ) {
           const startup = Effect.gen(function* () {
             yield* spawnAcpRuntime(threadId, resumeSessionId);
-            if (resumeSessionId !== undefined) yield* beginSessionLoad(resumeSessionId);
+            const loaded =
+              resumeSessionId === undefined
+                ? Effect.void
+                : yield* beginSessionLoad(resumeSessionId);
             yield* wireAcpRuntimeHandlers(runtime, yield* Ref.get(runtimeCallbackGeneration));
-            return yield* runtime.start();
+            return yield* runtime.start().pipe(Effect.tap(loaded));
           });
           return yield* (flavor.withRuntimeStartup?.(startup) ?? startup).pipe(
             Effect.onError(() => Ref.set(loadingSessionId, null)),
@@ -11616,26 +11681,26 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const bypass = flavor.approvalBypass;
           if (bypass === undefined) return undefined;
           const launched = bypass.launchedFor(launchPolicy);
-          const recorded = nativeApprovals.get(sessionId) ?? {
-            approvalBypass: providerThread.nativeMetadata?.approvalBypass,
-            approvalGrants: providerThread.nativeMetadata?.approvalGrants,
-          };
-          const marked = yield* fileSystem
-            .exists(bypassMarker(sessionId))
+          const recorded = nativeApprovals.get(sessionId) ?? providerThread.nativeMetadata;
+          const active = (yield* Ref.get(activeSessionId)) === sessionId;
+          const storeMarked = yield* fileSystem
+            .exists(approvalMarker("bypass", sessionId).file)
             .pipe(Effect.orElseSucceed(() => true));
-          const previous = marked ? true : recorded.approvalBypass;
+          const previous =
+            storeMarked || (yield* isApprovalMarked("bypass", sessionId))
+              ? true
+              : recorded?.approvalBypass;
           const follows = previous === launched ? true : yield* bypass.followsLaunch(runtime);
+          // Still marked after this process opened it to ask: another turned the bypass on since.
+          const stray = active && !launched && storeMarked;
           const approvals = {
-            ...recorded,
-            approvalBypass: follows === undefined ? true : follows ? launched : previous,
+            approvalGrants: (yield* isApprovalMarked("grants", sessionId))
+              ? true
+              : recorded?.approvalGrants,
+            approvalBypass: stray || follows === undefined ? true : follows ? launched : previous,
           };
           // A fork asks about a source this process may not have reopened, which keeps its own record.
-          if ((yield* Ref.get(activeSessionId)) === sessionId) {
-            nativeApprovals.set(sessionId, approvals);
-            if (marked && approvals.approvalBypass === false) {
-              yield* fileSystem.remove(bypassMarker(sessionId)).pipe(Effect.ignore);
-            }
-          }
+          if (active) nativeApprovals.set(sessionId, approvals);
           if (launched) return approvals;
           // Plan also needs a session known to hold no grant, which the agent would not ask about.
           const plan = policy.interactionMode === "plan";
@@ -11853,7 +11918,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const mcpContext = yield* readSessionMcpContext(threadId);
           const activationOptions = acpMcpActivation(mcpContext);
           prepareTerminalEnvironment(mcpContext.processEnvironment, sessionId);
-          yield* beginSessionLoad(sessionId);
+          const loaded = yield* beginSessionLoad(sessionId);
           const activated = yield* Effect.gen(function* () {
             if (!canLoadSession && !canResumeSession) {
               return yield* new ProviderAdapter.ProviderAdapterProtocolError({
@@ -11873,6 +11938,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             return activatedSession;
           }).pipe(
+            Effect.tap(loaded),
             Effect.onError(() => Ref.set(loadingSessionId, null)),
             Effect.ensuring(Effect.suspend(() => reportStartupPhase(undefined))),
           );
@@ -16183,10 +16249,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       snapshotInput.providerThread.appThreadId,
                     );
                     prepareTerminalEnvironment(mcpContext.processEnvironment, sessionId);
-                    yield* beginSessionLoad(sessionId);
+                    const loaded = yield* beginSessionLoad(sessionId);
                     const activated = yield* runtime
                       .loadSession(sessionId, acpMcpActivation(mcpContext))
-                      .pipe(Effect.onError(() => Ref.set(loadingSessionId, null)));
+                      .pipe(
+                        Effect.tap(loaded),
+                        Effect.onError(() => Ref.set(loadingSessionId, null)),
+                      );
                     rememberTerminalEnvironment(
                       activated.sessionId,
                       yield* readSessionTerminalEnvironment(

@@ -9,7 +9,7 @@ It is read-only. You cannot reply from T3 Code, and opening a conversation never
 turn; to answer, use the platform itself.
 
 Sessions you started in Hermes's own terminal are not listed here. Import them into their project
-from the [Welcome page](./welcome-page.md#hermes-sessions) instead.
+from the [Welcome page](./install.md#hermes-sessions) instead.
 
 ## Open a conversation
 

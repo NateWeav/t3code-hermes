@@ -14660,10 +14660,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     ? turnInput.providerThread.goal
                     : null;
             if (isContinuationTurn) {
-              const { reports, offered } = yield* Ref.get(wakeReports);
               for (const [taskId, task] of awaitableBackgroundTasks) {
-                // One whose report this wake does not carry still owes its own.
-                if (task.exited !== true || (reports.has(taskId) && !offered.has(taskId))) continue;
+                if (task.exited !== true) continue;
                 awaitableBackgroundTasks.delete(taskId);
                 awaitedBackgroundTaskIds.delete(taskId);
               }

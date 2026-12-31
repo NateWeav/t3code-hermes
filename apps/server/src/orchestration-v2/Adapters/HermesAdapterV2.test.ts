@@ -71,6 +71,7 @@ import {
   makeHermesAdapterV2,
   type HermesAdapterV2Options,
 } from "./HermesAdapterV2.ts";
+import { makeProviderEventRoutingState, routeProviderEvent } from "../RunExecutionService.ts";
 
 const testLayer = Layer.mergeAll(
   IdAllocator.layer,
@@ -1153,6 +1154,43 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
       }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 
+  it.effect("streams a running command's output to that command's own row", () =>
+    Effect.gen(function* () {
+      const toolCallId = "tc-live-output";
+      const { events } = yield* runMockTurn({
+        name: "live-command-output",
+        mockEnvironment: {},
+        promptUpdates: [
+          {
+            sessionUpdate: "tool_call",
+            toolCallId,
+            title: "terminal: make",
+            kind: "execute",
+            status: "in_progress",
+            rawInput: { command: "make" },
+          },
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId,
+            _meta: { terminal_output: { terminal_id: toolCallId, data: "building\n" } },
+          },
+          { sessionUpdate: "tool_call_update", toolCallId, status: "completed" },
+        ],
+      });
+      const row = events.find(
+        (event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
+      );
+      if (row?.type !== "turn_item.updated") throw new Error("no command row");
+      assert.deepEqual(
+        events.flatMap((event) =>
+          event.type === "command_output.delta" ? [[event.itemId, event.chunk]] : [],
+        ),
+        [[row.turnItem.id, "building\n"]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("nests a grandchild a background child launches after the turn settled", () =>
     Effect.gen(function* () {
       const toolCallId = "toolu_delegate_nested_after_turn";
@@ -1181,7 +1219,7 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
         }) as const;
       const dispatched = { status: "dispatched", mode: "background", count: 1, goals: [goal] };
       const offers = yield* Queue.unbounded<ProviderContinuationRequest>();
-      const { events } = yield* runMockTurn({
+      const { events, threadId } = yield* runMockTurn({
         name: "delegate-nested-after-turn",
         mockEnvironment: {},
         promptUpdates: [
@@ -1256,6 +1294,21 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
           : [],
       );
       assert.deepEqual(nestedReplies, ["Hello"]);
+      // Hermes never names the run on a nested thread, so routing takes it in while its launcher works.
+      const rootTurn = events.find((event) => event.type === "provider_turn.updated");
+      if (rootTurn?.type !== "provider_turn.updated") throw new Error("no root turn");
+      const identity = {
+        threadId,
+        runId: RunId.make(`run:${threadId}:1`),
+        attemptId: RunAttemptId.make(`attempt:${threadId}:1`),
+        providerThreadId: rootTurn.providerTurn.providerThreadId,
+      };
+      const routed = events.reduce(
+        (state, event) => routeProviderEvent(event, identity, state)[1],
+        makeProviderEventRoutingState({ identity, providerTurnId: rootTurn.providerTurn.id }),
+      );
+      assert.isTrue(routed.rootTurnEnded);
+      assert.isTrue(routed.ownedThreadIds.has(nested.childThreadId!));
       // The grandchild shows while it runs, not only once the gateway's follow-up turn starts.
       const firstNested = events.findIndex(
         (event) => event.type === "subagent.updated" && event.subagent.id === nested.id,

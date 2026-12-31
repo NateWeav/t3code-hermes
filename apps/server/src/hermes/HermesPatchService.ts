@@ -142,6 +142,8 @@ export class HermesPatchService extends Context.Service<
       readonly executable: string;
       readonly env: NodeJS.ProcessEnv;
       readonly targetVersion?: string | null;
+      /** Refuses unless `list` or the notice of this instance describes the same checkout. */
+      readonly shownInstanceId?: ProviderInstanceId;
       /**
        * Revalidates missing patches once the lock is held and reports the still-wanted IDs.
        * When nothing needs an update any more, the update is skipped cleanly.
@@ -1148,6 +1150,7 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       readonly executable: string;
       readonly env: NodeJS.ProcessEnv;
       readonly targetVersion?: string | null;
+      readonly shownInstanceId?: ProviderInstanceId;
       readonly restoreMissing?: (ids: ReadonlyArray<HermesPatchId>) => void;
       readonly onProgress?: (line: string) => Effect.Effect<void>;
     }) {
@@ -1157,6 +1160,18 @@ export const makeWith = Effect.fnUntraced(function* (options: HermesPatchService
       const checkoutRoot =
         realPath === null ? null : yield* provide(resolveHermesGitCheckout(realPath));
       if (checkoutRoot === null) return yield* notGitCheckout;
+      if (input.shownInstanceId !== undefined) {
+        // Settings hold no value for a HOME or PATH kept in a secret provider, so what the page
+        // located can be another install than the one this account runs.
+        const shown = yield* locateCheckout(input.shownInstanceId);
+        if (shown.availability !== "ready" || shown.checkoutRoot !== checkoutRoot) {
+          return yield* new HermesPatchError({
+            reason: "wrongState",
+            detail:
+              "The patches shown belong to another Hermes install than this account runs. Update Hermes from its provider card instead.",
+          });
+        }
+      }
       const checkout: Checkout = {
         availability: "ready",
         checkoutRoot,

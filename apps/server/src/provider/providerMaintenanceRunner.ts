@@ -491,12 +491,14 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
     onUpdated: (update: HermesPatchService.HermesInstallUpdate) => void,
     onFailed: ((error: HermesPatchError) => void) | undefined,
     restoreMissing: ((ids: ReadonlyArray<HermesPatchId>) => void) | undefined,
+    shownInstanceId: ProviderInstanceId | undefined,
   ) =>
     hermesPatches
       .updateInstallHoldingLock({
         executable: update.executable,
         env: update.env ?? process.env,
         ...(restoreMissing ? { restoreMissing } : {}),
+        ...(shownInstanceId ? { shownInstanceId } : {}),
         ...(targetVersion ? { targetVersion } : {}),
         onProgress,
       })
@@ -900,6 +902,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                             },
                             fromPatches?.onFailed,
                             fromPatches?.restoreMissing,
+                            fromPatches && instanceId,
                           );
                           // A session opened while its gateway goes away fails, so turns wait.
                           if (hermes.update !== null) {

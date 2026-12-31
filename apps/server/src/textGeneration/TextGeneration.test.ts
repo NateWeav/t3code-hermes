@@ -350,6 +350,30 @@ it.effect.each(["openrouter", "opencode"] as const)(
       expect(failure.detail).toMatch(
         /^Review guides need a coding agent that can read the checkout/,
       );
+
+      // One that could after setup gives way to a ready agent, and explains itself when alone.
+      calls.length = 0;
+      const needsSetup = {
+        ...openCode,
+        instanceId: ProviderInstanceId.make("opencode"),
+        investigatesCheckout: true,
+        snapshot: makeStaticSnapshot({
+          ...claudeSnapshot,
+          instanceId: ProviderInstanceId.make("opencode"),
+          driver: openCodeDriver,
+          investigatesCheckout: false,
+        }),
+      } satisfies ProviderInstance;
+      const setupInput = {
+        ...input,
+        modelSelection: { instanceId: needsSetup.instanceId, model: "some/model" },
+      };
+      yield* (yield* serviceWith([needsSetup, instance])).generateReviewGuide(setupInput);
+      expect(calls.map((selection) => selection.instanceId)).toEqual([claude]);
+      const own = yield* Effect.flip(
+        (yield* serviceWith([needsSetup])).generateReviewGuide(setupInput),
+      );
+      expect(own.detail).toContain("Test cannot investigate a checkout read-only");
     }),
 );
 

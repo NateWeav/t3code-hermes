@@ -433,15 +433,17 @@ it.layer(layerBase, { excludeTestServices: true })("PullRequestReviewGuideServic
     }),
   );
 
-  it.effect("keeps excerpts despite the checkout's diff driver and a failing hook", () =>
+  it.effect("keeps excerpts despite the checkout's diff driver, filter and failing hook", () =>
     Effect.gen(function* () {
       const repositories = yield* makeRepositories;
       const fs = yield* FileSystem.FileSystem;
       yield* fs.writeFileString(
         `${repositories.workspace}/.git/info/attributes`,
-        "feature.txt diff=blank\n",
+        "feature.txt diff=blank filter=blank\n",
       );
       yield* git(repositories.workspace, ["config", "diff.blank.textconv", "true"]);
+      yield* git(repositories.workspace, ["config", "filter.blank.smudge", "false"]);
+      yield* git(repositories.workspace, ["config", "filter.blank.required", "true"]);
       const hook = `${repositories.workspace}/.git/hooks/post-checkout`;
       yield* fs.writeFileString(hook, "#!/bin/sh\nexit 1\n");
       yield* fs.chmod(hook, 0o755);

@@ -69,6 +69,7 @@ const newSessionErrorData =
         process.env.T3_ACP_NEW_SESSION_ERROR_DATA,
       );
 const promptResponseText = process.env.T3_ACP_PROMPT_RESPONSE_TEXT;
+const confirmsSessionMeta = process.env.T3_ACP_CONFIRM_SESSION_META === "1";
 const initializeDelayMs = Number(process.env.T3_ACP_INITIALIZE_DELAY_MS ?? "0");
 const supportsSessionLifecycle = process.env.T3_ACP_SESSION_LIFECYCLE === "1";
 const supportsAcpMcp = process.env.T3_ACP_MCP_ACP === "1";
@@ -409,7 +410,7 @@ const program = Effect.gen(function* () {
     }
   });
 
-  yield* agent.handleCreateSession(() =>
+  yield* agent.handleCreateSession((request) =>
     Effect.gen(function* () {
       yield* requireAuthentication();
       if (newSessionErrorData !== undefined) {
@@ -421,6 +422,8 @@ const program = Effect.gen(function* () {
       return {
         sessionId,
         configOptions: configOptions(),
+        // Hermes with the read-only session patch confirms what `session/new` asked for.
+        ...(confirmsSessionMeta ? { _meta: request._meta } : {}),
       };
     }),
   );

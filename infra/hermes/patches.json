@@ -908,6 +908,18 @@
           "file": "session-reset-policy/c700d85c4354.patch"
         }
       ]
+    },
+    {
+      "id": "acp-read-only-session",
+      "title": "Read-only sessions",
+      "neededFor": "Review guides written by Hermes. T3 Code asks for a session that can only read the pull request's checkout, and Hermes keeps it to that. Without it Hermes could change files, so T3 Code does not offer it for review guides.",
+      "versions": [
+        {
+          "hermesCommit": "69d903e9bd534542b8c8a72cc5171d0a6d881835",
+          "hermesCommitDate": "2026-12-30T05:04:02Z",
+          "file": "acp-read-only-session/69d903e9bd53.patch"
+        }
+      ]
     }
   ]
 }

@@ -22,6 +22,7 @@ import { readHermesComposerSkills } from "../../hermes/hermesComposerSkills.ts";
 import { resolveHermesLaunch } from "../../hermes/hermesLaunch.ts";
 import { HERMES_UPDATE_LOCK_KEY, resolveHermesGitCheckout } from "../../hermes/hermesPatches.ts";
 import { makeHermesPatchAdvisoryReader } from "../../hermes/hermesPatchAdvisory.ts";
+import { hermesOffersReadOnlySessions } from "../../hermes/hermesReadOnlySession.ts";
 import { makeHermesTextGeneration } from "../../textGeneration/HermesTextGeneration.ts";
 import { hermesUsageReader, type HermesUsageReaderEnv } from "../../usage/usageHermes.ts";
 import {
@@ -223,11 +224,16 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       [
         checkHermesProviderStatus(effectiveConfig, processEnv),
         enabled ? readPatchAdvisory : Effect.succeed(null),
+        hermesOffersReadOnlySessions(effectiveConfig.binaryPath, processEnv),
       ],
       { concurrency: "unbounded" },
     ).pipe(
-      Effect.map(([draft, patchAdvisory]) =>
-        stampIdentity(patchAdvisory === null ? draft : { ...draft, patchAdvisory }),
+      Effect.map(([draft, patchAdvisory, investigatesCheckout]) =>
+        stampIdentity({
+          ...draft,
+          investigatesCheckout,
+          ...(patchAdvisory === null ? {} : { patchAdvisory }),
+        }),
       ),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
@@ -244,7 +250,8 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       refreshOnInterval: shouldRefreshHermesProviderOnInterval,
       initialSnapshot: (settings) =>
         buildInitialHermesProviderSnapshot(settings.provider, processEnv).pipe(
-          Effect.map(stampIdentity),
+          // Unknown until the first check.
+          Effect.map((draft) => stampIdentity({ ...draft, investigatesCheckout: false })),
         ),
       checkProvider,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, publishSnapshot }) =>
@@ -337,6 +344,7 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       },
       textGeneration,
       ...(auth ? { auth } : {}),
+      investigatesCheckout: true,
     } satisfies ProviderInstance;
   }),
 };

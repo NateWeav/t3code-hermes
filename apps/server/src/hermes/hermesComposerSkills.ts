@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { userTextOfExpandedCitations } from "@t3tools/shared/assistantCitations";
-import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
+import { matchSkillMentions, SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import { parse as parseYaml } from "yaml";
@@ -210,6 +210,7 @@ export const readHermesComposerSkills = Effect.fn("hermesComposerSkills.readHerm
   },
 );
 
+/** A cheap check before the skills are read: it also matches a variable in code. */
 export function hasHermesSkillMention(text: string): boolean {
   return !text.matchAll(SKILL_MENTION_PATTERN).next().done;
 }
@@ -227,10 +228,9 @@ export function invokeHermesSkills(
 ): string {
   const loadNames = new Map(skills.map(({ skill, loadName }) => [skill.name, loadName]));
   const invoked = new Set(
-    Array.from(
-      userTextOfExpandedCitations(text.slice(mentionsFrom)).matchAll(SKILL_MENTION_PATTERN),
-      (match) => loadNames.get(match[2] ?? ""),
-    ).filter((loadName) => loadName !== undefined),
+    matchSkillMentions(userTextOfExpandedCitations(text.slice(mentionsFrom)))
+      .map(({ name }) => loadNames.get(name))
+      .filter((loadName) => loadName !== undefined),
   );
   if (invoked.size === 0) return text;
   const calls = Array.from(invoked, (name) => `skill_view(name=${JSON.stringify(name)})`);

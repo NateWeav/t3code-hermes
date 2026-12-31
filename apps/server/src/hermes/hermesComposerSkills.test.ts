@@ -122,6 +122,8 @@ it("asks Hermes to load the skills the user's own words name", () => {
   const handoff = "Earlier: $deploy\n";
   for (const [text, from] of [
     ["$unknown costs $20", undefined],
+    ["`echo $deploy` prints it", undefined],
+    ["```sh\necho $deploy\n```", undefined],
     [`${handoff}carry on`, handoff.length],
   ] as const) {
     expect(invoke(text, from)).toBe(text);

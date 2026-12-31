@@ -52,10 +52,14 @@ function patchTestFiles(patchText) {
   return [...new Set(files)];
 }
 
+const VIEWER_TEST =
+  /\bGatewayACPAgent\b|\bHermesACPAgent\(\s*\)|\bfrom tests\.acp_adapter\.test_gateway_sessions import\b.*\beditor\b/;
+
 /**
  * `hermes acp` is a gateway viewer (`GatewayACPAgent`); the in-process server runs only in tests. A
- * patch changing `acp_adapter/` must test the agent `hermes acp` builds, and must not force the
- * in-process one, or it can pass every check while doing nothing.
+ * patch changing `acp_adapter/` must test the agent `hermes acp` builds, or run `hermes acp` through
+ * Hermes's `editor` test helper, and must not force the in-process one, or it can pass every check
+ * while doing nothing.
  */
 function inProcessOnly(patchText) {
   let file = "";
@@ -70,7 +74,7 @@ function inProcessOnly(patchText) {
       continue;
     }
     if (!file.startsWith("tests/") || !line.startsWith("+") || line.startsWith("+++")) continue;
-    if (/\bGatewayACPAgent\b|\bHermesACPAgent\(\s*\)/.test(line)) viewerTest = true;
+    if (VIEWER_TEST.test(line)) viewerTest = true;
     if (/\bHermesACPAgent\.__new__\(|\bHermesACPAgent\(\s*session_manager\b/.test(line)) {
       forcesInProcess = true;
     }
@@ -211,8 +215,9 @@ function formatReport({ hermesSha, results, runUrl }) {
     "before it. `obsolete`: it reverse-applies, so Hermes main already carries the change.",
     "`stackConflict`: it applies alone but not on top of the patches listed before it.",
     "`inProcessOnly`: it changes `acp_adapter/`, but no test of it builds the agent `hermes acp`",
-    "builds (`HermesACPAgent()` or `GatewayACPAgent`), or one forces the in-process server, which",
-    "`hermes acp` no longer runs. Port it to the gateway viewer, or retire it.",
+    "builds (`HermesACPAgent()` or `GatewayACPAgent`) or runs `hermes acp` through the `editor` test",
+    "helper, or one forces the in-process server, which `hermes acp` no longer runs. Port it to the",
+    "gateway viewer, or retire it.",
     "`testsFailed`: the listed test files fail with every patch applied but not on unpatched main.",
     "",
     "Add a rebased version (see `infra/hermes/README.md`), or delete an obsolete patch.",

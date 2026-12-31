@@ -44,6 +44,11 @@
       "neededFor": "Live progress for subagents Hermes delegates to, and whole search and MCP tool results. Without it, background subagents show as idle once dispatched, and Hermes cuts long results short before T3 Code gets them.",
       "versions": [
         {
+          "hermesCommit": "f1c7cf4e61141bee56c3d29b2f84ec9c5a88c5c1",
+          "hermesCommitDate": "2026-12-31T06:43:49Z",
+          "file": "acp-delegation-progress/f1c7cf4e6114.patch"
+        },
+        {
           "hermesCommit": "8681d90e88d51cc1a0006366edd3142283691301",
           "hermesCommitDate": "2026-12-30T17:06:00Z",
           "file": "acp-delegation-progress/8681d90e88d5.patch"
@@ -92,11 +97,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-delegation-progress/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-delegation-progress/c700d85c4354.patch"
         }
       ]
     },
@@ -169,11 +169,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-editor-delegation/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-editor-delegation/c700d85c4354.patch"
         }
       ]
     },
@@ -310,11 +305,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-editor-clarify/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-editor-clarify/c700d85c4354.patch"
         }
       ]
     },
@@ -377,11 +367,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-terminal-output/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-terminal-output/c700d85c4354.patch"
         }
       ]
     },
@@ -464,11 +449,6 @@
           "hermesCommit": "828504a2518536630a042eca625bd454cbe56655",
           "hermesCommitDate": "2026-12-09T11:22:21Z",
           "file": "acp-active-steering/828504a25185.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-active-steering/c700d85c4354.patch"
         }
       ]
     },
@@ -481,11 +461,6 @@
           "hermesCommit": "ed5af249856f55241b3e25f670b7101242764bc4",
           "hermesCommitDate": "2026-12-19T09:10:31Z",
           "file": "acp-unprompted-turns/ed5af249856f.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-unprompted-turns/c700d85c4354.patch"
         }
       ]
     },
@@ -494,6 +469,11 @@
       "title": "Command approvals",
       "neededFor": "Approval before each shell command in Supervised and Auto-accept edits threads, as Claude Code asks before each Bash command. Without it, Hermes asks only before file edits and commands it flags as dangerous, and a file edit Hermes runs without asking shows no diff.",
       "versions": [
+        {
+          "hermesCommit": "f1c7cf4e61141bee56c3d29b2f84ec9c5a88c5c1",
+          "hermesCommitDate": "2026-12-31T06:43:49Z",
+          "file": "acp-command-approval/f1c7cf4e6114.patch"
+        },
         {
           "hermesCommit": "5374f28e17a0914acf2bb2c385d0f5caa0ab3db4",
           "hermesCommitDate": "2026-12-30T07:09:08Z",
@@ -568,11 +548,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-command-approval/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-command-approval/c700d85c4354.patch"
         }
       ]
     },
@@ -685,11 +660,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-subagent-model-continue/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-subagent-model-continue/c700d85c4354.patch"
         }
       ]
     },
@@ -732,11 +702,6 @@
           "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
           "hermesCommitDate": "2026-12-02T02:50:25Z",
           "file": "acp-subagent-approvals/2a99d9c5d743.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "acp-subagent-approvals/c700d85c4354.patch"
         }
       ]
     },
@@ -901,11 +866,6 @@
           "hermesCommit": "fbf419de31bff71c6d8a1800d65ca05f3414e8ff",
           "hermesCommitDate": "2026-12-16T21:08:44Z",
           "file": "session-reset-policy/fbf419de31bf.patch"
-        },
-        {
-          "hermesCommit": "c700d85c43541e6193a042262a98867c6c7c2d16",
-          "hermesCommitDate": "2026-12-01T04:57:20Z",
-          "file": "session-reset-policy/c700d85c4354.patch"
         }
       ]
     },

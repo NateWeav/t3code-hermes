@@ -113,8 +113,6 @@ export function ProviderAuthenticationSection({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<AccountAction | null>(null);
   const pendingRef = useRef(false);
-  const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
-  const terminalSending = useRef(false);
   const auth = query.data;
   const interaction = auth?.interaction;
   const active = isProviderSignInActive(auth);
@@ -439,60 +437,15 @@ export function ProviderAuthenticationSection({
             </p>
           ) : null}
           {interaction?.type === "terminal" ? (
-            <div className="py-2">
-              <Suspense
-                fallback={
-                  <p className="text-xs text-muted-foreground">
-                    <T>Loading sign-in terminal…</T>
-                  </p>
-                }
-              >
-                <ProviderAuthTerminal
-                  key={`${auth?.flowId}:${interaction.id}`}
-                  output={interaction.output}
-                  outputOffset={interaction.outputOffset}
-                  onResponse={(response) => {
-                    if (readOnly || !auth?.flowId) return;
-                    for (
-                      let offset = 0;
-                      offset < Math.max(1, response.data.length);
-                      offset += 4_096
-                    ) {
-                      terminalQueue.current.push({
-                        instanceId,
-                        flowId: auth.flowId,
-                        interactionId: interaction.id,
-                        response: {
-                          ...response,
-                          data: response.data.slice(offset, offset + 4_096),
-                        },
-                      });
-                    }
-                    if (terminalSending.current) return;
-                    terminalSending.current = true;
-                    void (async () => {
-                      while (terminalQueue.current.length > 0) {
-                        const input = terminalQueue.current.shift()!;
-                        const result = await respond({ environmentId, input });
-                        if (result._tag !== "Success") {
-                          terminalQueue.current = [];
-                          if (!isAtomCommandInterrupted(result))
-                            setError(gt`The provider sign-in terminal is no longer available.`);
-                          break;
-                        }
-                      }
-                    })()
-                      .catch(() => {
-                        terminalQueue.current = [];
-                        setError(gt`Could not send input to the provider sign-in terminal.`);
-                      })
-                      .finally(() => {
-                        terminalSending.current = false;
-                      });
-                  }}
-                />
-              </Suspense>
-            </div>
+            <ProviderSignInTerminal
+              key={draftId}
+              environmentId={environmentId}
+              instanceId={instanceId}
+              flowId={auth?.flowId}
+              interaction={interaction}
+              readOnly={readOnly}
+              setError={setError}
+            />
           ) : null}
           {interaction?.type === "credentials" ? (
             <ProviderAuthCredentialsForm
@@ -879,5 +832,81 @@ export function ProviderAuthCredentialsForm({
         {submitLabel ?? <T>Connect</T>}
       </Button>
     </form>
+  );
+}
+
+export function ProviderSignInTerminal({
+  environmentId,
+  instanceId,
+  flowId,
+  interaction,
+  readOnly,
+  setError,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly flowId: string | null | undefined;
+  readonly interaction: Extract<ProviderAuthInteraction, { type: "terminal" }>;
+  readonly readOnly: boolean;
+  readonly setError: (error: string) => void;
+}) {
+  const gt = useGT();
+  const respond = useAtomCommand(serverEnvironment.respondProviderAuth, {
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
+  const terminalSending = useRef(false);
+  return (
+    <div className="py-2">
+      <Suspense
+        fallback={
+          <p className="text-xs text-muted-foreground">
+            <T>Loading sign-in terminal…</T>
+          </p>
+        }
+      >
+        <ProviderAuthTerminal
+          key={`${flowId}:${interaction.id}`}
+          output={interaction.output}
+          outputOffset={interaction.outputOffset}
+          onResponse={(response) => {
+            if (readOnly || !flowId) return;
+            for (let offset = 0; offset < Math.max(1, response.data.length); offset += 4_096) {
+              terminalQueue.current.push({
+                instanceId,
+                flowId,
+                interactionId: interaction.id,
+                response: {
+                  ...response,
+                  data: response.data.slice(offset, offset + 4_096),
+                },
+              });
+            }
+            if (terminalSending.current) return;
+            terminalSending.current = true;
+            void (async () => {
+              while (terminalQueue.current.length > 0) {
+                const input = terminalQueue.current.shift()!;
+                const result = await respond({ environmentId, input });
+                if (result._tag !== "Success") {
+                  terminalQueue.current = [];
+                  if (!isAtomCommandInterrupted(result))
+                    setError(gt`The provider sign-in terminal is no longer available.`);
+                  break;
+                }
+              }
+            })()
+              .catch(() => {
+                terminalQueue.current = [];
+                setError(gt`Could not send input to the provider sign-in terminal.`);
+              })
+              .finally(() => {
+                terminalSending.current = false;
+              });
+          }}
+        />
+      </Suspense>
+    </div>
   );
 }

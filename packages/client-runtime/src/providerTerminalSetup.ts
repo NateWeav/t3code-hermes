@@ -72,7 +72,7 @@ export function providerTerminalSetup(
       kind: "install",
       title: resolve(msg`Install ${{ provider: name }}`),
       description: resolve(
-        msg`Run ${{ provider: name }}'s installer in a terminal. It takes a few minutes and ends by asking you to choose a model provider and sign in.`,
+        msg`Run ${{ provider: name }}'s installer in a terminal. It takes a few minutes and ends by asking you to choose a model provider and sign in. On Linux it may ask for your sudo password to add a missing system library.`,
       ),
       command: platform === "windows" ? setup.install.windows : setup.install.posix,
       documentationUrl,

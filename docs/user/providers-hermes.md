@@ -4,14 +4,18 @@ Run [Hermes Agent](https://github.com/NousResearch/hermes-agent) in T3 Code with
 
 ## Set up Hermes
 
-Click **Set up** next to Hermes on the Welcome page, or turn on **Hermes** in **Settings → Providers**. Both open a terminal on the environment with the next command typed in, so you can review it and press Enter.
+Click **Set up** next to Hermes on the Welcome page, or turn on **Hermes** in **Settings → Providers** on web, desktop, or mobile.
 
-1. **Install**: Hermes's installer takes a few minutes and ends by asking you to choose a model provider and sign in.
-   - macOS / Linux: `curl -fsSL https://hermesagent.com/install.sh | bash`
-   - Windows: `powershell -c "iex (irm https://hermesagent.com/install.ps1)"`
-2. **Sign in**: If you skipped that step, run `hermes model`. Choose a provider, such as Nous Portal, OpenRouter, Anthropic, or your own endpoint, then sign in or paste its API key.
+1. **Install**: Select **Install** to run Hermes's own installer on the environment. It takes a few minutes. On Linux it may use `sudo` to add a missing system library, but only where `sudo` needs no password. It leaves your shell profile alone. If you also want `hermes` in your own terminal and it isn't found, add the line T3 Code shows after the install: `export PATH="$HOME/.local/bin:$PATH"`.
+2. **Sign in**: Select **Sign in**, then answer Hermes's questions by number to choose a model provider, such as Nous Portal, OpenRouter, Anthropic, or your own endpoint. Sign in or paste its API key when it asks.
 
-T3 Code checks Hermes again when the command finishes. If you ran it in your own terminal, select **Check again**. On mobile, open Hermes in **Settings → Providers** to copy the command, run it on the environment's machine, then tap **Check again**.
+T3 Code never installs over Hermes files that are already there. If it finds a Hermes config or checkout but no working `hermes`, or if you prefer a terminal, run the commands yourself. On Linux the installer may ask for your `sudo` password to add a missing system library, and it may edit your shell profile:
+
+- macOS / Linux: `curl -fsSL https://hermesagent.com/install.sh | bash`
+- Windows: `powershell -c "iex (irm https://hermesagent.com/install.ps1)"`
+- Sign in: `hermes model`
+
+**Use a terminal** in Hermes's settings opens one on the environment with the next command typed in. On mobile, copy the command instead. Select **Check again** when you're done.
 
 Set **Command** in Hermes's settings if `hermes` is somewhere T3 Code doesn't find it.
 

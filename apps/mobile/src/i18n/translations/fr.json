@@ -3145,7 +3145,6 @@
   "304d81d7536cfb68": "Mixte",
   "1e827ff95187f71f": "Prêt",
   "d8f78e87d83ce2d9": ["Installer ", ["provider"]],
-  "308b095b44663ddf": ["Exécutez le programme d'installation de ", ["provider"], " dans un terminal. Il prend quelques minutes et vous demande à la fin de choisir un fournisseur de modèles et de vous connecter."],
   "6c7fd3af77114a3a": [["provider"], " n'a pas encore de fournisseur de modèles. Exécutez ceci dans un terminal pour en choisir un et vous connecter."],
   "719fd8a661e0e66c": ["Choisir un modèle ", ["provider"]],
   "421979edd92af7e3": [["provider"], " est connecté, mais ne propose aucun modèle. Exécutez ceci dans un terminal pour en choisir un."],
@@ -7720,6 +7719,7 @@
   "9f9e7a9a88cb93e1": "Cette variable a son propre champ dans Configuration. Définissez-la à cet endroit.",
   "2686d440417a2cd8": "Cette variable a été supprimée sur un autre appareil.",
   "cec3e9be0100d829": "Votre organisation gère cette variable.",
+  "6a8d80f8a69e8550": ["Installation de ", ["name"], "."],
   "f2acf239c3e064d4": ["Téléchargement : ", ["downloaded"], " Mo."],
   "194825587b4774fd": ["Téléchargement de ", ["downloaded"], " Mo sur ", ["total"], " Mo."],
   "db6a463e0ab588d4": ["Extraction de ", ["name"], "."],
@@ -8627,5 +8627,9 @@
   "090873a9148d7a14": "Utilisez 48 caractères au maximum.",
   "e16b34af251301d1": "Un autre thème porte déjà ce nom.",
   "b1735c6043d3add0": ["Saisissez une couleur, par exemple ", ["example"], "."],
-  "3bc863e1b606f92e": "Coller le JSON"
+  "3bc863e1b606f92e": "Coller le JSON",
+  "529cdcb97a66d3ad": ["Exécute le programme d’installation de ", ["vendor"], ", ce qui prend quelques minutes. Sous Linux, il peut utiliser sudo, sans demander de mot de passe, pour ajouter une bibliothèque système manquante."],
+  "a7fefd248143e72b": ["Utiliser ", ["command"], " dans votre propre terminal"],
+  "39c66797ceb51c58": ["Si votre terminal ne trouve pas ", ["command"], ", ajoutez cette ligne à votre profil shell."],
+  "700fae0abffee682": ["Exécutez le programme d'installation de ", ["provider"], " dans un terminal. Il prend quelques minutes et vous demande à la fin de choisir un fournisseur de modèles et de vous connecter. Sous Linux, il peut demander votre mot de passe sudo pour ajouter une bibliothèque système manquante."]
 }

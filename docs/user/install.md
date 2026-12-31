@@ -55,20 +55,20 @@ Install a T3 Hermes iOS or Android build from your distributor. It installs alon
 
 In **Settings → Providers**, select the machine running your agents. Choose **Add provider** for another account. If the service can't find a working CLI, set **Command** to its absolute path on that machine.
 
-| Provider           | Install and authenticate                                                                                                                                        | Guide                                     |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| **Codex**          | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.                                | [Codex](./providers-codex.md)             |
-| **Claude**         | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`.                         | [Claude](./providers-claude.md)           |
-| **Grok Build**     | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                                             | [Grok Build](./providers-grok.md)         |
-| **Hermes**         | **Set up** on the Welcome page opens a terminal that installs [Hermes Agent](https://github.com/NousResearch/hermes-agent) and signs in, or run `hermes model`. | [Hermes](./providers-hermes.md)           |
-| **Antigravity**    | **Set up** on the Welcome page installs Google's CLI (or the managed runtime) and signs in with Google.                                                         | [Antigravity](./providers-antigravity.md) |
-| **OpenCode**       | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                                                          | [OpenCode](./providers-opencode.md)       |
-| **Kiro**           | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                                                        | [Kiro](./providers-kiro.md)               |
-| **Pi**             | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                                                       | [Pi](./providers-pi.md)                   |
-| **Muse Code**      | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                                                   | [Muse Code](./providers-muse.md)          |
-| **fx**             | Install [fx](https://fx.sh) and run `fx login`.                                                                                                                 | [fx](./providers-fx.md)                   |
-| **GitHub Copilot** | Install the [Copilot CLI](./providers-copilot.md) (`npm install -g @github/copilot`), then sign in from the Welcome page or Settings.                           | [GitHub Copilot](./providers-copilot.md)  |
-| **ACP Registry**   | Add other agents in **Settings → Providers → Add provider → More agents**.                                                                                      | [ACP](./providers-acp.md)                 |
+| Provider           | Install and authenticate                                                                                                                                                      | Guide                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Codex**          | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.                                              | [Codex](./providers-codex.md)             |
+| **Claude**         | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`.                                       | [Claude](./providers-claude.md)           |
+| **Grok Build**     | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                                                           | [Grok Build](./providers-grok.md)         |
+| **Hermes**         | **Set up** on the Welcome page, then **Install**, installs [Hermes Agent](https://github.com/NousResearch/hermes-agent) in a few minutes and signs in, or run `hermes model`. | [Hermes](./providers-hermes.md)           |
+| **Antigravity**    | **Set up** on the Welcome page installs Google's CLI (or the managed runtime) and signs in with Google.                                                                       | [Antigravity](./providers-antigravity.md) |
+| **OpenCode**       | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                                                                        | [OpenCode](./providers-opencode.md)       |
+| **Kiro**           | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                                                                      | [Kiro](./providers-kiro.md)               |
+| **Pi**             | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                                                                     | [Pi](./providers-pi.md)                   |
+| **Muse Code**      | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                                                                 | [Muse Code](./providers-muse.md)          |
+| **fx**             | Install [fx](https://fx.sh) and run `fx login`.                                                                                                                               | [fx](./providers-fx.md)                   |
+| **GitHub Copilot** | Install the [Copilot CLI](./providers-copilot.md) (`npm install -g @github/copilot`), then sign in from the Welcome page or Settings.                                         | [GitHub Copilot](./providers-copilot.md)  |
+| **ACP Registry**   | Add other agents in **Settings → Providers → Add provider → More agents**.                                                                                                    | [ACP](./providers-acp.md)                 |
 
 ### Provider check timeouts
 

@@ -3148,7 +3148,6 @@
   "304d81d7536cfb68": "Różnie",
   "1e827ff95187f71f": "Gotowy",
   "d8f78e87d83ce2d9": ["Zainstaluj ", ["provider"]],
-  "308b095b44663ddf": ["Uruchom instalator ", ["provider"], " w terminalu. Zajmuje to kilka minut, a na końcu poprosi cię o wybranie dostawcy modeli i zalogowanie się."],
   "6c7fd3af77114a3a": [["provider"], " nie ma jeszcze dostawcy modeli. Uruchom to w terminalu, aby wybrać dostawcę i się zalogować."],
   "719fd8a661e0e66c": ["Wybierz model ", ["provider"]],
   "421979edd92af7e3": [["provider"], " jest zalogowany, ale nie podaje żadnych modeli. Uruchom to w terminalu, aby wybrać model."],
@@ -8307,6 +8306,7 @@
   "9f9e7a9a88cb93e1": "Ta zmienna ma własne pole w sekcji Konfiguracja. Ustaw ją tam.",
   "2686d440417a2cd8": "Ta zmienna została usunięta na innym urządzeniu.",
   "cec3e9be0100d829": "Twoja organizacja zarządza tą zmienną.",
+  "6a8d80f8a69e8550": ["Instalowanie ", ["name"], "."],
   "f2acf239c3e064d4": ["Pobieranie ", ["downloaded"], " MB."],
   "194825587b4774fd": ["Pobieranie ", ["downloaded"], " MB z ", ["total"], " MB."],
   "db6a463e0ab588d4": ["Rozpakowywanie ", ["name"], "."],
@@ -9249,5 +9249,9 @@
   "090873a9148d7a14": "Użyj najwyżej 48 znaków.",
   "e16b34af251301d1": "Inny motyw ma już tę nazwę.",
   "b1735c6043d3add0": ["Wpisz kolor, na przykład ", ["example"], "."],
-  "3bc863e1b606f92e": "Wklej JSON"
+  "3bc863e1b606f92e": "Wklej JSON",
+  "529cdcb97a66d3ad": ["Uruchamia instalator firmy ", ["vendor"], ", co zajmuje kilka minut. W systemie Linux może użyć sudo, bez pytania o hasło, aby dodać brakującą bibliotekę systemową."],
+  "a7fefd248143e72b": ["Używaj ", ["command"], " we własnym terminalu"],
+  "39c66797ceb51c58": ["Jeśli terminal nie może znaleźć ", ["command"], ", dodaj ten wiersz do profilu powłoki."],
+  "700fae0abffee682": ["Uruchom instalator ", ["provider"], " w terminalu. Zajmuje to kilka minut, a na końcu poprosi cię o wybranie dostawcy modeli i zalogowanie się. W systemie Linux może poprosić o hasło sudo, aby dodać brakującą bibliotekę systemową."]
 }

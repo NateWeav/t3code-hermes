@@ -3145,7 +3145,6 @@
   "304d81d7536cfb68": "Misto",
   "1e827ff95187f71f": "Pronto",
   "d8f78e87d83ce2d9": ["Instalar ", ["provider"]],
-  "308b095b44663ddf": ["Execute o instalador do ", ["provider"], " em um terminal. Ele leva alguns minutos e, no final, pede que você escolha um provedor de modelos e entre."],
   "6c7fd3af77114a3a": [["provider"], " ainda não tem um provedor de modelos. Execute isto em um terminal para escolher um e entrar."],
   "719fd8a661e0e66c": ["Escolha um modelo do ", ["provider"]],
   "421979edd92af7e3": [["provider"], " está conectado, mas não lista nenhum modelo. Execute isto em um terminal para escolher um."],
@@ -7664,6 +7663,7 @@
   "9f9e7a9a88cb93e1": "Esta variável tem um campo próprio em Configuração. Defina-a lá.",
   "2686d440417a2cd8": "Esta variável foi removida em outro dispositivo.",
   "cec3e9be0100d829": "Sua organização gerencia esta variável.",
+  "6a8d80f8a69e8550": ["Instalando ", ["name"], "."],
   "f2acf239c3e064d4": ["Baixando ", ["downloaded"], " MB."],
   "194825587b4774fd": ["Baixando ", ["downloaded"], " MB de ", ["total"], " MB."],
   "db6a463e0ab588d4": ["Extraindo o ", ["name"], "."],
@@ -8571,5 +8571,9 @@
   "090873a9148d7a14": "Use no máximo 48 caracteres.",
   "e16b34af251301d1": "Outro tema já tem este nome.",
   "b1735c6043d3add0": ["Insira uma cor, como ", ["example"], "."],
-  "3bc863e1b606f92e": "Colar JSON"
+  "3bc863e1b606f92e": "Colar JSON",
+  "529cdcb97a66d3ad": ["Executa o instalador da ", ["vendor"], ", o que leva alguns minutos. No Linux, ele pode usar sudo, sem pedir senha, para adicionar uma biblioteca do sistema ausente."],
+  "a7fefd248143e72b": ["Usar ", ["command"], " no seu próprio terminal"],
+  "39c66797ceb51c58": ["Se o seu terminal não encontrar ", ["command"], ", adicione esta linha ao seu perfil do shell."],
+  "700fae0abffee682": ["Execute o instalador do ", ["provider"], " em um terminal. Ele leva alguns minutos e, no final, pede que você escolha um provedor de modelos e entre. No Linux, ele pode pedir sua senha do sudo para adicionar uma biblioteca do sistema ausente."]
 }

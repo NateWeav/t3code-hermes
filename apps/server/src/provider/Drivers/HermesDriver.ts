@@ -4,6 +4,9 @@ import { HermesSettings } from "@t3tools/contracts/settings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import { makeHermesAuth } from "../HermesAuth.ts";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -113,9 +116,12 @@ const withInstanceIdentity =
     readonly displayName: string | undefined;
     readonly accentColor: string | undefined;
     readonly continuationGroupKey: string;
+    readonly setup: NonNullable<ServerProvider["setup"]>;
   }) =>
   (snapshot: ServerProviderDraft): ServerProvider => ({
     ...snapshot,
+    setup: input.setup,
+    auth: { ...snapshot.auth, canLogout: false },
     instanceId: input.instanceId,
     driver: DRIVER_KIND,
     ...(input.displayName ? { displayName: input.displayName } : {}),
@@ -161,11 +167,21 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       driverKind: DRIVER_KIND,
       continuationKey: `${HERMES_HOME_KEY_PREFIX}${yield* canonicalHermesHome(processEnv)}`,
     };
+    const pty = yield* Effect.serviceOption(PtyAdapter.PtyAdapter);
+    const platform = yield* HostProcess.Platform;
+    const canInstall =
+      enabled &&
+      ["linux", "darwin", "win32"].includes(platform) &&
+      ["", "hermes"].includes(config.binaryPath.trim()) &&
+      !processEnv.HERMES_INSTALL_DIR &&
+      !processEnv.HERMES_REPO_URL &&
+      !processEnv.HERMES_RUNTIME_DIR;
     const stampIdentity = withInstanceIdentity({
       instanceId,
       displayName,
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
+      setup: { canAuthenticate: enabled && Option.isSome(pty), canInstall },
     });
     const effectiveConfig = { ...config, enabled } satisfies HermesSettings;
     const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
@@ -271,6 +287,18 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       ),
     );
 
+    const auth =
+      enabled && Option.isSome(pty)
+        ? yield* makeHermesAuth({
+            instanceId,
+            pty: pty.value,
+            binaryPath: config.binaryPath || "hermes",
+            environment: processEnv,
+            credentialKey: continuationIdentity.continuationKey,
+            snapshot,
+          })
+        : undefined;
+
     // The interval leaves a working Hermes alone, so a session that cannot start looks again. One
     // send retries its start several times: one check covers them all.
     const checkAfterFailedStart = snapshot.getSnapshot.pipe(
@@ -308,6 +336,7 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
             .pipe(Effect.tapError(() => checkAfterFailedStart.pipe(Effect.forkIn(providerScope)))),
       },
       textGeneration,
+      ...(auth ? { auth } : {}),
     } satisfies ProviderInstance;
   }),
 };

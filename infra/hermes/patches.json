@@ -468,6 +468,11 @@
       "neededFor": "A background wake shown as a run of its own. Without it, when a message is queued behind a turn Hermes runs for a finished background job or subagent, T3 shows that turn's reply inside the queued message's reply.",
       "versions": [
         {
+          "hermesCommit": "e6763a6fd1dc88527e0ff9be96ca8d36b8c621cb",
+          "hermesCommitDate": "2026-12-31T23:43:58Z",
+          "file": "acp-unprompted-turns/e6763a6fd1dc.patch"
+        },
+        {
           "hermesCommit": "ed5af249856f55241b3e25f670b7101242764bc4",
           "hermesCommitDate": "2026-12-19T09:10:31Z",
           "file": "acp-unprompted-turns/ed5af249856f.patch"
@@ -566,6 +571,11 @@
       "title": "Subagent models and follow-ups",
       "neededFor": "Apply after Live subagent progress. Lets Hermes pick a subagent's model from the ones your profile lists, and send a finished subagent a follow-up that shows under it. Without it, every subagent runs on the default model, and a finished one either can't be asked anything more or its follow-up doesn't show in T3 Code.",
       "versions": [
+        {
+          "hermesCommit": "e6763a6fd1dc88527e0ff9be96ca8d36b8c621cb",
+          "hermesCommitDate": "2026-12-31T23:43:58Z",
+          "file": "acp-subagent-model-continue/e6763a6fd1dc.patch"
+        },
         {
           "hermesCommit": "8681d90e88d51cc1a0006366edd3142283691301",
           "hermesCommitDate": "2026-12-30T17:06:00Z",
@@ -859,6 +869,11 @@
       "title": "Clean replies",
       "neededFor": "Replies that hold only what the model wrote. Without it, text after a tool call starts with two blank lines, and Hermes's notice that your MCP tools changed is part of the agent's reply instead of a notice in the timeline.",
       "versions": [
+        {
+          "hermesCommit": "e6763a6fd1dc88527e0ff9be96ca8d36b8c621cb",
+          "hermesCommitDate": "2026-12-31T23:43:58Z",
+          "file": "acp-clean-replies/e6763a6fd1dc.patch"
+        },
         {
           "hermesCommit": "eb711742b49b27a40b6a1bcf785af8c9df2ab95c",
           "hermesCommitDate": "2026-12-29T10:05:55Z",

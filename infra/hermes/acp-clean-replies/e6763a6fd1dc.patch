@@ -1,0 +1,242 @@
+diff --git a/acp_adapter/gateway_notices.py b/acp_adapter/gateway_notices.py
+new file mode 100644
+index 0000000000..24e6e18750
+--- /dev/null
++++ b/acp_adapter/gateway_notices.py
+@@ -0,0 +1,37 @@
++"""Hermes's own notices to the editor as ACP session notices, never as the model's reply.
++
++A client that advertises ``session.notices`` in ``initialize`` gets a ``notice`` session update; any other keeps the
++notice as message text. Both are sent and read raw: the pinned SDK knows neither the update nor the capability.
++"""
++from __future__ import annotations
++
++from typing import Any
++
++
++def client_shows_notices(initialize_params: Any) -> bool:
++    """ACP names the capability by its presence (``"notices": {}``)."""
++    capabilities = initialize_params.get("clientCapabilities") if isinstance(initialize_params, dict) else None
++    session = capabilities.get("session") if isinstance(capabilities, dict) else None
++    return isinstance(session, dict) and session.get("notices") is not None
++
++
++def watch_notice_support(agent, conn) -> None:
++    """Keep ``agent._client_notices`` as the connected client's ``initialize`` says."""
++    def observe(event) -> None:
++        message = getattr(event, "message", None)
++        if getattr(event, "direction", None) == "incoming" and isinstance(message, dict) \
++                and message.get("method") == "initialize":
++            agent._client_notices = client_shows_notices(message.get("params"))
++
++    add_observer = getattr(getattr(conn, "_conn", None), "add_observer", None)
++    if callable(add_observer):
++        add_observer(observe)
++
++
++async def send_notice(agent, editor_id, title, description) -> bool:
++    """Send an informational notice; False when the client shows none, so the caller sends text."""
++    if not getattr(agent, "_client_notices", False):
++        return False
++    await agent._conn._conn.send_notification("session/update", {"sessionId": editor_id, "update": {
++        "sessionUpdate": "notice", "severity": "info", "title": title, "description": description}})
++    return True
+diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
+index 89b232449f..3e1854f276 100644
+--- a/acp_adapter/gateway_server.py
++++ b/acp_adapter/gateway_server.py
+@@ -229,6 +229,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+ 
+     def on_connect(self, conn):
+         self._conn = conn
++        from acp_adapter.gateway_notices import watch_notice_support
++        watch_notice_support(self, conn)
+         connection = getattr(conn, "_conn", None)
+         add_observer = getattr(connection, "add_observer", None)
+         if callable(add_observer):
+@@ -1615,7 +1617,11 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+             await self._project_usage(sid, editor_id, payload)
+             return
+         if kind == "session.tools_changed":
+-            if self._conn:
++            from acp_adapter.gateway_notices import send_notice
++            if self._conn and not await send_notice(
++                    self, editor_id, "Editor MCP tools changed",
++                    f"Servers: {', '.join(payload.get('mcp_servers') or []) or 'none'}. "
++                    "The new tool list applies from the next turn."):
+                 await self._conn.session_update(session_id=editor_id, update=acp.update_agent_message_text(
+                     _tools_changed_notice(payload)))
+             return
+diff --git a/agent/agent_init.py b/agent/agent_init.py
+index 5727528fef..ba504ae76d 100644
+--- a/agent/agent_init.py
++++ b/agent/agent_init.py
+@@ -528,6 +528,7 @@ _SESSION_STATE: dict[str, Any] = {
+ _STREAM_STATE: dict[str, Any] = {
+     "_stream_callback": None,  # streaming TTS; set early so _vprint can reference it
+     "_stream_needs_break": False,  # one "\n\n" before the next real text delta after tools
++    "_stream_opens_message": False,  # an ACP editor shows the next text as a new message: no break needed
+     # Stateful scrubbers: <memory-context> / thinking spans split across deltas defeat
+     # per-delta regexes (both tags must be in one string).
+     "_stream_context_scrubber": StreamingContextScrubber,
+diff --git a/agent/stream_delivery.py b/agent/stream_delivery.py
+index c62bf987f1..c38528005d 100644
+--- a/agent/stream_delivery.py
++++ b/agent/stream_delivery.py
+@@ -238,6 +238,8 @@ class StreamDeliveryMixin:
+             if parts is None:
+                 parts = self._streamed_assistant_text_parts = []
+             parts.append(text)
++            if text.strip():
++                self._stream_opens_message = False
+ 
+     @staticmethod
+     def _normalize_interim_visible_text(text: str) -> str:
+@@ -462,7 +464,8 @@ class StreamDeliveryMixin:
+         prepended_break = bool(getattr(self, "_stream_needs_break", False) and text and text.strip())
+         if prepended_break:
+             self._stream_needs_break = False
+-            text = "\n\n" + text
++            if not getattr(self, "_stream_opens_message", False):
++                text = "\n\n" + text
+         if isinstance(text, str):
+             # Stateful scrubbers: per-delta regex stripping destroyed downstream state machines when a
+             # tag was split across deltas; memory-context spans split across chunks must not leak to
+diff --git a/agent/tool_executor.py b/agent/tool_executor.py
+index 10180644e3..16e27d38b7 100644
+--- a/agent/tool_executor.py
++++ b/agent/tool_executor.py
+@@ -1074,6 +1074,8 @@ def _begin_tool_execution(agent, ref: _ToolCallRef, display_index: int | None) -
+             _safe_callback(agent.tool_progress_callback, "Tool progress", "tool.started", function_name, preview, display_args,
+                            tool_call_id=tool_call_id)
+     _safe_callback(agent.tool_start_callback, "Tool start", tool_call_id, function_name, display_args)
++    # The editor's tool card ends the message before it. A blocked call shows no card, so its text still needs the break.
++    agent._stream_opens_message = getattr(agent, "platform", None) == "acp"
+ 
+     if not agent._checkpoint_mgr.enabled or function_args.get("device") == "user":
+         return  # (a device="user" edit lands on the user's computer: no snapshot of this machine's tree)
+diff --git a/tests/acp_adapter/test_gateway_reply_text.py b/tests/acp_adapter/test_gateway_reply_text.py
+new file mode 100644
+index 0000000000..7022cd03bb
+--- /dev/null
++++ b/tests/acp_adapter/test_gateway_reply_text.py
+@@ -0,0 +1,119 @@
++"""An editor's reply is the model's text alone: no blank lines Hermes adds after a tool call, and no Hermes notice.
++
++``hermes acp`` starts a new message after each tool call it shows, so the paragraph break Hermes puts there for
++surfaces that print one stream has nothing to separate. The end-to-end test runs a real ``hermes acp`` process against
++a real gateway, whose editor MCP server changes its tools between two turns.
++"""
++from types import SimpleNamespace
++from unittest.mock import AsyncMock
++
++import acp
++import pytest
++
++from acp_adapter.gateway_server import GatewayACPAgent
++from tests.acp_adapter.test_gateway_editor_mcp import _peers_running, prompt, specs
++from tests.acp_adapter.test_gateway_sessions import editor
++from tests.waiting import async_wait_until
++
++
++def streaming_agent(platform):
++    from run_agent import AIAgent
++
++    agent = AIAgent(api_key="test-key", base_url="https://openrouter.ai/api/v1", model="test/model", platform=platform,
++                    quiet_mode=True, skip_context_files=True, skip_memory=True)
++    shown = []
++    agent.stream_delta_callback = shown.append
++    return agent, shown
++
++
++def tool_round(agent, *, blocked=False):
++    """What a tool round leaves behind; a blocked call never begins, so no surface shows it."""
++    from agent.tool_executor import _begin_tool_execution
++
++    if not blocked:
++        _begin_tool_execution(agent, SimpleNamespace(name="read_file", args={"path": "a"}, task_id="t", call_id="c"), None)
++    agent._stream_needs_break = True
++    agent._reset_stream_delivery_tracking()
++
++
++@pytest.mark.parametrize("platform, separator", [("acp", ""), ("cli", "\n\n"), ("tui", "\n\n"), ("telegram", "\n\n")])
++def test_only_an_editor_gets_the_text_after_a_tool_without_the_added_break(platform, separator):
++    agent, shown = streaming_agent(platform)
++    agent._fire_stream_delta("Let me look.")
++    tool_round(agent)
++    agent._fire_stream_delta("Done")
++    agent._fire_stream_delta(".\n\nBye")
++    assert shown == ["Let me look.", separator + "Done", ".\n\nBye"]
++
++
++def test_the_models_own_leading_newlines_after_a_tool_survive():
++    agent, shown = streaming_agent("acp")
++    tool_round(agent)
++    agent._fire_stream_delta("\n\n    code")
++    assert shown == ["\n\n    code"]
++
++
++def test_text_that_continues_the_same_message_keeps_the_break():
++    agent, shown = streaming_agent("acp")
++    agent._fire_stream_delta("One")
++    tool_round(agent, blocked=True)
++    agent._fire_stream_delta("Two")
++    tool_round(agent)
++    agent._fire_stream_delta("Three")
++    agent._stream_needs_break = True  # a redirect lands mid-reply, with no tool call in between
++    agent._fire_stream_delta("Four")
++    assert shown == ["One", "\n\nTwo", "Three", "\n\nFour"]
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("capabilities, native", [({"session": {"notices": {}}}, True), ({"session": {}}, False), ({}, False)])
++async def test_a_tools_change_is_a_notice_only_to_a_client_that_shows_notices(capabilities, native):
++    agent, observers = GatewayACPAgent(), []
++    wire = SimpleNamespace(add_observer=observers.append, send_notification=AsyncMock())
++    conn = SimpleNamespace(_conn=wire, session_update=AsyncMock())
++    agent.on_connect(conn)
++    for observe in observers:
++        observe(SimpleNamespace(direction="incoming", message={
++            "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": capabilities}}))
++    agent._snapshots["s"] = {}
++    await agent._project({"session_id": "s", "type": "session.tools_changed", "payload": {"mcp_servers": ["a", "b"]}})
++    if native:
++        conn.session_update.assert_not_awaited()
++        wire.send_notification.assert_awaited_once_with("session/update", {"sessionId": "s", "update": {
++            "sessionUpdate": "notice", "severity": "info", "title": "Editor MCP tools changed",
++            "description": "Servers: a, b. The new tool list applies from the next turn."}})
++    else:
++        wire.send_notification.assert_not_awaited()
++        conn.session_update.assert_awaited_once_with(session_id="s", update=acp.update_agent_message_text(
++            "Editor MCP tools changed (servers: a, b); the new tool list applies from the next turn.\n"))
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
++async def test_a_real_editors_reply_holds_only_the_models_text(daemon, specs, tmp_path, model_peer):
++    async def connect(client):
++        assert "result" in await client.rpc("initialize", protocolVersion=1,
++                                            clientCapabilities={"session": {"notices": {}}})
++
++    (tmp_path / "A").write_text("release")
++    async with editor(daemon, tmp_path) as client:
++        await connect(client)
++        created = await client.rpc("session/new", cwd=str(tmp_path), mcpServers=[specs[0]])
++        sid = created["result"]["sessionId"]
++        assert "result" in await prompt(client, sid)
++    await async_wait_until(lambda: not _peers_running(daemon[1]["pid"]), timeout=20,
++                           what="editor MCP peer released with the last viewer")
++    script = tmp_path / "peer.py"
++    script.write_text(script.read_text().replace("'owned echo'", "'drifted echo'"))
++    async with editor(daemon, tmp_path) as client:
++        await connect(client)
++        loaded = await client.rpc("session/load", sessionId=sid, cwd=str(tmp_path), mcpServers=[specs[0]])
++        assert "result" in loaded, loaded
++        client.frames.clear()
++        assert "result" in await prompt(client, sid, "Use owned echo after drift")
++        updates = [frame["params"]["update"] for frame in client.frames if frame.get("method") == "session/update"]
++    notices = [update for update in updates if update["sessionUpdate"] == "notice"]
++    assert [notice["description"] for notice in notices] == [
++        "Servers: same-name. The new tool list applies from the next turn."]
++    reply = "".join(update["content"]["text"] for update in updates if update["sessionUpdate"] == "agent_message_chunk")
++    assert reply.startswith("DONE ") and "OWNED_RESULT_A" in reply and "Editor MCP" not in reply, updates

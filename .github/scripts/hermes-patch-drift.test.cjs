@@ -66,6 +66,14 @@ test("an acp_adapter patch must test the agent hermes acp builds, never the in-p
   assert.equal(inProcessOnly(adapter), true);
   assert.equal(inProcessOnly([adapter, viewer, forced].join("\n")), true);
   assert.equal(inProcessOnly([adapter, gateway, manager].join("\n")), true);
+  const daemonTest = (names) =>
+    diff(
+      "tests/acp_adapter/test_z.py",
+      `+from tests.acp_adapter.test_gateway_sessions import ${names}`,
+    );
+  assert.equal(inProcessOnly([adapter, daemonTest("editor")].join("\n")), false);
+  assert.equal(inProcessOnly([adapter, daemonTest("editor"), forced].join("\n")), true);
+  assert.equal(inProcessOnly([adapter, daemonTest("daemon")].join("\n")), true);
   // Only added test lines count: context, removals, and non-adapter patches are left alone.
   assert.equal(inProcessOnly([adapter, diff("tests/t.py", " HermesACPAgent()")].join("\n")), true);
   assert.equal(inProcessOnly([diff("tools/x.py", "+x"), forced].join("\n")), false);

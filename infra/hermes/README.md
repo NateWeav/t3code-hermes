@@ -45,7 +45,8 @@ apply (alone, or on the patches before it when it builds on them), must not reve
 means upstream now carries it), must stack in manifest order, and must not fail a patch-relevant
 Hermes test that passes on unpatched `main`. A patch that changes `acp_adapter/` must also ship a
 test that builds the agent as `hermes acp` does (`HermesACPAgent()` with no arguments, or
-`GatewayACPAgent`), and no test that forces the in-process server
+`GatewayACPAgent`) or runs `hermes acp` through the `editor` helper of
+`tests/acp_adapter/test_gateway_sessions.py`, and no test that forces the in-process server
 (`HermesACPAgent.__new__(HermesACPAgent, ...)`, `session_manager=`). Drift files a
 `hermes-patch-drift` issue, and the maintainer's resolver (a T3 Code webhook task) answers it with
 a PR that adds a rebased version, or deletes a patch upstream made obsolete, and applies the 30-day

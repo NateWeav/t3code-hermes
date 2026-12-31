@@ -262,7 +262,8 @@ change beside the longer wait upstream gave the calls that start an editor's MCP
 argument check: earlier versions honour the parameter but have the result tell the model it is "not a
 parameter of delegate_task and was probably ignored". Its `355036fdea` version (`main`, 2026-12-31) is the same
 change after upstream moved the check that a toolset list leaves a subagent some tool into `_cap_gives_tools`
-(`cf37294273`), which also judges a plugin's list. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
+(`cf37294273`), which also judges a plugin's list. It also lets a nested subagent continue a child it launched:
+earlier versions check `action="continue"` against the profile's depth only, and refuse it. The patch's `tests/acp_adapter/test_gateway_editor_delegation.py` drives a real gateway daemon and a
 real `hermes acp` process against a loopback model, covering foreground and background calls, a
 stock editor, each depth case, and a stop during a foreground call. Run it in a scratch checkout, as
 for `acp-delegation-progress`.

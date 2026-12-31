@@ -76,6 +76,20 @@ index 894bc1283b..5c89e474d7 100644
          session_id = snapshot["session_id"]
          await self._adopt(session_id, snapshot, allow_open=True)
          if mcp_servers:
+diff --git a/agent/subagents/continuation.py b/agent/subagents/continuation.py
+index d40836c7a4..f3a7e46ddd 100644
+--- a/agent/subagents/continuation.py
++++ b/agent/subagents/continuation.py
+@@ -117,7 +117,8 @@ def _refusal(parent_agent: Any) -> Optional[str]:
+     if is_spawn_paused():
+         return ("Delegation spawning is paused. Clear the pause via the TUI (`p` in /agents) or the "
+                 "`delegation.pause` RPC before retrying.")
+-    depth, max_spawn = getattr(parent_agent, "_delegate_depth", 0), _get_max_spawn_depth()
++    from agent.subagents.session_delegation import spawn_depth_for
++    depth, max_spawn = getattr(parent_agent, "_delegate_depth", 0), spawn_depth_for(parent_agent, _get_max_spawn_depth())
+     if isinstance(depth, int) and depth >= max_spawn:  # the same limit a spawn from here hits
+         return f"Delegation depth limit reached (depth={depth}, max_spawn_depth={max_spawn})."
+     return None
 diff --git a/agent/subagents/session_delegation.py b/agent/subagents/session_delegation.py
 new file mode 100644
 index 0000000000..f3423f0338
@@ -386,10 +400,10 @@ index 31b2c571fd..977a3ded64 100644
              request_id=request_id,  # the call's tool_call_id: a resend returns the original receipt
 diff --git a/tests/acp_adapter/test_gateway_editor_delegation.py b/tests/acp_adapter/test_gateway_editor_delegation.py
 new file mode 100644
-index 0000000000..efc233455c
+index 0000000000..f26345cc53
 --- /dev/null
 +++ b/tests/acp_adapter/test_gateway_editor_delegation.py
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,252 @@
 +"""An editor that asks for it gets foreground delegation and nested subagents in its ACP sessions.
 +
 +Real gateway daemon, real ``hermes acp`` stdio process (``acp_adapter.entry``, the ``GatewayACPAgent`` viewer),
@@ -449,6 +463,9 @@ index 0000000000..efc233455c
 +            self.server.hanging.set()
 +            self.server.release.wait(60)
 +            reply = "HANG_ANSWER"
++        elif level == 1 and self.server.continues and len(results) == 1:
++            child = re.search(r"sa-[0-9]+-[0-9a-f]+", results[0]).group()
++            call = {"action": "continue", "subagent_id": child, "message": "LEVEL2_TASK: report once more"}
 +        elif results:
 +            reply = "ROOT_DONE" if level == 0 else f"L{level} saw " + (
 +                "LEAF_ANSWER" if "LEAF_ANSWER" in results[-1] else "nothing")
@@ -486,7 +503,7 @@ index 0000000000..efc233455c
 +def scripted(model_peer):
 +    model_peer.RequestHandlerClass = ScriptedModel
 +    model_peer.calls, model_peer.hanging, model_peer.release = [], threading.Event(), threading.Event()
-+    model_peer.target = 3
++    model_peer.target, model_peer.continues = 3, False
 +    yield model_peer
 +    model_peer.release.set()
 +
@@ -582,6 +599,21 @@ index 0000000000..efc233455c
 +        assert reply.get("result", {}).get("stopReason") == "end_turn", reply
 +    assert max(call["level"] for call in scripted.calls) == 3
 +    assert "LEAF_ANSWER" in _at(scripted, 0)[-1]["results"][-1]
++
++
++@pytest.mark.platforms("linux")
++@pytest.mark.asyncio
++async def test_a_nested_launcher_can_continue_the_child_it_launched(daemon, tmp_path, scripted):
++    """Continuing reads the same depth as launching: the session's, not the profile's default of 1."""
++    scripted.root_call = {"tasks": [{"goal": "LEVEL1_TASK: delegate one level down, then ask again"}]}
++    scripted.target, scripted.continues = 2, True
++    async with editor(daemon, tmp_path) as acp:
++        sid = await _session(acp, tmp_path, {"foreground": True, "maxSpawnDepth": 3})
++        reply = await asyncio.wait_for(_prompt(acp, sid), 120)
++        assert reply.get("result", {}).get("stopReason") == "end_turn", reply
++    continued = _at(scripted, 1)[-1]["results"]
++    assert len(continued) == 2 and "LEAF_ANSWER" in continued[1], continued
++    assert len(_at(scripted, 2)) == 2, "the child ran again"
 +
 +
 +@pytest.mark.platforms("linux")

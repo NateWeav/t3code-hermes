@@ -5276,6 +5276,7 @@ const layerHermesWsRpc = HermesServerWsRpcGroup.toLayer(
     const hermesChatHubs = yield* HermesChatHubService.HermesChatHubService;
     const hermesKanban = yield* HermesKanbanService.HermesKanbanService;
     const hermesPatches = yield* HermesPatchService.HermesPatchService;
+    const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
     const hindsight = yield* HindsightService.HindsightService;
     const hindsightAgentMemory = yield* HindsightAgentMemory.HindsightAgentMemory;
     const paperclip = yield* PaperclipService.PaperclipService;
@@ -5312,8 +5313,11 @@ const layerHermesWsRpc = HermesServerWsRpcGroup.toLayer(
       [WS_METHODS.hermesPatchList]: () => hermesPatches.list,
       [WS_METHODS.hermesPatchApply]: (input) => hermesPatches.apply(input),
       [WS_METHODS.hermesPatchRevert]: (input) => hermesPatches.revert(input),
-      [WS_METHODS.hermesPatchUpdateHermes]: () => hermesPatches.updateHermes,
-      [WS_METHODS.hermesPatchRestore]: (input) => hermesPatches.restore(input),
+      [WS_METHODS.hermesPatchUpdateHermes]: () => providerMaintenanceRunner.updateHermes(),
+      [WS_METHODS.hermesPatchRestore]: ({ instanceId }) =>
+        hermesPatches.restore({ instanceId }, (restoreMissing) =>
+          providerMaintenanceRunner.updateHermes({ instanceId, restoreMissing }),
+        ),
       [WS_METHODS.hermesPatchDismiss]: (input) => hermesPatches.dismiss(input),
       [WS_METHODS.hermesGatewayRestart]: () => hermesPatches.restartGateway,
       [WS_METHODS.hermesGatewayRestartStatus]: () => hermesPatches.gatewayRestartStatus,

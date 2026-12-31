@@ -43,6 +43,7 @@ export function HermesPatchNotice(props: {
   const dismiss = useAtomCommand(serverEnvironment.hermesPatchDismiss, { reportFailure: false });
   const connected = useEnvironmentConnected(environmentId);
   const [busy, setBusy] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
 
   const fix = async () => {
     setBusy(true);
@@ -64,7 +65,9 @@ export function HermesPatchNotice(props: {
   };
 
   const hideForGood = async () => {
+    setDismissing(true);
     const result = await dismiss({ environmentId, input: { instanceId } });
+    setDismissing(false);
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     toastManager.add({
       type: "error",
@@ -87,8 +90,11 @@ export function HermesPatchNotice(props: {
             {action !== null && canChange ? <span>{describeHermesPatchDismissal(m)}</span> : null}
             <div className="flex flex-wrap items-center justify-end gap-3">
               {action !== null && canChange ? (
-                <InlineButton disabled={busy || !connected} onClick={() => void hideForGood()}>
-                  <T>Don't show again</T>
+                <InlineButton
+                  disabled={busy || dismissing || !connected}
+                  onClick={() => void hideForGood()}
+                >
+                  {dismissing ? gt`Saving…` : <T>Don't show again</T>}
                 </InlineButton>
               ) : null}
               <InlineButton
@@ -99,7 +105,11 @@ export function HermesPatchNotice(props: {
                 <T>See patches</T>
               </InlineButton>
               {action !== null && canChange ? (
-                <Button size="xs" disabled={busy || !connected} onClick={() => void fix()}>
+                <Button
+                  size="xs"
+                  disabled={busy || dismissing || !connected}
+                  onClick={() => void fix()}
+                >
                   {busy ? gt`Applying…` : action}
                 </Button>
               ) : null}
@@ -109,6 +119,7 @@ export function HermesPatchNotice(props: {
         <AlertAction>
           <Button
             aria-label={gt`Hide for now`}
+            disabled={dismissing}
             onClick={props.onHide}
             size="icon-xs"
             variant="ghost-muted"

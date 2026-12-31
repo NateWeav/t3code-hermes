@@ -22,7 +22,7 @@ export function useHermesPatches(environmentId: EnvironmentId) {
     refresh: store.refresh,
     change: store.change,
     applyAll: store.applyAll,
-    updateHermes: store.updateHermes,
+    updateHermes: () => store.updateHermes(resolve),
     restartGateway: store.restartGateway,
   };
 }

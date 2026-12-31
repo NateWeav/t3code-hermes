@@ -36,8 +36,9 @@ Hermes can lose its patches without T3 Code being involved, for example when `he
 a terminal and cannot put them back. T3 Code then says so in your Hermes chats, on every app, and
 names what is limited. **Apply patches** puts them all back and restarts the gateway once it has
 finished its current work. If the patches need a newer Hermes, the button is **Update Hermes**
-instead. T3 Code never changes the checkout on its own, and keeps your own edits: a patch that clashes
-with them is left out.
+instead. T3 Code never changes the checkout on its own, and applying patches keeps your own edits: a
+patch that clashes with them is left out. When **Update Hermes** runs instead, Hermes carries your
+edits over (or stashes or discards them) as described in [Update Hermes](#update-hermes).
 
 If T3 Code cannot write to the checkout, because a folder is read-only or the disk is full, it puts
 every file back as it was and says what stopped it. Fix that, then try again. If a file could not be put
@@ -53,15 +54,23 @@ When a patch is waiting on a newer Hermes, the page offers **Update Hermes**. It
 applied patches, updates Hermes, then puts back each one using the version that fits the new
 Hermes. Afterwards the page says what was reapplied and what is now waiting for a T3 Code update. If
 the update fails, the patches you had are put back. Updating Hermes from its provider card in
-Settings does the same, then restarts a gateway that runs as a service.
+Settings does the same.
+
+An update does not start while a Hermes turn is running in T3 Code: finish or stop the turn, then try
+again. Once started it goes on even if you close the app, and ends by restarting a gateway that runs
+as a service. Messages you send to Hermes meanwhile wait up to a minute for the gateway to come back;
+if the restart takes longer, a session started while the gateway is stopping can fail and need a
+retry.
+
+Most updates take about a minute. T3 Code falls back to Hermes's own full update, which takes a few
+minutes and says why, when it cannot take the short way: on Windows, on a Hermes channel other than
+`stable`, in a shallow clone, with your own edits in the checkout, or with the Hermes desktop app
+built from it.
 
 Uncommitted edits of your own in the checkout are carried over the update. When an edit no longer
 fits the new Hermes, Hermes keeps it in a git stash and the result names that stash, so you can
 bring it back with `git stash apply`. If you set Hermes's `updates.non_interactive_local_changes` to
-`discard`, Hermes drops those edits instead. It leaves a running Hermes gateway alone, so it never
-restarts without its patches; restart it afterwards with **Restart gateway**, as after any patch
-change. Hermes from before September 2026 always restarts
-its gateway while updating, before the patches are back, so restart it once more afterwards.
+`discard`, Hermes drops those edits instead.
 
 ## Things to know
 

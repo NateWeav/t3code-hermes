@@ -143,7 +143,11 @@ export function HermesPatchNotice(props: {
           layout={{ minHeight: 44, justifyContent: "center" }}
         >
           <Text fontSize={15} color={hideDisabled ? theme.muted : theme.primaryText}>
-            {fixable ? m(msg("Don't show again")) : m(msg("Hide for now"))}
+            {dismissing
+              ? m(msg("Saving…"))
+              : fixable
+                ? m(msg("Don't show again"))
+                : m(msg("Hide for now"))}
           </Text>
         </Pressable>
       </View>

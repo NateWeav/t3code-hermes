@@ -103,16 +103,23 @@ const makeRestartableCheckout = (restart: {
       directory: NodePath.dirname(binaryPath),
       name: "hermes",
       source: [
-        'import { rmSync, writeFileSync } from "node:fs";',
+        'import { execFileSync } from "node:child_process";',
+        'import { appendFileSync, rmSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
+        'const home = process.env.HERMES_HOME ?? join(process.env.HOME, ".hermes");',
+        // An update that moves HEAD.
+        'const identity = ["-c", "user.name=t", "-c", "user.email=t@t"];',
+        'const commit = [...identity, "commit", "--quiet", "--allow-empty", "-m", "new"];',
+        'if (process.argv[3] === "--yes") process.exit(execFileSync("git", commit).length);',
         'if (process.argv.slice(2).join(" ") !== "gateway restart") process.exit(64);',
-        `if (${restart.stopsGateway === true}) rmSync(join(process.env.HERMES_HOME, "gateway.sock"));`,
+        'appendFileSync(join(home, "restarts.log"), "restart\\n");',
+        `if (${restart.stopsGateway === true}) rmSync(join(home, "gateway.sock"));`,
         `if (${restart.exitCode} !== 0) {`,
         '  console.error("✗ Gateway service restart failed.");',
         `  process.exit(${restart.exitCode});`,
         "}",
         `if (${restart.leavesGateway === true}) process.exit(0);`,
-        'writeFileSync(join(process.env.HERMES_HOME, "gateway.pid"), JSON.stringify({ pid: 5151 }));',
+        'writeFileSync(join(home, "gateway.pid"), JSON.stringify({ pid: 5151 }));',
       ].join("\n"),
     });
     return { root, binaryPath, home };
@@ -298,6 +305,55 @@ describe("HermesPatchService", () => {
 
         const after = yield* service.list;
         assert.isNotNull(after.gatewayRestartFailure);
+      }).pipe(withInstance(binaryPath, home));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  // Live clock: the service polls the gateway's socket.
+  it.live.each([
+    { name: "takes over a restart queued for the same gateway", sameHome: true },
+    {
+      name: "leaves a restart queued for another Hermes's gateway to run after it",
+      sameHome: false,
+    },
+  ])("an update $name", ({ sameHome }) =>
+    Effect.gen(function* () {
+      const { binaryPath, home } = yield* makeRestartableCheckout({ exitCode: 0 });
+      const fileSystem = yield* FileSystem.FileSystem;
+      // The other account is told apart by HOME alone.
+      const userHome = yield* fileSystem.makeTempDirectoryScoped({ prefix: "hermes-user-" });
+      const updated = sameHome ? home : NodePath.join(userHome, ".hermes");
+      NodeFS.mkdirSync(updated, { recursive: true });
+      for (const gatewayHome of new Set([home, updated])) {
+        yield* Effect.acquireRelease(
+          Effect.promise(() => startFakeGateway({ home: gatewayHome, pid: 4242 })),
+          (fake) => Effect.promise(fake.close),
+        );
+      }
+      const restarts = (of: string) =>
+        NodeFS.readFileSync(NodePath.join(of, "restarts.log"), "utf8");
+      yield* Effect.gen(function* () {
+        const service = yield* HermesPatchService;
+        const lock = providerUpdateLock(HERMES_UPDATE_LOCK_KEY).withPermits(1);
+        yield* lock(
+          Effect.gen(function* () {
+            yield* service.restartGateway;
+            const update = yield* service.updateInstallHoldingLock({
+              executable: binaryPath,
+              env: {
+                ...process.env,
+                ...(sameHome ? { HERMES_HOME: home } : { HERMES_HOME: undefined, HOME: userHome }),
+              },
+            });
+            assert.isFalse(update.updateFailed);
+            const { gateway } = yield* update.gatewayRestarted;
+            assert.deepStrictEqual(gateway, { state: "upToDate", canRestart: true });
+            assert.strictEqual(restarts(updated), "restart\n");
+          }),
+        );
+        // Behind the queued restart, so by now that one ran or saw it was replaced.
+        yield* lock(Effect.void);
+        assert.strictEqual(restarts(home), "restart\n");
       }).pipe(withInstance(binaryPath, home));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

@@ -512,7 +512,7 @@ function HermesPatchesScreen({ environmentId }: { readonly environmentId: Enviro
       )}
       {shouldOfferHermesUpdate(snapshot) || patches.updating ? (
         <View className="gap-2">
-          <NoticeText text={HERMES_UPDATE_DESCRIPTION} />
+          <NoticeText text={patches.updateProgress ?? HERMES_UPDATE_DESCRIPTION} />
           <ActionButton
             label={updateLabel}
             disabled={patches.busy || !patches.allowed.updateHermes}

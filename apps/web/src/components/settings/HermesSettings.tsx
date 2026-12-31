@@ -219,6 +219,7 @@ function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId:
     error,
     changingPatchId,
     updating,
+    updateProgress,
     updateSummary,
     busy,
     refresh,
@@ -285,7 +286,7 @@ function HermesPatchesOnEnvironment({ environmentId }: { readonly environmentId:
       {shouldOfferHermesUpdate(snapshot) || updating ? (
         <SettingsRow
           title={<NoticeTitle tone="info">Hermes update</NoticeTitle>}
-          description={HERMES_UPDATE_DESCRIPTION}
+          description={updateProgress ?? HERMES_UPDATE_DESCRIPTION}
           control={
             <Button size="sm" disabled={busy || !allowed.updateHermes} onClick={updateHermes}>
               {updating ? HERMES_UPDATE_PENDING_LABEL : HERMES_UPDATE_LABEL}
@@ -424,7 +425,7 @@ function HermesPatchesEverywhere({
         environmentId,
         kind: "update",
         tone: "info",
-        text: HERMES_UPDATE_DESCRIPTION,
+        text: work.updateProgress ?? HERMES_UPDATE_DESCRIPTION,
         action: (
           <Button
             size="sm"

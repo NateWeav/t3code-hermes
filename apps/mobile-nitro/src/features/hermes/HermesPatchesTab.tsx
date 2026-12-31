@@ -81,7 +81,7 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
   }
   const { patches, checkoutPath } = snapshot;
   const gateway = describeHermesGateway(snapshot.gateway, snapshot.gatewayRestartFailure);
-  const update = () => run("Hermes not updated", store.updateHermes());
+  const update = () => run("Hermes not updated", store.updateHermes(m));
   const updateLabel = page.updating ? HERMES_UPDATE_PENDING_LABEL : HERMES_UPDATE_LABEL;
   return (
     <>
@@ -107,7 +107,7 @@ export function HermesPatchesTab({ environmentId, offline }: HermesTabProps) {
           </GroupedSection>
         )}
         {shouldOfferHermesUpdate(snapshot) || page.updating ? (
-          <GroupedSection key="update" footer={HERMES_UPDATE_DESCRIPTION}>
+          <GroupedSection key="update" footer={page.updateProgress ?? HERMES_UPDATE_DESCRIPTION}>
             <ActionRow
               icon="arrow.up.circle"
               title={HERMES_UPDATE_LABEL}

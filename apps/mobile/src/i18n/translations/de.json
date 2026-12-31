@@ -4024,6 +4024,7 @@
   "0d3138c23b92dcbe": ["Bis dahin eingeschränkt: ", ["features"], ". Hermes ist neuer als diese Patches. Ein T3 Code-Update bringt passende mit."],
   "a337ab5418e89af1": "Hermes-Update nicht abgeschlossen",
   "26128285c556ee2e": "„Nicht mehr anzeigen“ lässt diese Patches weg. Du kannst sie weiterhin unter Einstellungen → Hermes anwenden.",
+  "5f26aa2c9b90833a": "Das langsamere vollständige Hermes-Update wurde ausgeführt.",
   "12ebc88b678d7a97": "Issues dieses Hosts können noch nicht angezeigt werden.",
   "db2ab9179ba7afa9": "Server konnte nicht gestoppt werden",
   "09756246b4f00416": ["localhost:", ["port"], " stoppen"],

@@ -624,7 +624,9 @@ Verified against hermes-agent `ca43606920` (`main`, 2026-11-06), alone and after
 Its `90d6b98fd8` version (`main`, 2026-11-06) is the same change on top of `acp-active-steering`,
 and applies only after it; its `c700d85c43` version (`main`, 2026-12-01) is the same on that patch's
 `c700d85c43` version; its `ed5af24985` version (`main`, 2026-12-19) is the same on that patch's
-`ed5af24985` version, beside upstream's per-session close state (`5bf6b8c7ff`, `c66caaa2d6`).
+`ed5af24985` version, beside upstream's per-session close state (`5bf6b8c7ff`, `c66caaa2d6`). Its
+`e6763a6fd1` version (`main`, 2026-12-31) is the same change beside upstream's handling of malformed
+prompt blocks (`1298ce6a24`), and applies alone.
 The change is in `hermes acp` only, so new `hermes acp` processes pick it up; restarting the gateway
 is not required. Run the patch's `tests/acp_adapter/test_gateway_unprompted_turn.py` in a scratch
 checkout, as for `acp-delegation-progress`.
@@ -788,7 +790,9 @@ re-baselined on upstream's prompt text for GPT models (`dde78e1f27`). Its `92c0b
 conversation's own tab (`2abbd42ce0`). Its `4a3640ef0b` version (`main`, 2026-12-29) is the same change, with
 the snapshot re-baselined on upstream's batch guidance for GPT models (`b405815121`). Its `5374f28e17`
 version (`main`, 2026-12-30) is the same change, with the snapshot re-baselined after upstream dropped the
-Desktop settings line off non-Desktop prompts (`70474ba541`, `26cde6884e`). Run the patch's
+Desktop settings line off non-Desktop prompts (`70474ba541`, `26cde6884e`). Its `e6763a6fd1` version
+(`main`, 2026-12-31) is the same change, with the snapshot re-baselined on upstream's `clarify` text about
+the background a question needs (`2a64832c56`). Run the patch's
 `tests/gateway/test_delegation_task_model.py` and
 `tests/acp_adapter/test_gateway_delegation_continue.py`
 (which reuses the progress patch's `test_gateway_delegation_progress.py`) in a scratch checkout, as
@@ -971,7 +975,8 @@ The notice goes out as an ACP `notice` session update to a client that advertise
 stays message text for any other.
 
 Verified against hermes-agent `eb711742b4` (`main`, 2026-12-29), alone, `4a3640ef0b` (`main`, 2026-12-29), after the
-other patches, and `c700d85c43` (`main`, 2026-12-01), alone. It applies unchanged at every commit the other patches name.
+other patches, and `c700d85c43` (`main`, 2026-12-01), alone. Its `e6763a6fd1` version (`main`, 2026-12-31) is the same
+change beside upstream's handling of malformed prompt blocks (`1298ce6a24`).
 Restart the Hermes gateway after applying it: the gateway runs the turns that add the break. The patch's
 `tests/acp_adapter/test_gateway_reply_text.py` drives a real gateway daemon and `hermes acp` process. Run it in a scratch
 checkout, as for `acp-delegation-progress`.

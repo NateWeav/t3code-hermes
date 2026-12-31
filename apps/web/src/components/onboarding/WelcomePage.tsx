@@ -26,7 +26,10 @@ import {
   vendorCliInstallCommand,
 } from "@t3tools/shared/vendorCliInstall";
 import { codexCliSwitch } from "@t3tools/client-runtime/codex-cli-switch";
-import { providerTerminalSetup } from "@t3tools/client-runtime/provider-terminal-setup";
+import {
+  providerTerminalSetup,
+  setsUpInTerminal,
+} from "@t3tools/client-runtime/provider-terminal-setup";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -528,10 +531,12 @@ function terminalCommandFor(provider: ServerProvider, serverConfig: WelcomeServe
   if (provider.installed) {
     return resolveOnboardingProviderLoginCommand(provider, serverConfig.settings, os);
   }
-  if (isVendorCliInstallDriver(provider.driver))
-    return vendorCliInstallCommand(provider.driver, os);
   const config = serverConfig.settings.providerInstances[provider.instanceId]?.config;
-  return providerTerminalSetup(provider, config, os)?.command ?? null;
+  if (setsUpInTerminal(provider))
+    return providerTerminalSetup(provider, config, os)?.command ?? null;
+  return isVendorCliInstallDriver(provider.driver)
+    ? vendorCliInstallCommand(provider.driver, os)
+    : null;
 }
 
 // Shared by the page (to enable Start) and the agents section, so both agree on what is ready.

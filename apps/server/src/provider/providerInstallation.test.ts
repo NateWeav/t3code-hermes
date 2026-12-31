@@ -361,6 +361,7 @@ describe("provider installation routing", () => {
   it.effect.each([
     { kind: "claudeAgent", binaryPath: "/opt/claude/bin/claude" },
     { kind: "codex", binaryPath: "~/bin/codex" },
+    { kind: "hermes", binaryPath: "~/bin/hermes" },
   ])("refuses to install $kind over a custom executable", ({ kind, binaryPath }) =>
     Effect.gen(function* () {
       const id = ProviderInstanceId.make(kind);

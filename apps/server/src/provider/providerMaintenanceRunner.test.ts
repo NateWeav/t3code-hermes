@@ -851,6 +851,7 @@ describe("providerMaintenanceRunner", () => {
                 reapplied: [HermesPatchId.make("acp-fast-mode")],
                 awaitingPatchUpdate: [],
                 notReapplied: [],
+                gatewayRestarted: Effect.succeed({ gateway: null, gatewayRestartFailure: null }),
               };
             }),
         },
@@ -882,6 +883,124 @@ describe("providerMaintenanceRunner", () => {
       ),
     );
   });
+
+  it.effect(
+    "runs a Patches tab update to the end after its client left, gateway restart first",
+    () => {
+      const hermes = ProviderDriverKind.make("hermes");
+      const hermesId = ProviderInstanceId.make("hermes");
+      const log: Array<string> = [];
+      return Effect.gen(function* () {
+        const restarting = yield* Deferred.make<void>();
+        const restarted = yield* Deferred.make<void>();
+        const finished = yield* Deferred.make<void>();
+        const { registry, updateStatesRef } = yield* makeRegistry(
+          { ...baseProvider, driver: hermes, instanceId: hermesId },
+          { installedVersionAfterUpdate: "1.0.0" },
+        );
+        const updater = yield* makeTestRunner(
+          {
+            ...registry,
+            setProviderMaintenanceActionState: (input) =>
+              registry
+                .setProviderMaintenanceActionState(input)
+                .pipe(
+                  Effect.tap(() =>
+                    input.state?.status !== "running" && input.state?.status !== "queued"
+                      ? Deferred.succeed(finished, undefined)
+                      : Effect.void,
+                  ),
+                ),
+            refreshInstance: () =>
+              Effect.sync(() => log.push("full probe")).pipe(Effect.andThen(registry.getProviders)),
+            refreshAfterUpdate: (provider, instanceId) =>
+              Effect.sync(() => log.push("verified")).pipe(
+                Effect.andThen(registry.refreshAfterUpdate(provider, instanceId)),
+              ),
+            getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
+              Effect.succeed(
+                makeProviderMaintenanceCapabilities({
+                  provider,
+                  packageName: null,
+                  updateExecutable: "/opt/hermes-agent/venv/bin/hermes",
+                  updateArgs: ["update", "--yes"],
+                  updateLockKey: HERMES_UPDATE_LOCK_KEY,
+                }),
+              ),
+          },
+          undefined,
+          undefined,
+          {
+            defaultInstanceId: Effect.succeed(hermesId),
+            updateInstallHoldingLock: () =>
+              Effect.sync(() => {
+                log.push("updated");
+                return {
+                  snapshot: {
+                    availability: "ready",
+                    checkoutPath: "/opt/hermes-agent",
+                    detachedHead: false,
+                    patches: [],
+                    gateway: { state: "restarting", canRestart: true },
+                    gatewayRestartFailure: null,
+                  },
+                  previousHeadCommit: null,
+                  updateFailed: false,
+                  failureOutput: null,
+                  reapplied: [],
+                  awaitingPatchUpdate: [],
+                  notReapplied: [],
+                  gatewayRestarted: Deferred.succeed(restarting, undefined).pipe(
+                    Effect.andThen(Deferred.await(restarted)),
+                    Effect.andThen(
+                      Effect.sync(() => {
+                        if (!log.includes("gateway restarted")) log.push("gateway restarted");
+                      }),
+                    ),
+                    Effect.as({
+                      gateway: { state: "upToDate", canRestart: true } as const,
+                      gatewayRestartFailure: "The gateway stopped and did not come back.",
+                    }),
+                  ),
+                };
+              }),
+          },
+        );
+        const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
+
+        const client = yield* updater.updateHermes().pipe(Effect.forkScoped);
+        yield* Deferred.await(restarting);
+        yield* Fiber.interrupt(client);
+        const turn = yield* gate
+          .execute(
+            hermesId,
+            Effect.sync(() => log.push("turn started")),
+          )
+          .pipe(Effect.forkScoped);
+        const second = yield* updater.updateHermes().pipe(Effect.flip);
+        assert.include(second.detail, "already running");
+
+        yield* Deferred.succeed(restarted, undefined);
+        yield* Deferred.await(finished);
+        yield* Fiber.join(turn);
+        // A session opened while the gateway restarts would fail, so the turn waits for it too.
+        assert.deepStrictEqual(log.slice(0, 2), ["updated", "gateway restarted"]);
+        assert.sameMembers(log.slice(2), ["turn started", "verified"]);
+        const state = (yield* Ref.get(updateStatesRef)).at(-1);
+        assert.strictEqual(state?.status, "unchanged");
+        assert.include(state?.message ?? "", "did not come back");
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ProviderInstallationGate.layer,
+            layerNonWindowsPlatform,
+            layerLatestVersionHttpClient("1.0.0"),
+            layerMockSpawner(() => ({ stdout: "" })),
+          ),
+        ),
+      );
+    },
+  );
 
   it.effect.each([
     {

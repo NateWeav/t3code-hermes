@@ -1,4 +1,10 @@
-import { describeParkedHermesEdits } from "@t3tools/contracts/hermesPatches";
+import {
+  describeFullHermesUpdate,
+  describeParkedHermesEdits,
+  HermesPatchError,
+  type HermesPatchId,
+  type HermesPatchUpdateHermesResult,
+} from "@t3tools/contracts/hermesPatches";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -12,6 +18,7 @@ import {
 } from "@t3tools/contracts/server";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -48,6 +55,7 @@ import {
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import type { ProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+const HERMES_DRIVER = ProviderDriverKind.make("hermes");
 const isServerProviderUpdateError = Schema.is(ServerProviderUpdateError);
 
 const UPDATE_OUTPUT_MAX_BYTES = 10_000;
@@ -57,6 +65,9 @@ const UPDATE_PROGRESS_MAX_LENGTH = 200;
 // An installer may write for minutes without a line ending; only its tail matters.
 const UPDATE_PARTIAL_LINE_MAX_LENGTH = 4_096;
 const UPDATE_DRAIN_TIMEOUT = Duration.seconds(5);
+// Usually over in seconds. Past this, the old gateway is finishing work of its own, such as a chat on
+// a messaging platform, and still serves sessions.
+const GATEWAY_RESTART_HOLD = Duration.minutes(1);
 const UPDATE_BUSY_MESSAGE =
   "Active turns or a running server are using this provider. Finish or stop them, then try updating again.";
 
@@ -86,6 +97,15 @@ export interface ProviderMaintenanceRunnerShape {
           readonly dropIfBusy?: boolean | undefined;
         },
   ) => Effect.Effect<ServerProviderUpdatedPayload, ServerProviderUpdateError>;
+  /**
+   * The Patches tab's Update Hermes: the same update for the enabled Hermes, run even at the latest
+   * release, since a patch can need commits or repairs a version number does not show.
+   */
+  readonly updateHermes: (input?: {
+    readonly instanceId: ProviderInstanceId;
+    /** Revalidates missing patches under the lock and reports which ones are still wanted. */
+    readonly restoreMissing: (ids: ReadonlyArray<HermesPatchId>) => void;
+  }) => Effect.Effect<HermesPatchUpdateHermesResult, HermesPatchError>;
 }
 
 export class ProviderMaintenanceRunner extends Context.Service<
@@ -468,16 +488,23 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
     update: ProviderMaintenanceCommandAction,
     targetVersion: string | null | undefined,
     onProgress: (line: string) => Effect.Effect<void>,
+    onUpdated: (update: HermesPatchService.HermesInstallUpdate) => void,
+    onFailed: ((error: HermesPatchError) => void) | undefined,
+    restoreMissing: ((ids: ReadonlyArray<HermesPatchId>) => void) | undefined,
+    shownInstanceId: ProviderInstanceId | undefined,
   ) =>
     hermesPatches
       .updateInstallHoldingLock({
         executable: update.executable,
         env: update.env ?? process.env,
+        ...(restoreMissing ? { restoreMissing } : {}),
+        ...(shownInstanceId ? { shownInstanceId } : {}),
         ...(targetVersion ? { targetVersion } : {}),
         onProgress,
       })
       .pipe(
         Effect.map((result): ProviderMaintenanceCommandResult => {
+          onUpdated(result);
           const listed = (label: string, ids: ReadonlyArray<string>) =>
             ids.length > 0 ? [`${label}: ${ids.join(", ")}`] : [];
           const patches = [
@@ -487,6 +514,9 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             ...(result.parkedLocalChanges === undefined
               ? []
               : [describeParkedHermesEdits(result.parkedLocalChanges)]),
+            ...(result.fullUpdateReason === undefined
+              ? []
+              : [describeFullHermesUpdate(result.fullUpdateReason)]),
           ].join("\n");
           return {
             stdout: patches,
@@ -496,15 +526,16 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             stderrTruncated: false,
           };
         }),
-        Effect.catch((error) =>
-          Effect.succeed<ProviderMaintenanceCommandResult>({
+        Effect.catch((error) => {
+          onFailed?.(error);
+          return Effect.succeed<ProviderMaintenanceCommandResult>({
             stdout: "",
             stderr: error.detail,
             exitCode: 1,
             stdoutTruncated: false,
             stderrTruncated: false,
-          }),
-        ),
+          });
+        }),
       );
 
   const verifyFromRefresh = (
@@ -564,9 +595,15 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
       }),
     );
 
-  const updateProvider: ProviderMaintenanceRunnerShape["updateProvider"] = Effect.fn(
-    "ProviderMaintenanceRunner.updateProvider",
-  )(function* (target) {
+  const runUpdate = Effect.fn("ProviderMaintenanceRunner.updateProvider")(function* (
+    target: Parameters<ProviderMaintenanceRunnerShape["updateProvider"]>[0],
+    /** Set for the Patches tab: update even at the latest release, and hand back the details. */
+    fromPatches?: {
+      readonly onUpdated: (update: HermesPatchUpdateHermesResult) => void;
+      readonly onFailed: (error: HermesPatchError) => void;
+      readonly restoreMissing: ((ids: ReadonlyArray<HermesPatchId>) => void) | undefined;
+    },
+  ) {
     const provider = typeof target === "string" ? target : target.provider;
     const instanceId =
       typeof target === "string"
@@ -741,7 +778,22 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               return yield* finish(previousUpdateState);
             }
 
-            if (targetVersion === undefined) {
+            const isHermes = command?.lockKey === HERMES_UPDATE_LOCK_KEY;
+            // The probe below boots a whole Hermes only to learn its version, which the checkout
+            // says too. It still runs at the latest version, to correct a stale snapshot.
+            const knownBehind =
+              isHermes &&
+              candidateVersion !== null &&
+              (yield* hermesPatches
+                .installedVersion(command.executable)
+                .pipe(
+                  Effect.map(
+                    (installed) =>
+                      installed !== null &&
+                      compareSemverVersions(installed, candidateVersion.replace(/^v/, "")) < 0,
+                  ),
+                ));
+            if (targetVersion === undefined && fromPatches === undefined && !knownBehind) {
               const prior = (yield* providerRegistry.getProviders).find(
                 (candidate) => candidate.instanceId === instanceId,
               );
@@ -780,6 +832,9 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             // `hermes update` on its own parks the T3 patches in a git stash and leaves them off
             // when restoring them conflicts, so Hermes updates go through the Patches path.
             let postDrainFailure: string | null = null;
+            const hermes: { update: HermesPatchService.HermesInstallUpdate | null } = {
+              update: null,
+            };
             // The drain can also outlast the reason an automatic update was started.
             let drainedOut = false;
             const result = yield* command
@@ -836,10 +891,29 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                           return MANAGED_UPDATE_SUCCEEDED;
                         }
                         yield* providerRegistry.prepareUpdate(sharingInstances);
+                        if (isHermes) {
+                          yield* setRunningMessage("Preparing the Hermes update");
+                          const updated = yield* runHermesUpdate(
+                            command,
+                            candidateVersion,
+                            setRunningMessage,
+                            (update) => {
+                              hermes.update = update;
+                            },
+                            fromPatches?.onFailed,
+                            fromPatches?.restoreMissing,
+                            fromPatches && instanceId,
+                          );
+                          // A session opened while its gateway goes away fails, so turns wait.
+                          if (hermes.update !== null) {
+                            yield* hermes.update.gatewayRestarted.pipe(
+                              Effect.timeoutOption(GATEWAY_RESTART_HOLD),
+                            );
+                          }
+                          return updated;
+                        }
                         yield* setRunningMessage(`Running ${describeCommand(command)}`);
-                        return yield* command.lockKey === HERMES_UPDATE_LOCK_KEY
-                          ? runHermesUpdate(command, candidateVersion, setRunningMessage)
-                          : runMaintenanceCommand(command, setRunningMessage);
+                        return yield* runMaintenanceCommand(command, setRunningMessage);
                       }),
                       ProviderInstallationGate.installingIdentity(fresh),
                       {
@@ -859,6 +933,15 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                   Effect.as(MANAGED_UPDATE_SUCCEEDED),
                 );
             if (drainedOut) return yield* finish(previousUpdateState);
+            // Waits on past `GATEWAY_RESTART_HOLD`, to keep the update lock: no patch change may
+            // rewrite the code a new gateway is loading. `hermes gateway restart` ends on its own.
+            const { update: hermesUpdate } = hermes;
+            const gateway = hermesUpdate === null ? null : yield* hermesUpdate.gatewayRestarted;
+            if (hermesUpdate !== null && gateway !== null) {
+              const { gatewayRestarted: _, skippedUpdate: __, ...update } = hermesUpdate;
+              fromPatches?.onUpdated({ ...update, snapshot: { ...update.snapshot, ...gateway } });
+              if (hermesUpdate.skippedUpdate) return yield* finish(previousUpdateState);
+            }
             const finishedAt = yield* nowIso;
             if (postDrainFailure !== null) {
               return yield* finish(
@@ -930,7 +1013,10 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               verifiedProviders.some((verifiedProvider) => isOutdatedProvider(verifiedProvider));
             return yield* finish(
               makeUpdateState({
-                status: couldNotVerify || stillOutdated ? "unchanged" : "succeeded",
+                status:
+                  couldNotVerify || stillOutdated || gateway?.gatewayRestartFailure
+                    ? "unchanged"
+                    : "succeeded",
                 startedAt,
                 finishedAt,
                 message: couldNotVerify
@@ -939,9 +1025,13 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                     : "Update command completed, but T3 Code could not verify the provider version."
                   : stillOutdated
                     ? "Update command completed, but T3 Code still detects an outdated provider version."
-                    : needsOpenCodeServerRestart(verifiedProviders)
-                      ? OPENCODE_SERVER_RESTART_MESSAGE
-                      : "Provider updated.",
+                    : gateway?.gatewayRestartFailure
+                      ? `Hermes updated, but its gateway does not run the new version. ${gateway.gatewayRestartFailure}`
+                      : needsOpenCodeServerRestart(verifiedProviders)
+                        ? OPENCODE_SERVER_RESTART_MESSAGE
+                        : hermesUpdate?.fullUpdateReason
+                          ? `Provider updated, with Hermes's slower full update. ${hermesUpdate.fullUpdateReason}`
+                          : "Provider updated.",
                 output: commandOutput(result),
               }),
             );
@@ -1006,8 +1096,51 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
     );
   });
 
+  const updateHermes = Effect.fn("ProviderMaintenanceRunner.updateHermes")(function* (
+    input?: Parameters<ProviderMaintenanceRunnerShape["updateHermes"]>[0],
+  ) {
+    // Not from provider snapshots: an instance whose secret is locked reads as disabled there, and
+    // the next one can be another account's Hermes.
+    const instanceId = input?.instanceId ?? (yield* hermesPatches.defaultInstanceId);
+    if (instanceId === null) {
+      return yield* new HermesPatchError({
+        reason: "unavailable",
+        detail: "Hermes is turned off in T3 Code.",
+      });
+    }
+    const updated: {
+      result: HermesPatchUpdateHermesResult | null;
+      error: HermesPatchError | null;
+    } = { result: null, error: null };
+    const { providers } = yield* runUpdate(
+      { provider: HERMES_DRIVER, instanceId },
+      {
+        onUpdated: (result) => {
+          updated.result = result;
+        },
+        onFailed: (error) => {
+          updated.error = error;
+        },
+        restoreMissing: input?.restoreMissing,
+      },
+    ).pipe(
+      Effect.mapError(
+        (error) => new HermesPatchError({ reason: "wrongState", detail: error.reason }),
+      ),
+    );
+    if (updated.result !== null) return updated.result;
+    if (updated.error !== null) return yield* updated.error;
+    // It ended before Hermes was touched, and the update state says why.
+    const state = providers.find((provider) => provider.instanceId === instanceId)?.updateState;
+    return yield* new HermesPatchError({
+      reason: "commandFailed",
+      detail: state?.message ?? "Hermes could not be updated.",
+    });
+  });
+
   return ProviderMaintenanceRunner.of({
-    updateProvider,
+    updateProvider: runUpdate,
+    updateHermes,
   });
 });
 

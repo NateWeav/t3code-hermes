@@ -11,6 +11,7 @@ import type {
   HermesMemoryTarget,
 } from "@t3tools/contracts/hermesMemory";
 import type { HermesPatchesSnapshot, HermesPatchId } from "@t3tools/contracts/hermesPatches";
+import type { M } from "gt-i18n";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -227,6 +228,7 @@ export interface HermesPatchesPage extends HermesPatchWork {
   /** The checkout is changing, so nothing else may change it. */
   readonly busy: boolean;
   readonly restarting: boolean;
+  readonly updateProgress: string | null;
   readonly allowed: Allowed<"apply" | "remove" | "updateHermes" | "restartGateway">;
 }
 
@@ -255,7 +257,7 @@ export function hermesPatchPermissions(
  */
 export function createHermesPatchesStore(
   registry: AtomRegistry.AtomRegistry,
-  server: ServerAtoms<"hermesPatches" | HermesPatchCommands>,
+  server: ServerAtoms<"hermesPatches" | "hermesUpdateProgressAtom" | HermesPatchCommands>,
   environmentId: EnvironmentId,
 ) {
   const queryAtom = server.hermesPatches({ environmentId, input: {} });
@@ -264,12 +266,16 @@ export function createHermesPatchesStore(
     const result = get(queryAtom);
     const snapshot = AsyncResult.getOrElse(result, () => null);
     const work = get(workAtom);
+    const updateProgress = get(server.hermesUpdateProgressAtom(environmentId));
+    const updating = work.updating || updateProgress !== null;
     return {
       ...work,
+      updating,
+      updateProgress,
       snapshot,
       isPending: result.waiting && snapshot === null,
       failure: snapshot === null && result._tag === "Failure" ? result.cause : null,
-      busy: work.changingPatchId !== null || work.applyingAll || work.updating,
+      busy: work.changingPatchId !== null || work.applyingAll || updating,
       restarting: snapshot?.gateway?.state === "restarting",
       allowed: hermesPatchPermissions(get, server, environmentId),
     };
@@ -330,7 +336,7 @@ export function createHermesPatchesStore(
       return failed === null || reason === null ? null : `${failed.patch.title}: ${reason}`;
     },
     /** A finished update leaves what it did in `updateSummary`. */
-    updateHermes: async () => {
+    updateHermes: async (resolve: M) => {
       if (registry.get(pageAtom).busy) return null;
       track({ updating: true, updateSummary: null });
       const result = await runAtomCommand(
@@ -341,7 +347,8 @@ export function createHermesPatchesStore(
       );
       track({
         updating: false,
-        updateSummary: result._tag === "Success" ? describeHermesUpdateResult(result.value) : null,
+        updateSummary:
+          result._tag === "Success" ? describeHermesUpdateResult(result.value, resolve) : null,
       });
       refresh();
       return failureText(result, "Hermes could not be updated.");

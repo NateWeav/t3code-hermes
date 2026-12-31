@@ -9,6 +9,7 @@ import {
 import {
   isProviderInstallActive,
   providerRuntimeState,
+  programPathHint,
   vendorInstallerNote,
 } from "@t3tools/client-runtime/provider-install";
 import { isProviderSignInActive } from "@t3tools/client-runtime/provider-sign-in";
@@ -25,6 +26,7 @@ import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { CommandBlock } from "../CommandBlock";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
@@ -65,15 +67,16 @@ export function ProviderSetupSection(
   const gt = useGT();
   const name = props.displayName;
   const canSetUp = !props.readOnly && props.provider?.setup !== undefined;
-  const installPhase = useEnvironmentQuery(
+  const m = useMessages();
+  const installation = useEnvironmentQuery(
     canSetUp
       ? serverEnvironment.providerInstallState({
           environmentId: props.environmentId,
           input: { instanceId: props.instanceId },
         })
       : null,
-    useMessages(),
-  ).data?.phase;
+    m,
+  ).data;
   if (props.readOnly) {
     return (
       <SettingsRow title={gt`Setup unavailable`} description={gt`Provider setup is read-only.`} />
@@ -87,6 +90,7 @@ export function ProviderSetupSection(
       />
     );
   }
+  const pathHint = programPathHint(props.provider, installation);
   return (
     <Fragment key={`${props.environmentId}:${props.instanceId}`}>
       <ProviderInstallationRow {...props} provider={props.provider} />
@@ -97,9 +101,16 @@ export function ProviderSetupSection(
           instanceId={props.instanceId}
           provider={props.provider}
           readOnly={false}
-          justInstalled={installPhase === "succeeded"}
+          justInstalled={installation?.phase === "succeeded"}
           signInKey={props.signInKey}
         />
+      )}
+      {pathHint === null ? null : (
+        <SettingsRow title={m(pathHint.title)} description={m(pathHint.note)}>
+          <div className="py-3">
+            <CommandBlock command={pathHint.command} />
+          </div>
+        </SettingsRow>
       )}
     </Fragment>
   );

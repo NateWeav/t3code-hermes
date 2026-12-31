@@ -3103,6 +3103,7 @@ describe("Hermes permission modes", () => {
     /** T3 cannot tell whether this Hermes has the patch. */
     readonly patchUnknown?: boolean;
     readonly sessions?: Map<string, FakeSession>;
+    readonly instanceId?: ProviderInstanceId;
     /** Runs once Hermes set the bypass of a session it reopens, before it replies. */
     readonly onReopened?: Effect.Effect<void>;
     readonly commandApproval?: boolean;
@@ -3125,7 +3126,7 @@ describe("Hermes permission modes", () => {
       },
     ];
     const adapter = yield* makeHermesAdapterV2({
-      instanceId,
+      instanceId: options.instanceId ?? instanceId,
       settings: hermesSettings("hermes"),
       environment: { HERMES_HOME: home },
       childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
@@ -3403,11 +3404,13 @@ describe("Hermes permission modes", () => {
 
   it.effect("leaves what the user or Hermes allowed for a session out of Plan", () =>
     Effect.gen(function* () {
-      const { adapter, prompted } = yield* makeHermes({
+      const hermes = {
+        sessions: new Map<string, FakeSession>(),
         reopenFollowsLaunch: true,
         commandApproval: true,
         asksOnPrompt: true,
-      });
+      };
+      const { adapter, prompted } = yield* makeHermes(hermes);
       const runTurn = yield* openThread(adapter, "grants", supervised);
       const { providerThread } = yield* runTurn(supervised);
       const supervisedPlan = ProviderAdapterRuntimePolicy.make({
@@ -3420,6 +3423,21 @@ describe("Hermes permission modes", () => {
         const reopen = yield* openThread(adapter, `grants-${index}`, supervisedPlan, { reopened });
         yield* reopen(supervisedPlan);
       }
+      // A crash right after the grant leaves the record without it, also for an instance that
+      // shares the home and takes the thread over.
+      const unsaved = {
+        ...providerThread,
+        nativeMetadata: { ...providerThread.nativeMetadata, approvalGrants: false },
+      };
+      const other = yield* makeHermes({ ...hermes, instanceId: ProviderInstanceId.make("other") });
+      const takeOver = yield* openThread(other.adapter, "grants-other", supervisedPlan, {
+        reopened: unsaved,
+      });
+      yield* takeOver(supervisedPlan);
+      assert.deepEqual(
+        other.prompted.map(({ session }) => session),
+        ["hermes-4"],
+      );
       const failure = yield* Effect.flip(runTurn(supervised, "\u0085/yolo on"));
       assert.include(causeText(failure), "Use this thread's permission mode instead");
       // Hermes no longer asks about a granted command, so Plan starts where nothing is granted.

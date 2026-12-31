@@ -84,6 +84,7 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   claudeAgent: "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
+  hermes: "Hermes",
 };
 const SCRIPT_TIMEOUT = "15 minutes";
 const VERSION_TIMEOUT = "30 seconds";
@@ -160,6 +161,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     claudeAgent: yield* SubscriptionRef.make(idle("claudeAgent")),
     codex: yield* SubscriptionRef.make(idle("codex")),
     antigravity: yield* SubscriptionRef.make(idle("antigravity")),
+    hermes: yield* SubscriptionRef.make(idle("hermes")),
   } satisfies Record<VendorCliInstallDriver, SubscriptionRef.SubscriptionRef<ProviderInstallState>>;
   // The one install running per driver. While it runs, its operation is the driver's state.
   const running = new Map<
@@ -182,6 +184,98 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       ...(cause === undefined ? {} : { cause }),
     });
 
+  // What a Hermes install started here left when it stopped early, so a retry can go on from it.
+  // Kept by file identity: a checkout the user puts at the same path later is theirs.
+  const unfinishedHermesFiles = new Set<string>();
+  const fileIdentity = (file: string) =>
+    fileSystem.stat(file).pipe(
+      Effect.map(({ dev, ino, birthtime }) => {
+        // Inodes are reused, so without a creation time this cannot tell whose file it is.
+        const born = Option.getOrUndefined(birthtime)?.getTime() ?? 0;
+        return Option.isSome(ino) && born > 0 ? `${dev}:${ino.value}:${born}` : null;
+      }),
+      Effect.orElseSucceed(() => null),
+    );
+  const isUnfinishedHermesFile = (file: string) =>
+    fileIdentity(file).pipe(
+      Effect.map((identity) => identity !== null && unfinishedHermesFiles.has(identity)),
+    );
+
+  /** Where the Hermes installer, given this env, puts its files. */
+  const hermesInstallPaths = (env: NodeJS.ProcessEnv) => {
+    const windows = platform === "win32";
+    const root =
+      env.HERMES_HOME ||
+      (windows
+        ? path.join(env.LOCALAPPDATA || "", "hermes")
+        : path.join(env.HOME || "", ".hermes"));
+    return {
+      root,
+      bin: windows ? path.join(root, "bin") : path.join(env.HOME || "", ".local", "bin"),
+      checkout: path.join(root, "hermes-agent"),
+    };
+  };
+  const hermesLaunchers = (bin: string) =>
+    fileSystem.readDirectory(bin).pipe(
+      Effect.map((names) =>
+        names
+          .filter((name) => /^hermes(-acp|-agent)?(\.(exe|cmd|bat))?$/i.test(name))
+          .map((name) => path.join(bin, name)),
+      ),
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed([]),
+      ),
+    );
+
+  // The Hermes installer can stash changes and reset a checkout, even in non-interactive mode.
+  // A failed version probe is never permission to repair or replace an existing installation.
+  const guardHermesInstall = Effect.fn("VendorCliInstallation.guardHermesInstall")(function* (
+    env: NodeJS.ProcessEnv,
+  ) {
+    const { root, bin, checkout } = hermesInstallPaths(env);
+    const refused = failure(
+      "hermes",
+      "install",
+      "Hermes files are already on this computer, so T3 Code left them alone. Repair or install Hermes in a terminal.",
+    );
+    if (
+      !path.isAbsolute(root) ||
+      !path.isAbsolute(bin) ||
+      env.HERMES_INSTALL_DIR ||
+      env.HERMES_REPO_URL ||
+      env.HERMES_RUNTIME_DIR
+    )
+      return yield* refused;
+    const onPath = yield* resolveCommandPath("hermes", { env }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const launchers = yield* hermesLaunchers(bin).pipe(Effect.mapError(() => refused));
+    for (const launcher of onPath === null ? launchers : [onPath, ...launchers]) {
+      if (!(yield* isUnfinishedHermesFile(launcher))) return yield* refused;
+    }
+    if (yield* isUnfinishedHermesFile(checkout)) return;
+    const taken = yield* fileSystem.readDirectory(root).pipe(
+      Effect.map((names) =>
+        names.some((name) => /^(hermes-agent|config\.yaml|\.env)$/i.test(name)),
+      ),
+      Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
+    );
+    if (taken) return yield* refused;
+  });
+
+  const rememberUnfinishedHermes = Effect.fn("VendorCliInstallation.rememberUnfinishedHermes")(
+    function* (env: NodeJS.ProcessEnv) {
+      const { bin, checkout } = hermesInstallPaths(env);
+      const launchers = yield* hermesLaunchers(bin).pipe(Effect.orElseSucceed(() => []));
+      for (const file of [checkout, ...launchers]) {
+        const identity = yield* fileIdentity(file);
+        if (identity !== null) unfinishedHermesFiles.add(identity);
+      }
+    },
+  );
+
   /** Default check: the CLI resolves by name on the instance's PATH and prints a version. */
   const probeBinary = Effect.fn("VendorCliInstallation.probeBinary")(function* (
     driver: VendorCliInstallDriver,
@@ -195,7 +289,11 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       Effect.provideService(Path.Path, path),
     );
     if (executablePath === null) return yield* missing();
-    const spawn = yield* resolveSpawnCommand(executablePath, ["--version"], { env });
+    const spawn = yield* resolveSpawnCommand(
+      executablePath,
+      driver === "hermes" ? ["acp", "--version"] : ["--version"],
+      { env },
+    );
     const output = yield* Effect.gen(function* () {
       const child = yield* spawner.spawn(
         ChildProcess.make(spawn.command, spawn.args, {
@@ -309,8 +407,9 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           if (input.fallback) fallbackSeen = yield* input.fallback.state;
           yield* update(patch);
         });
-        const succeed = (executable: VendorCliExecutable) =>
-          settle({
+        const succeed = (executable: VendorCliExecutable) => {
+          if (driver === "hermes") unfinishedHermesFiles.clear();
+          return settle({
             phase: "succeeded",
             source: "local",
             executablePath: executable.executablePath,
@@ -318,6 +417,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
             version: executable.version,
             message: null,
           });
+        };
         const next: ProviderInstallState = {
           ...idle(driver),
           operationId,
@@ -384,8 +484,14 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
         const run = Effect.gen(function* () {
           const existing = yield* verify.pipe(Effect.option);
           if (Option.isSome(existing)) return yield* succeed(existing.value);
+          if (driver === "hermes") yield* guardHermesInstall(input.env);
           yield* update({ phase: "downloading", message: `Running the ${name} installer.` });
-          const script = yield* runScript(driver, input.env).pipe(Effect.result);
+          const script = yield* runScript(driver, input.env).pipe(
+            Effect.ensuring(
+              driver === "hermes" ? rememberUnfinishedHermes(input.env) : Effect.void,
+            ),
+            Effect.result,
+          );
           const scriptFailure =
             script._tag === "Failure"
               ? script.failure

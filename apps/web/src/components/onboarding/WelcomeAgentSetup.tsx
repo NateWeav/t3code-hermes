@@ -12,7 +12,12 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { plaintextStorageQuestion } from "@t3tools/client-runtime/provider-sign-in";
-import { vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
+import {
+  asksBeforeInstall,
+  programPathHint,
+  vendorInstallerNote,
+  type ProgramPathHint,
+} from "@t3tools/client-runtime/provider-install";
 import { setsUpInTerminal } from "@t3tools/client-runtime/provider-terminal-setup";
 import {
   isVendorCliInstallDriver,
@@ -51,6 +56,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
   ProviderAuthCredentialsForm,
   ProviderAuthPlaintextChoice,
+  ProviderSignInTerminal,
 } from "../settings/ProviderAuthenticationSection";
 import { readProviderAuthCallbackMode } from "../settings/providerSignInRouting";
 import { Button, InlineButton } from "../ui/button";
@@ -325,7 +331,11 @@ export function useWelcomeSetup({
   };
 
   // Turns the agent on and installs it. The step list shows how far it got.
-  const prepare = async (instanceId: ProviderInstanceId, signal: AbortSignal) => {
+  const prepare = async (
+    instanceId: ProviderInstanceId,
+    signal: AbortSignal,
+    installConfirmed: boolean,
+  ) => {
     let snapshot = await waitFor(instanceId, ({ step }) => step !== "wait", signal);
     // Each pass takes one step; a step the status does not move past in time ends the run.
     for (let pass = 0; snapshot !== null && pass < 4; pass += 1) {
@@ -333,6 +343,7 @@ export function useWelcomeSetup({
       if (step === "turnOn") {
         if (!(await turnOn(provider))) return;
       } else if (step === "install") {
+        if (!installConfirmed && asksBeforeInstall(provider)) return;
         // The server picks an install stream when it is subscribed, and Set up can have moved
         // Codex from its ChatGPT account installer to the CLI's since then.
         appAtomRegistry.refresh(installAtom(instanceId));
@@ -350,12 +361,12 @@ export function useWelcomeSetup({
     }
   };
 
-  const runPrepare = (instanceId: ProviderInstanceId) => {
+  const runPrepare = (instanceId: ProviderInstanceId, installConfirmed = false) => {
     if (controllersRef.current.has(instanceId)) return;
     const controller = new AbortController();
     controllersRef.current.set(instanceId, controller);
     setPreparing((current) => withId(current, instanceId, true));
-    void prepare(instanceId, controller.signal)
+    void prepare(instanceId, controller.signal, installConfirmed)
       .catch(() => undefined)
       .then(() => {
         if (controllersRef.current.get(instanceId) === controller) {
@@ -375,8 +386,8 @@ export function useWelcomeSetup({
     for (const id of instanceIds) runPrepare(id);
   };
 
-  /** Tries the install again after it failed or stopped. */
-  const retryInstall = (instanceId: ProviderInstanceId) => runPrepare(instanceId);
+  /** Installs from the step's own button: the first time where it asks, or again after it stopped. */
+  const retryInstall = (instanceId: ProviderInstanceId) => runPrepare(instanceId, true);
 
   const startSignIn = async (provider: ServerProvider, methodId: string | undefined) => {
     const instanceId = provider.instanceId;
@@ -635,6 +646,7 @@ export function SetupAgentRow({
       provider={provider}
       phase={phase}
       install={install}
+      pathHint={programPathHint(provider, installQuery.data)}
       auth={auth}
       // Only a sign-in state that never loaded blocks the step; a later failure keeps its last state.
       authError={auth === null ? authQuery.error : null}
@@ -661,6 +673,7 @@ function OpenAgentSetup({
   provider,
   phase,
   install,
+  pathHint,
   auth,
   authError,
   onRetryAuth,
@@ -675,6 +688,7 @@ function OpenAgentSetup({
   readonly provider: ServerProvider;
   readonly phase: WelcomeSetupStep;
   readonly install: ProviderInstallState | null;
+  readonly pathHint: ProgramPathHint | null;
   readonly auth: ProviderAuthState | null;
   readonly authError: string | null;
   readonly onRetryAuth: () => void;
@@ -744,6 +758,7 @@ function OpenAgentSetup({
               environmentLabel={environmentLabel}
               provider={provider}
               install={install}
+              pathHint={pathHint}
               auth={auth}
               authError={authError}
               onRetryAuth={onRetryAuth}
@@ -775,7 +790,7 @@ function StepItem({
 }) {
   return (
     <li
-      className={cn("flex gap-3 text-sm", status === "todo" && "opacity-45")}
+      className={cn("flex min-w-0 gap-3 text-sm", status === "todo" && "opacity-45")}
       aria-current={status === "current" ? "step" : undefined}
     >
       <span
@@ -828,6 +843,7 @@ function StepBody({
   environmentLabel,
   provider,
   install,
+  pathHint,
   auth,
   authError,
   onRetryAuth,
@@ -845,6 +861,7 @@ function StepBody({
   readonly environmentLabel: string;
   readonly provider: ServerProvider;
   readonly install: ProviderInstallState | null;
+  readonly pathHint: ProgramPathHint | null;
   readonly auth: ProviderAuthState | null;
   // Why the sign-in state could not load; the sign-in waits for it.
   readonly authError: string | null;
@@ -949,11 +966,21 @@ function StepBody({
     case "terminalInstall": {
       if (done) {
         return (
-          <StepTitle done>
-            {provider.version
-              ? gt`Installed · ${{ version: provider.version }}`
-              : gt({ context: "agent setup step" })`Installed`}
-          </StepTitle>
+          <>
+            <StepTitle done>
+              {provider.version
+                ? gt`Installed · ${{ version: provider.version }}`
+                : gt({ context: "agent setup step" })`Installed`}
+            </StepTitle>
+            {pathHint === null ? null : (
+              <>
+                <StepText dir={textDirection(m(pathHint.note))}>{m(pathHint.note)}</StepText>
+                <div className="mt-2">
+                  <CommandBlock command={pathHint.command} />
+                </div>
+              </>
+            )}
+          </>
         );
       }
       const title = <StepTitle done={false}>{gt`Install ${{ agent: name }}`}</StepTitle>;
@@ -964,7 +991,10 @@ function StepBody({
             {title}
             <StepText>
               {setsUpInTerminal(provider) ? (
-                <T>Run its installer in a terminal here. It asks you to sign in at the end.</T>
+                <T>
+                  Run its installer in a terminal here. It asks you to sign in at the end. On Linux
+                  it may ask for your sudo password to add a missing system library.
+                </T>
               ) : (
                 <T>This server cannot install it for you. Install it in a terminal here.</T>
               )}
@@ -1038,6 +1068,23 @@ function StepBody({
     case "terminalSignIn": {
       const title = <StepTitle done={done}>{gt`Sign in to ${{ agent: name }}`}</StepTitle>;
       if (!current) return title;
+      if (auth?.interaction?.type === "terminal" && flowId)
+        return (
+          <>
+            {title}
+            <ProviderSignInTerminal
+              key={flowId}
+              environmentId={environmentId}
+              instanceId={instanceId}
+              flowId={flowId}
+              interaction={auth.interaction}
+              readOnly={!canSetUp}
+              setError={setError}
+            />
+            {errorLine}
+            {otherWays}
+          </>
+        );
       return (
         <>
           {title}

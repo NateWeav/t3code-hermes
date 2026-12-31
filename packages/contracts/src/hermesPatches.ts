@@ -152,8 +152,14 @@ export const HermesPatchUpdateHermesResult = Schema.Struct({
   notReapplied: ForwardCompatibleArray(HermesPatchId),
   /** The git stash holding the user's own edits when Hermes could not put them back. */
   parkedLocalChanges: Schema.optional(TrimmedNonEmptyString),
+  /** Why the update took Hermes's own, minutes slower updater. Absent when it did not. */
+  fullUpdateReason: Schema.optional(TrimmedNonEmptyString),
 });
 export type HermesPatchUpdateHermesResult = typeof HermesPatchUpdateHermesResult.Type;
+
+/** Says that an update takes the slow way, and why. */
+export const describeFullHermesUpdate = (reason: string) =>
+  `Running Hermes's full update, which takes a few minutes. ${reason}`;
 
 /** Where the user's own Hermes edits went when the update could not put them back. */
 export const describeParkedHermesEdits = (stash: string) =>

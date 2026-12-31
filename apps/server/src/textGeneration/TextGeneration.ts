@@ -97,6 +97,10 @@ export const make = Effect.gen(function* () {
       instances.some(
         (instance) => instance.instanceId === instanceId && instance.investigatesCheckout === true,
       );
+    const readyToInvestigate = (instanceId: string) =>
+      investigates(instanceId) &&
+      snapshots.find((provider) => provider.instanceId === instanceId)?.investigatesCheckout !==
+        false;
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const selected = snapshots.find((provider) => provider.instanceId === selection.instanceId);
     const selectedDisabled = selected?.enabled === false;
@@ -104,7 +108,7 @@ export const make = Effect.gen(function* () {
     const cannotInvestigate =
       operation === "generateReviewGuide" &&
       (textGenerator !== undefined ||
-        (selected !== undefined && !investigates(selected.instanceId)));
+        (selected !== undefined && !readyToInvestigate(selected.instanceId)));
     // Only a failed probe counts: a pending one is also not installed yet.
     const unusable =
       cannotInvestigate ||
@@ -143,7 +147,7 @@ export const make = Effect.gen(function* () {
               isProviderTextGenerationCapable(provider) &&
               provider.models.find((candidate) => candidate.slug === model)
                 ?.supportsTextGeneration !== false &&
-              (operation !== "generateReviewGuide" || investigates(instanceId)) &&
+              (operation !== "generateReviewGuide" || readyToInvestigate(instanceId)) &&
               !exhaustedUsageWindow(provider, now, model)
             );
           },
@@ -152,11 +156,16 @@ export const make = Effect.gen(function* () {
       // Another instance first; the rejected instance's other models only when none qualifies.
       selection = fallbackWhere(false) ?? fallbackWhere(true) ?? selection;
     }
-    if (cannotInvestigate && selection.instanceId === rejectedId) {
+    // An agent that could with setup is asked anyway: its own refusal says what it lacks.
+    if (
+      cannotInvestigate &&
+      selection.instanceId === rejectedId &&
+      (textGenerator !== undefined || !investigates(rejectedId))
+    ) {
       return yield* new TextGenerationError({
         operation,
         detail:
-          "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues.",
+          'Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues, or apply the "Read-only sessions" patch to Hermes.',
       });
     }
     if (selectedDisabled && selection.instanceId === selected.instanceId) {

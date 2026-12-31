@@ -1068,3 +1068,38 @@ a checkout older than that version's commit too, such as `v0.23.1`.
 Hermes discovers the plugin as `bundled`, disabled until enabled, and once enabled it silences the
 gateway's retired-`session_reset` warning. Drop the patch if Hermes takes the plugin into its own
 `plugins/`.
+
+## `acp-read-only-session`
+
+**Needed by:** review guides written by Hermes. An investigation reads a pull request's checkout, and
+its files and text can try to steer the model, so T3 Code needs more than a prompt or an approval to
+know the session cannot write.
+
+The gateway already takes an empty `toolsets` pick, which leaves a session no built-in, plugin or
+configured MCP tool, but `hermes acp` never passes one on. The patch lets the editor ask in
+`session/new` (`_meta.hermes.attachedToolsOnly`). `hermes acp` sends `attached_tools_only` to a
+gateway that lists the field, and repeats the request in its reply only when the session was created
+that way. T3 Code prompts nothing without that confirmation, so an unpatched Hermes, or a gateway
+still running the old code, is refused. Such a session:
+
+- has only the MCP servers the editor attached, and is refused when one of them does not start;
+- refuses model routes that are agents with tools of their own, which no toolset bounds: the codex
+  app-server runtime (`model.openai_runtime`) and `external_process` providers, as the main model, as
+  a fallback, or for a side task during or after the turn;
+- is never forwarded to another Hermes by `gateway.proxy_url`, which would not know of the limit;
+- gets `@file:`, `@git:`, `@url:` and other references as plain text. Hermes expands them before the
+  turn, and a pull request's description can contain them;
+- is not resumed on a replacement gateway that lacks the patch;
+- reads no context files or memory from the checkout or profile, and gets no generated title, because
+  the title thread runs outside the turn's policy.
+
+The user's own shell hooks and plugin hooks still run: they are the user's code, not the model's.
+T3 Code attaches one server, [`CheckoutReader.ts`](../../apps/server/src/mcp/CheckoutReader.ts).
+
+Restart the Hermes gateway after applying the patch. The patch's
+`tests/acp_adapter/test_gateway_attached_tools.py` drives a real gateway daemon and `hermes acp`
+process through every kind of write, and plants an agent behind both external runtimes; each refusal
+has a control in an ordinary session. Run it in a scratch checkout, as for `acp-delegation-progress`.
+Its hunks stay clear of the lines `acp-editor-delegation` and `acp-editor-clarify` change in
+`new_session`, so it applies with or without them. Its `69d903e9bd` version is for `main`,
+2026-12-30.

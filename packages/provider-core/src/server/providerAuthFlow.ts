@@ -1,3 +1,5 @@
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as Queue from "effect/Queue";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   ProviderSetupError,
@@ -566,4 +568,72 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
     }),
   );
   return controller;
+});
+
+/** Runs a CLI's own login in a PTY that the sign-in's client reads and answers, until it exits. */
+export const runAuthTerminal = Effect.fn("ProviderAuthFlow.runAuthTerminal")(function* (
+  instanceId: ProviderInstanceId,
+  pty: PtyAdapter.PtyAdapter["Service"],
+  input: PtyAdapter.PtySpawnInput,
+  context: ProviderAuthFlowContext,
+  describeExit: (output: string) => string,
+) {
+  const failure = (operation: string, detail: string, cause?: unknown) =>
+    new ProviderSetupError({ instanceId, operation, detail, cause });
+  const exited = yield* Deferred.make<number>();
+  const output = yield* Queue.sliding<string>(64);
+  const process = yield* pty
+    .spawn(input)
+    .pipe(
+      Effect.mapError((cause) =>
+        failure("start", "Could not open the provider sign-in terminal.", cause),
+      ),
+    );
+  // Kept in the callback so output that arrives just before exit is not lost to the reader.
+  let printed = "";
+  const detachData = process.onData((data) => {
+    printed = (printed + data).slice(-4_096);
+    Queue.offerUnsafe(output, data.slice(-16_384));
+  });
+  const detachExit = process.onExit(({ exitCode }) => {
+    Deferred.doneUnsafe(exited, Effect.succeed(exitCode));
+  });
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      detachData();
+      detachExit();
+      try {
+        process.kill();
+      } catch {}
+    }),
+  );
+  let transcript = "";
+  let outputOffset = 0;
+  const update = () =>
+    context.setInteraction(
+      { type: "terminal", id: "terminal", output: transcript, outputOffset },
+      (response) =>
+        response.type === "terminal"
+          ? Effect.try({
+              try: () => {
+                if (response.size) process.resize(response.size.cols, response.size.rows);
+                if (response.data)
+                  process.write(PtyAdapter.ptyInput(response.data, response.binary));
+              },
+              catch: () =>
+                failure("respond", "The provider sign-in terminal is no longer available."),
+            })
+          : Effect.void,
+    );
+  yield* update();
+  yield* Queue.take(output).pipe(
+    Effect.flatMap((data) => {
+      outputOffset += data.length;
+      transcript = (transcript + data).slice(-16_384);
+      return update();
+    }),
+    Effect.forever,
+    Effect.forkScoped,
+  );
+  if ((yield* Deferred.await(exited)) !== 0) return yield* failure("start", describeExit(printed));
 });

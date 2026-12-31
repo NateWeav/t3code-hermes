@@ -12,10 +12,11 @@ import {
   type HermesPatchesSnapshot,
   type HermesPatchUpdateHermesResult,
 } from "@t3tools/contracts/hermesPatches";
-import type { ServerProviderPatchAdvisory } from "@t3tools/contracts/server";
+import type { ServerProvider, ServerProviderPatchAdvisory } from "@t3tools/contracts/server";
 import { type M, mSource, msg, part, plural } from "gt-i18n";
 
 import type { HermesCronStatusTone } from "./hermesCron.ts";
+import { isProviderUpdateActive } from "../providerUpdate.ts";
 
 export const HERMES_PATCH_STATE_LABELS: Record<HermesPatchState, string> = {
   applied: "Applied",
@@ -192,8 +193,23 @@ export const HERMES_UPDATE_PENDING_LABEL = "Updating Hermes…";
 export const HERMES_UPDATE_DESCRIPTION =
   "Removes T3 Code's patches, updates Hermes, then puts back each one that fits. Your own edits to the checkout are carried over.";
 
+/** The step a Hermes update is at, whichever client or page started it, or null when none runs. */
+export function describeHermesUpdateProgress(
+  providers: ReadonlyArray<ServerProvider> | null,
+): string | null {
+  const updating = providers?.find(
+    (provider) => provider.driver === "hermes" && isProviderUpdateActive(provider),
+  );
+  return updating === undefined
+    ? null
+    : (updating.updateState?.message ?? HERMES_UPDATE_PENDING_LABEL);
+}
+
 /** One line saying what Update Hermes did, built from the server's summary. */
-export function describeHermesUpdateResult(result: HermesPatchUpdateHermesResult): string {
+export function describeHermesUpdateResult(
+  result: HermesPatchUpdateHermesResult,
+  resolve: M = mSource,
+): string {
   const titleOf = (id: string) =>
     result.snapshot.patches.find((patch) => patch.id === id)?.title ?? id;
   const list = (ids: ReadonlyArray<string>) => ids.map(titleOf).join(", ");
@@ -227,6 +243,9 @@ export function describeHermesUpdateResult(result: HermesPatchUpdateHermesResult
   if (result.notReapplied.length > 0) parts.push(`Not reapplied: ${list(result.notReapplied)}.`);
   if (result.parkedLocalChanges !== undefined) {
     parts.push(describeParkedHermesEdits(result.parkedLocalChanges));
+  }
+  if (result.fullUpdateReason !== undefined) {
+    parts.push(`${resolve(msg("Used Hermes's slower full update."))} ${result.fullUpdateReason}`);
   }
   return parts.join(" ");
 }

@@ -5,7 +5,13 @@ import {
   type ProviderSetupInput,
   ProviderSetupError,
 } from "@t3tools/contracts/providerSetup";
-import { AntigravitySettings, ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
+import {
+  AntigravitySettings,
+  ClaudeSettings,
+  CodexSettings,
+  HermesSettings,
+} from "@t3tools/contracts/settings";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import type { VendorCliInstallDriver } from "@t3tools/shared/vendorCliInstall";
 import * as Context from "effect/Context";
@@ -19,6 +25,7 @@ import * as Stream from "effect/Stream";
 
 import * as CodexInstallation from "./CodexInstallation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { resolveHermesLaunch } from "../hermes/hermesLaunch.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import { deriveProviderInstanceConfigMap } from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
@@ -32,10 +39,12 @@ import {
 const ANTIGRAVITY = ProviderDriverKind.make("antigravity");
 const CODEX = ProviderDriverKind.make("codex");
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
+const HERMES = ProviderDriverKind.make("hermes");
 const hasBinaryPath = Schema.is(Schema.Struct({ binaryPath: Schema.String }));
 const decodeCodexSettings = Schema.decodeUnknownEffect(CodexSettings);
 const decodeAntigravitySettings = Schema.decodeUnknownEffect(AntigravitySettings);
 const decodeClaudeSettings = Schema.decodeUnknownEffect(ClaudeSettings);
+const decodeHermesSettings = Schema.decodeUnknownEffect(HermesSettings);
 const isTerminal = (state: ProviderInstallState) =>
   state.phase === "succeeded" || state.phase === "failed" || state.phase === "cancelled";
 
@@ -198,7 +207,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   ) {
     const instance = yield* instances.getInstance(instanceId);
     const driver = instance?.driverKind;
-    if (driver !== ANTIGRAVITY && driver !== CODEX && driver !== CLAUDE) {
+    if (driver !== ANTIGRAVITY && driver !== CODEX && driver !== CLAUDE && driver !== HERMES) {
       return yield* new ProviderSetupError({
         instanceId,
         operation,
@@ -220,6 +229,33 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         detail:
           "This provider runs a custom executable. Clear Command in its settings to manage installation in T3 Code.",
       });
+    if (driver === HERMES) {
+      const config = yield* decodeHermesSettings(entry?.config ?? {}).pipe(
+        Effect.mapError(invalidConfig),
+      );
+      const binaryPath = config.binaryPath.trim();
+      if (refuseCustomExecutable && binaryPath && binaryPath !== "hermes")
+        return yield* customExecutable();
+      const launch = resolveHermesLaunch(
+        config,
+        entry?.environment,
+        yield* HostProcess.HomeDirectory,
+      );
+      if (
+        operation === "install" &&
+        (!instance?.enabled ||
+          launch.environment.some(
+            (variable) =>
+              typeof variable.value !== "string" &&
+              /^(HOME|HERMES_HOME|USERPROFILE|LOCALAPPDATA|PATH)$/i.test(variable.name),
+          ))
+      )
+        return yield* invalidConfig();
+      const env = yield* withVendorCliInstallPath(
+        yield* mergeProviderInstanceEnvironment(launch.environment),
+      );
+      return { driver, route: vendorRoute("hermes", env) };
+    }
     // The vendor scripts install into these folders, so their verify step must look there too.
     const env = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(entry?.environment),
@@ -311,6 +347,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   for (const [vendorDriver, driver] of [
     ["claudeAgent", CLAUDE],
     ["codex", CODEX],
+    ["hermes", HERMES],
   ] as const) {
     yield* vendorInstallation.changes(vendorDriver).pipe(
       succeededOnce,

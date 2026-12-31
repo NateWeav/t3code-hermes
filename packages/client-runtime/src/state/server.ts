@@ -91,6 +91,8 @@ import {
   type EnvironmentRpcInput,
 } from "../rpc/client.ts";
 import { emptyHermesCronView, foldHermesCronView } from "./hermesCron.ts";
+import { isProviderUpdateActive } from "../providerUpdate.ts";
+import { describeHermesUpdateProgress } from "./hermesPatches.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -1343,6 +1345,11 @@ export function createServerEnvironmentAtoms<R, E>(
       return provider && provider.runtimePaths !== undefined;
     });
   });
+  const hermesUpdateProgressAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => describeHermesUpdateProgress(get(providersValueAtom(environmentId)))).pipe(
+      Atom.withLabel(`environment-data:server:hermes-update-progress:${environmentId}`),
+    ),
+  );
   // Changes only when what `tools.list` reads does: MCP/skill settings or providers' skill scans.
   const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
@@ -1404,12 +1411,17 @@ export function createServerEnvironmentAtoms<R, E>(
         Effect.forever,
       ),
   });
-  /** Changes once a restart the patches snapshot shows has ended, so only then is it read again. */
+  /**
+   * Changes once a restart the patches snapshot shows has ended, or once an observed Hermes update
+   * finishes, so only then is the checkout read again.
+   */
   const hermesPatchesOutdated = (
     environmentId: EnvironmentId,
     patches: Atom.Atom<AsyncResult.AsyncResult<HermesPatchesSnapshot, unknown>>,
   ) => {
     let ended = 0;
+    let updateEnded = 0;
+    let updating: ReadonlyArray<string> = [];
     return Atom.make((get) => {
       const result = get(patches);
       const snapshot = Option.getOrNull(AsyncResult.value(result));
@@ -1417,7 +1429,18 @@ export function createServerEnvironmentAtoms<R, E>(
         const answer = get(hermesGatewayRestartEnded({ environmentId, input: {} }));
         ended = Option.getOrElse(AsyncResult.value(answer), () => ended);
       }
-      return ended;
+      const providers = get(providersValueAtom(environmentId));
+      if (providers !== null) {
+        const active = new Set<string>(
+          providers
+            .filter((provider) => provider.driver === "hermes" && isProviderUpdateActive(provider))
+            .map((provider) => provider.instanceId),
+        );
+        // Siblings sharing an installation finish in the same provider snapshot.
+        if (updating.some((id) => !active.has(id))) updateEnded += 1;
+        updating = [...active];
+      }
+      return `${ended}:${updateEnded}`;
     });
   };
   const mcpGatewayInputs = Atom.family((environmentId: EnvironmentId) =>
@@ -1668,6 +1691,7 @@ export function createServerEnvironmentAtoms<R, E>(
     threadGroupsEnabledAtom,
     usageModelFilterAtom,
     providersValueAtom,
+    hermesUpdateProgressAtom,
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
     toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:tools-list",

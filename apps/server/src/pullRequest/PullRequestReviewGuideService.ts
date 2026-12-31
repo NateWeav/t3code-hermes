@@ -350,16 +350,17 @@ const make = Effect.gen(function* () {
       ),
     );
     const path = `${directory}/checkout`;
+    // Scratch checkout for reading the change: repository hooks (installs) only slow or fail it.
+    const noHooks = ["-c", "core.hooksPath=/dev/null"];
     yield* git.execute({
       operation: "PullRequestReviewGuideService.addWorktree",
       cwd: workspaceRoot,
-      // Scratch checkout for reading the change: repository hooks (installs, LFS) only slow or fail it.
       args: [
-        "-c",
-        "core.hooksPath=/dev/null",
+        ...noHooks,
         "worktree",
         "add",
         "--detach",
+        "--no-checkout",
         "--quiet",
         path,
         resolvedHead.commitSha,
@@ -371,6 +372,48 @@ const make = Effect.gen(function* () {
         .removeWorktree({ cwd: workspaceRoot, path, force: true })
         .pipe(Effect.ignore({ log: true })),
     );
+    // The pull request's .gitattributes chooses among the filters configured here, so none may run.
+    // Read in the worktree: config can depend on its location. Exit 1 means there are none.
+    const filters = yield* git
+      .execute({
+        operation: "PullRequestReviewGuideService.listFilters",
+        cwd: path,
+        args: ["config", "--null", "--name-only", "--get-regexp", "^filter\\."],
+        env: { GIT_CONFIG: undefined },
+        allowNonZeroExit: true,
+      })
+      .pipe(
+        Effect.filterOrFail(
+          ({ exitCode }) => exitCode === 0 || exitCode === 1,
+          () =>
+            new PullRequestOperationError({
+              operation: "generateReviewGuide",
+              detail: "Could not read this repository's git filters.",
+            }),
+        ),
+      );
+    const filterNames = new Set(
+      filters.stdout.split("\0").flatMap((key) => /^filter\.(.+)\.[^.]+$/s.exec(key)?.[1] ?? []),
+    );
+    yield* git.execute({
+      operation: "PullRequestReviewGuideService.checkoutFiles",
+      cwd: path,
+      args: [
+        ...noHooks,
+        // Not `-c`, which ends the name at its first "=".
+        ...[...filterNames].flatMap((name) => [
+          `--config-env=filter.${name}.smudge=T3_FILTER_COMMAND`,
+          `--config-env=filter.${name}.process=T3_FILTER_COMMAND`,
+          `--config-env=filter.${name}.required=T3_FILTER_REQUIRED`,
+        ]),
+        "reset",
+        "--hard",
+        "--quiet",
+        "--no-recurse-submodules",
+      ],
+      env: { T3_FILTER_COMMAND: "", T3_FILTER_REQUIRED: "false" },
+      timeoutMs: 5 * 60_000,
+    });
     const mergeBaseWith = (revision: string) =>
       git
         .execute({
@@ -484,21 +527,19 @@ const make = Effect.gen(function* () {
       settings.worktreesDirectory,
     ).pipe(
       Effect.flatMap((checkout) =>
-        Effect.all(
-          {
-            generated: textGeneration.generateReviewGuide({
-              ...reviewGuideInputFromPullRequest(detail, activity, checkout.baseCommit),
-              cwd: checkout.path,
-              projectCwd: workspaceRoot,
-              modelSelection,
-              projectId: input.projectId,
-              instructions: projectSettings.reviewGuideInstructions,
-              stack: checkout.stack,
-            }),
-            change: readChange(checkout.path, checkout.baseCommit),
-          },
-          { concurrency: "unbounded" },
-        ),
+        // In order: in a partial clone this diff fetches the base's files, which an agent's reader may not.
+        Effect.all({
+          change: readChange(checkout.path, checkout.baseCommit),
+          generated: textGeneration.generateReviewGuide({
+            ...reviewGuideInputFromPullRequest(detail, activity, checkout.baseCommit),
+            cwd: checkout.path,
+            projectCwd: workspaceRoot,
+            modelSelection,
+            projectId: input.projectId,
+            instructions: projectSettings.reviewGuideInstructions,
+            stack: checkout.stack,
+          }),
+        }),
       ),
       Effect.scoped,
     );

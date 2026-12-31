@@ -32,6 +32,17 @@ const decodeConfigRequest = Schema.decodeUnknownOption(
     }),
   ),
 );
+const decodeSessionRequest = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      method: Schema.Literal("session/new"),
+      params: Schema.Struct({
+        _meta: Schema.optional(Schema.Unknown),
+        mcpServers: Schema.Array(Schema.Struct({ args: Schema.Array(Schema.String) })),
+      }),
+    }),
+  ),
+);
 const modelSelection = createModelSelection(ProviderInstanceId.make("hermes"), "hermes-4");
 
 const withMockHermes = <A, E, R>(
@@ -70,7 +81,10 @@ const withMockHermes = <A, E, R>(
     const settings = requests.flatMap((line) =>
       Option.toArray(decodeConfigRequest(line)).map((request) => request.params),
     );
-    return { result, prompt: prompts.join("\n"), settings };
+    const sessions = requests.flatMap((line) =>
+      Option.toArray(decodeSessionRequest(line)).map((request) => request.params),
+    );
+    return { result, prompt: prompts.join("\n"), settings, sessions };
   }).pipe(Effect.scoped);
 
 // The mock agent is launched through a POSIX shell script.
@@ -153,6 +167,48 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
               }),
           );
           assert.include(prompt, "User: the login page loops back to itself");
+        }),
+      );
+
+      const reviewGuide = {
+        cwd: process.cwd(),
+        projectCwd: process.cwd(),
+        number: 7,
+        title: "Fix login redirect",
+        description: "",
+        baseBranch: "main",
+        baseCommit: "abc1234",
+        settledReview: "",
+        modelSelection,
+      };
+
+      it.effect("writes a review guide only in a session Hermes confirms as read-only", () =>
+        Effect.gen(function* () {
+          const { result, prompt, sessions } = yield* withMockHermes(
+            JSON.stringify({ stops: [] }),
+            (textGeneration) => textGeneration.generateReviewGuide(reviewGuide),
+            { T3_ACP_CONFIRM_SESSION_META: "1" },
+          );
+          assert.deepStrictEqual(result, { stops: [] });
+          assert.include(prompt, "You have no shell.");
+          assert.lengthOf(sessions, 1);
+          assert.deepStrictEqual(sessions[0]?._meta, { hermes: { attachedToolsOnly: true } });
+          // The reader is the session's only server: T3's own tools can write.
+          assert.deepStrictEqual(
+            sessions[0]?.mcpServers.map((server) => server.args.slice(-2)),
+            [["__checkout-reader", process.cwd()]],
+          );
+        }),
+      );
+
+      it.effect("sends no review guide prompt to a Hermes that does not confirm it", () =>
+        Effect.gen(function* () {
+          const { result, prompt } = yield* withMockHermes(
+            JSON.stringify({ stops: [] }),
+            (textGeneration) => Effect.flip(textGeneration.generateReviewGuide(reviewGuide)),
+          );
+          assert.include(result.detail, 'Apply the "Read-only sessions" patch');
+          assert.strictEqual(prompt, "");
         }),
       );
     });

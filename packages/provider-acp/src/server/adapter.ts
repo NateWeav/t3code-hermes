@@ -4602,7 +4602,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       { owed: true },
                     );
                   }
-                  // A wake that starts during a wake's own run joins it, so none would release this.
+                  // Its wake can join another's queued or open run, and then none would release this.
                   const inWakeRun =
                     active !== null &&
                     !active.finalized &&
@@ -4610,7 +4610,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   if (
                     source === "report" &&
                     task.exit !== undefined &&
-                    (woken ? wakeRequested : !inWakeRun) &&
+                    (woken ? wakeRequested : !inWakeRun && !wakeRequested) &&
                     stoppingBackgroundTasks?.taskIds.includes(task.taskId) !== true
                   ) {
                     awaitableBackgroundTasks.set(task.taskId, { ...known, exited: true });

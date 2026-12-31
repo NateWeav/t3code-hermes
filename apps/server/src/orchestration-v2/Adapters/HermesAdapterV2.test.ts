@@ -1715,6 +1715,61 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 
+  // Another command's wake can join a queued run, and then none of its own would clear it.
+  it.effect.each([
+    { name: "keeps it listed until the wake that carries it starts", queuedFirst: false },
+    { name: "clears it at once when another wake is already queued", queuedFirst: true },
+  ] as const)("a second command's exit $name", (row) =>
+    Effect.gen(function* () {
+      const offers = yield* Queue.unbounded<ProviderContinuationRequest>();
+      const tests = { toolCallId: "tc-tests", processId: TESTS_PROC, command: "pnpm test" };
+      const lint = { toolCallId: "tc-lint", processId: DEV_PROC, command: "pnpm lint" };
+      const lintExit = {
+        process: { ...lint, status: "exited", exitCode: 0, reason: "exited" },
+      } as const;
+      const { events } = yield* runMockTurn({
+        name: `background-second-exit-${row.queuedFirst}`,
+        mockEnvironment: {},
+        promptUpdates: [tests, lint].flatMap((process) => [
+          ...hermesBackgroundStart({ ...process, notify: true }),
+          { process: { ...process, status: "running" as const } },
+        ]),
+        idleUpdates: [
+          { process: { ...tests, status: "exited", exitCode: 0, reason: "exited" } },
+          ...(row.queuedFirst ? [] : [lintExit]),
+          {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "The tests are done." },
+          },
+          ...(row.queuedFirst ? [lintExit] : []),
+        ],
+        continuationRequests: {
+          offer: (request) => Queue.offer(offers, request).pipe(Effect.asVoid),
+        },
+        runContinuation: true,
+      });
+      assert.equal(
+        (yield* Queue.take(offers)).notification?.summary,
+        row.queuedFirst
+          ? 'Command "pnpm test" finished (exit 0)'
+          : 'Command "pnpm test" (exit 0) and command "pnpm lint" (exit 0) finished',
+      );
+      const wake = events.findLastIndex(
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+      );
+      const listed = (from: number, to?: number) =>
+        providerThreadRosters(events.slice(from, to)).map((roster) =>
+          roster.map((task) => task.taskId),
+        );
+      assert.deepEqual(
+        listed(0, wake).at(-1),
+        row.queuedFirst ? [TESTS_PROC] : [TESTS_PROC, DEV_PROC],
+      );
+      assert.isTrue(listed(wake).every((taskIds) => taskIds.length === 0));
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
   it.effect.each([
     { name: "Hermes stays silent past the quiet limit", stop: false },
     { name: "Stop", stop: true },

@@ -34,6 +34,7 @@ import {
   invokeHermesSkills,
   readHermesComposerSkills,
 } from "../../hermes/hermesComposerSkills.ts";
+import { canonicalHermesHome } from "../../hermes/hermesCronState.ts";
 import { hermesChangedSince, hermesReopenFollowsLaunch } from "../../hermes/hermesPatches.ts";
 import type { HermesReasoningLevel } from "../../hermes/hermesReasoning.ts";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
@@ -240,7 +241,10 @@ function hermesSpareRuntimeInput(bypass: boolean): AcpAdapterRuntimeInput {
 
 export function makeHermesAcpAdapterFlavor(
   options: HermesAdapterV2Options &
-    HermesFlavorServices & { readonly spares?: HermesSpareRuntime.HermesSpareRuntimes },
+    HermesFlavorServices & {
+      readonly home: string;
+      readonly spares?: HermesSpareRuntime.HermesSpareRuntimes;
+    },
 ): AcpAdapterFlavor {
   // Hermes reads reasoning effort from one `config.yaml` per profile, so
   // concurrent sessions serialize the write and the rebuild that reads it.
@@ -336,6 +340,7 @@ export function makeHermesAcpAdapterFlavor(
     permissionNotice: hermesPermissionNotice,
     approvalBypass: {
       launchedFor: hermesLaunchesYolo,
+      sessionStore: options.home,
       followsLaunch: (runtime) =>
         options.reopenFollowsLaunch ??
         hermesReopenFollowsLaunch({
@@ -528,6 +533,7 @@ export const makeHermesAdapterV2 = Effect.fn("makeHermesAdapterV2")(function* (
     flavor: makeHermesAcpAdapterFlavor({
       ...options,
       ...services,
+      home: yield* canonicalHermesHome(options.environment),
       ...(spares === undefined ? {} : { spares }),
     }),
     selfInvocation: options.selfInvocation,

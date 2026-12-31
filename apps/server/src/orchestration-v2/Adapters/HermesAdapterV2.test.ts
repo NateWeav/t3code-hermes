@@ -1699,9 +1699,117 @@ describe.skipIf(windowsHost)("HermesAdapterV2 against the mock agent", () => {
         outcome: row.outcome,
         summary: row.summary,
       });
+      const wake = events.findLastIndex(
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+      );
+      assert.deepEqual(
+        providerThreadRosters(events.slice(0, wake))
+          .at(-1)
+          ?.map((task) => task.taskId),
+        [TESTS_PROC, DEV_PROC],
+      );
       assert.deepEqual(providerThreadRosters(events).at(-1), [
         { taskId: DEV_PROC, kind: "command", description: "pnpm lint" },
       ]);
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  // Another command's wake can join a queued run, and then none of its own would clear it.
+  it.effect.each([
+    { name: "keeps it listed until the wake that carries it starts", queuedFirst: false },
+    { name: "clears it at once when another wake is already queued", queuedFirst: true },
+  ] as const)("a second command's exit $name", (row) =>
+    Effect.gen(function* () {
+      const offers = yield* Queue.unbounded<ProviderContinuationRequest>();
+      const tests = { toolCallId: "tc-tests", processId: TESTS_PROC, command: "pnpm test" };
+      const lint = { toolCallId: "tc-lint", processId: DEV_PROC, command: "pnpm lint" };
+      const lintExit = {
+        process: { ...lint, status: "exited", exitCode: 0, reason: "exited" },
+      } as const;
+      const { events } = yield* runMockTurn({
+        name: `background-second-exit-${row.queuedFirst}`,
+        mockEnvironment: {},
+        promptUpdates: [tests, lint].flatMap((process) => [
+          ...hermesBackgroundStart({ ...process, notify: true }),
+          { process: { ...process, status: "running" as const } },
+        ]),
+        idleUpdates: [
+          { process: { ...tests, status: "exited", exitCode: 0, reason: "exited" } },
+          ...(row.queuedFirst ? [] : [lintExit]),
+          {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "The tests are done." },
+          },
+          ...(row.queuedFirst ? [lintExit] : []),
+        ],
+        continuationRequests: {
+          offer: (request) => Queue.offer(offers, request).pipe(Effect.asVoid),
+        },
+        runContinuation: true,
+      });
+      assert.equal(
+        (yield* Queue.take(offers)).notification?.summary,
+        row.queuedFirst
+          ? 'Command "pnpm test" finished (exit 0)'
+          : 'Command "pnpm test" (exit 0) and command "pnpm lint" (exit 0) finished',
+      );
+      const wake = events.findLastIndex(
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+      );
+      const listed = (from: number, to?: number) =>
+        providerThreadRosters(events.slice(from, to)).map((roster) =>
+          roster.map((task) => task.taskId),
+        );
+      assert.deepEqual(
+        listed(0, wake).at(-1),
+        row.queuedFirst ? [TESTS_PROC] : [TESTS_PROC, DEV_PROC],
+      );
+      assert.isTrue(listed(wake).every((taskIds) => taskIds.length === 0));
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+  );
+
+  it.effect.each([
+    { name: "Hermes stays silent past the quiet limit", stop: false },
+    { name: "Stop", stop: true },
+  ] as const)("releases an exited command whose wake never came on $name", (row) =>
+    Effect.gen(function* () {
+      const tests = { toolCallId: "tc-tests", processId: TESTS_PROC, command: "pnpm test" };
+      const pending: Array<boolean> = [];
+      const { stops } = yield* runMockTurn({
+        name: `background-exit-unwoken-${row.stop}`,
+        mockEnvironment: {},
+        continuationRequests: { offer: () => Effect.void },
+        promptUpdates: [
+          ...hermesBackgroundStart({ ...tests, notify: true }),
+          { process: { ...tests, status: "running" } },
+          { process: { ...tests, status: "exited", exitCode: 0, reason: "exited" } },
+        ],
+        afterTurn: ({ session, providerThread, events }) =>
+          Effect.gen(function* () {
+            const listed = session.hasPendingBackgroundWork!;
+            pending.push(yield* listed);
+            if (row.stop) {
+              const turn = events.findLast((event) => event.type === "provider_turn.updated");
+              assert(turn?.type === "provider_turn.updated");
+              yield* TestClock.adjust("1 second");
+              yield* session.interruptTurn({
+                providerThread,
+                providerTurnId: turn.providerTurn.id,
+                requestRuntimeRestart: true,
+              });
+            } else {
+              yield* TestClock.adjust("119 seconds");
+              pending.push(yield* listed);
+              yield* TestClock.adjust("1 second");
+            }
+            pending.push(yield* listed);
+          }).pipe(Effect.orDie),
+      });
+      assert.deepEqual(pending, row.stop ? [true, false] : [true, true, false]);
+      // It already ended, so Stop has nothing to ask Hermes to kill.
+      assert.deepEqual(stops, []);
     }).pipe(Effect.provide(testLayer), Effect.scoped),
   );
 

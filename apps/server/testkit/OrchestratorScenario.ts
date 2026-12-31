@@ -548,7 +548,7 @@ export function runOrchestratorV2Scenario(
             pendingTaskCount > 0
           ) {
             options.replayGate?.release(label);
-            yield* waitForProviderBackgroundTasksCleared(threadId, providerThread.id);
+            yield* waitForProviderBackgroundTasksCleared(threadId, providerThread.id, run.ordinal);
             return;
           }
           if (attemptsRemaining <= 0) {
@@ -570,6 +570,7 @@ export function runOrchestratorV2Scenario(
       const waitForProviderBackgroundTasksCleared = (
         threadId: ThreadId,
         providerThreadId: NonNullable<OrchestrationV2Run["providerThreadId"]>,
+        waitingRunOrdinal: number,
         attemptsRemaining = SCENARIO_WAIT_ATTEMPTS,
       ): Effect.Effect<
         void,
@@ -581,8 +582,10 @@ export function runOrchestratorV2Scenario(
           const providerThread = projection.providerThreads.find(
             (candidate) => candidate.id === providerThreadId,
           );
+          // The wake run can clear the tasks as it starts, when the thread is no longer idle.
+          const wakeRunExists = projection.runs.some((run) => run.ordinal > waitingRunOrdinal);
           const hasPendingTasks = (providerThread?.pendingBackgroundTasks?.length ?? 0) > 0;
-          if (!hasPendingTasks && providerThread?.status === "idle") {
+          if (!hasPendingTasks && (wakeRunExists || providerThread?.status === "idle")) {
             return;
           }
           if (attemptsRemaining <= 0) {
@@ -601,6 +604,7 @@ export function runOrchestratorV2Scenario(
           return yield* waitForProviderBackgroundTasksCleared(
             threadId,
             providerThreadId,
+            waitingRunOrdinal,
             attemptsRemaining - 1,
           );
         });

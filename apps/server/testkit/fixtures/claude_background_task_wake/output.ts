@@ -3,6 +3,7 @@ import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { HERMES_BACKGROUND_TASK_WAKE_PROMPT } from "../hermes_background_task_wake/input.ts";
+import { hermesReportedExitCode } from "../hermes_background_task_wake/output.ts";
 import {
   assertBaseProjection,
   assertSemanticProjectionIntegrity,
@@ -72,12 +73,14 @@ export function assertBackgroundTaskWakeOutput(
 
   assert.equal(rosterTask.kind, "command");
   assert.isNotEmpty(rosterTask.description);
-  // The outcome is the provider's to report: Hermes's wake carries no exit status.
+  // The outcome is the provider's to report: the wake states the exit Hermes reported for this
+  // very process, and states none when there was no such report.
+  const exitCode = hermesReportedExitCode(transcript, rosterTask.taskId);
   assert.deepEqual(
     backgroundNotifications(projection).map(({ summary, source }) => ({ summary, source })),
     [
       {
-        summary: `Command "${rosterTask.description}" finished`,
+        summary: `Command "${rosterTask.description}" finished${exitCode === undefined ? "" : ` (exit ${exitCode})`}`,
         source: { kind: "command", commandCount: 1 },
       },
     ],

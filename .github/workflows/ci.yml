@@ -530,6 +530,20 @@ jobs:
           mode: restore
           suite: packages-${{ matrix.shard }}
 
+      # Ubuntu 24.04 blocks the user namespaces the Cursor SDK's sandbox needs, and its adapter tests
+      # run that sandbox. Same profile as docs/user/providers-grok.md.
+      - name: Allow the Cursor SDK sandbox
+        run: |
+          sudo tee /etc/apparmor.d/t3-cursor-sandbox > /dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile t3-cursor-sandbox /**/node_modules/@cursor/sdk-linux-*/bin/cursorsandbox flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser -r /etc/apparmor.d/t3-cursor-sandbox
+
       # `changes` lists the affected packages, or nothing when all of them are.
       - name: Test
         env:

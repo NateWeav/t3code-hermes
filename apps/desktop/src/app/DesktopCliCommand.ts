@@ -392,7 +392,7 @@ export const make = Effect.gen(function* () {
         Effect.provideService(WindowsPathRegistry, windowsPathRegistry),
       );
       if (registryPath === undefined) return Option.none<string>();
-      const [first] = yield* resolveCommandPaths("t3", {
+      const [first] = yield* resolveCommandPaths(CLI_NAME, {
         env: { ...env, PATH: registryPath },
         until: () => true,
       }).pipe(
@@ -600,7 +600,7 @@ export const make = Effect.gen(function* () {
       const shadowedBy = yield* foreignFirstOnPath;
       if (Option.isSome(shadowedBy)) {
         return yield* fail(
-          `Another t3 at ${shadowedBy.value} runs first in a new terminal. Remove it, or run the launcher directly at ${launcher}.`,
+          `Another t3-hermes at ${shadowedBy.value} runs first in a new terminal. Remove it, or run the launcher directly at ${launcher}.`,
         );
       }
       // PATH would split the folder at the `;`, leaving two wrong entries behind.

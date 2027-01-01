@@ -255,7 +255,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
       const other = path.join(home, "other-cli");
-      const foreign = path.join(other, "t3.cmd");
+      const foreign = path.join(other, "t3-hermes.cmd");
       yield* fs.makeDirectory(other);
       yield* fs.writeFileString(foreign, "@echo off\r\necho other t3\r\n");
       const env = { PATH: other, PATHEXT: ".COM;.EXE;.BAT;.CMD" };
@@ -300,7 +300,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
       const other = path.join(home, "other-cli");
-      const foreign = path.join(other, "t3.cmd");
+      const foreign = path.join(other, "t3-hermes.cmd");
       const env = { PATH: "", PATHEXT: ".COM;.EXE;.BAT;.CMD" };
       const { registry, spawner } = fakePowerShell("");
       let machinePath = "";
@@ -317,7 +317,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const installed = yield* command.install;
       const launcher = installed.installedPath!;
       expect(installed.onPath).toBe(true);
-      expect(launcher).toBe(path.join(home, ".t3", "bin", "t3.cmd"));
+      expect(launcher).toBe(path.join(home, ".t3", "bin", "t3-hermes.cmd"));
       const launcherDir = path.dirname(launcher);
       yield* fs.makeDirectory(other);
       yield* fs.writeFileString(foreign, "@echo off\r\necho other t3\r\n");

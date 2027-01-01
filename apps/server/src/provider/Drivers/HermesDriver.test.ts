@@ -4,9 +4,12 @@ import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { vi } from "vite-plus/test";
@@ -25,31 +28,33 @@ import * as ProviderHostLive from "../ProviderHostLive.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import { HermesDriver } from "./HermesDriver.ts";
 
-const testDeps = ServerConfig.layerTest(process.cwd(), {
-  prefix: "t3-hermes-driver-update-",
-}).pipe(
-  Layer.provideMerge(IdAllocator.layer),
-  Layer.provideMerge(McpProviderSessions.layer),
-  Layer.provideMerge(ProviderLatestVersions.layer),
-  Layer.provideMerge(ServerSettingsService.layerTest()),
-  Layer.provideMerge(
-    Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-      shouldRunScopeWork: () => Effect.succeed(false),
-    }),
-  ),
-  Layer.provideMerge(Layer.succeed(ProviderEventLoggers, NoOpProviderEventLoggers)),
-  Layer.provideMerge(
-    Layer.succeed(
-      HttpClient.HttpClient,
-      HttpClient.make(() => Effect.die("Disabled Hermes must not make an HTTP request")),
+const makeTestLayer = (runBackgroundWork: boolean) => {
+  const testDeps = ServerConfig.layerTest(process.cwd(), {
+    prefix: "t3-hermes-driver-update-",
+  }).pipe(
+    Layer.provideMerge(IdAllocator.layer),
+    Layer.provideMerge(McpProviderSessions.layer),
+    Layer.provideMerge(ProviderLatestVersions.layer),
+    Layer.provideMerge(ServerSettingsService.layerTest({ enableProviderUpdateChecks: false })),
+    Layer.provideMerge(
+      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+        shouldRunScopeWork: () => Effect.succeed(runBackgroundWork),
+      }),
     ),
-  ),
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
-const testLayer = ProviderHostLive.layer.pipe(
-  Layer.provideMerge(ServerSecretStore.layer),
-  Layer.provideMerge(testDeps),
-);
+    Layer.provideMerge(Layer.succeed(ProviderEventLoggers, NoOpProviderEventLoggers)),
+    Layer.provideMerge(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make(() => Effect.die("Disabled Hermes must not make an HTTP request")),
+      ),
+    ),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
+  return ProviderHostLive.layer.pipe(
+    Layer.provideMerge(ServerSecretStore.layer),
+    Layer.provideMerge(testDeps),
+  );
+};
 
 const noSpawner = ChildProcessSpawner.make(() =>
   Effect.die("Disabled Hermes must not spawn a process"),
@@ -79,7 +84,97 @@ const makeHermesInstall = Effect.fn("makeHermesInstall")(function* (input: {
   return { tempDir, launcher };
 });
 
-it.layer(testLayer)("HermesDriver", (it) => {
+// Records each ACP start, and is signed in once the credentials file exists.
+const fakeHermesSource = (credentialsPath: string, startsPath: string) => `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv[2] !== "acp") process.exit(0);
+fs.appendFileSync(${JSON.stringify(startsPath)}, "x");
+const signedIn = fs.existsSync(${JSON.stringify(credentialsPath)});
+const model = { modelId: "anthropic:claude-sonnet-5-6", name: "Claude Sonnet" };
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) return;
+  if (method === "initialize") {
+    const ids = signedIn ? ["anthropic", "hermes-setup"] : ["hermes-setup"];
+    send({ id, result: {
+      protocolVersion: 1,
+      agentCapabilities: {},
+      agentInfo: { name: "hermes-agent", version: "0.22.6" },
+      authMethods: ids.map((id) => ({ id, name: id })),
+    } });
+  } else if (method === "session/new") {
+    send({ id, result: {
+      sessionId: "s",
+      models: { currentModelId: model.modelId, availableModels: [model] },
+    } });
+    // The probe waits for this on a clock the test never advances.
+    send({ method: "session/update", params: { sessionId: "s", update: {
+      sessionUpdate: "available_commands_update",
+      availableCommands: [{ name: "help", description: "Help" }],
+    } } });
+  } else send({ id, result: {} });
+});
+`;
+
+it.layer(makeTestLayer(true))("Hermes health checks", (it) => {
+  it.effect.skipIf(windowsHost)("backs off while signed out and still finds a sign-in", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-hermes-signed-out-" });
+      const binaryPath = path.join(dir, "fake-hermes");
+      const credentialsPath = path.join(dir, "credentials");
+      const startsPath = path.join(dir, "starts");
+      yield* fs.writeFileString(binaryPath, fakeHermesSource(credentialsPath, startsPath));
+      yield* fs.chmod(binaryPath, 0o755);
+      const { snapshot } = yield* HermesDriver.create({
+        instanceId: ProviderInstanceId.make("hermes-signed-out"),
+        displayName: undefined,
+        enabled: true,
+        environment: [{ name: "HERMES_HOME", value: dir, sensitive: false }],
+        config: { ...HermesDriver.defaultConfig(), binaryPath },
+      });
+      // Each check is published twice, before and after enrichment, so a new one needs a new time.
+      const next = (auth: string, since?: string) =>
+        snapshot.streamChanges.pipe(
+          Stream.filter((current) => current.auth.status === auth && current.checkedAt !== since),
+          Stream.runHead,
+          Effect.forkScoped({ startImmediately: true }),
+        );
+      const recheck = Effect.fnUntraced(function* (auth: string) {
+        const rechecked = yield* next(auth, (yield* snapshot.getSnapshot).checkedAt);
+        yield* TestClock.adjust("5 minutes");
+        yield* Fiber.join(rechecked);
+      });
+      const starts = fs.readFileString(startsPath).pipe(Effect.map((marks) => marks.length));
+      const expectSkippedInterval = Effect.fnUntraced(function* () {
+        const before = yield* starts;
+        yield* TestClock.adjust("5 minutes");
+        // A manual check waits for a running interval check, so only its own start may be added.
+        yield* snapshot.refresh;
+        expect(yield* starts).toBe(before + 1);
+      });
+
+      const signedOut = yield* next("unauthenticated");
+      // The startup check may have finished before this subscription.
+      if ((yield* snapshot.getSnapshot).auth.status !== "unauthenticated")
+        yield* Fiber.join(signedOut);
+      yield* recheck("unauthenticated");
+      yield* recheck("unauthenticated");
+      yield* expectSkippedInterval();
+      yield* expectSkippedInterval();
+      // Those manual checks did not postpone the scheduled one.
+      yield* recheck("unauthenticated");
+
+      yield* TestClock.adjust("25 minutes");
+      yield* fs.writeFileString(credentialsPath, "");
+      yield* recheck("authenticated");
+    }).pipe(Effect.scoped),
+  );
+});
+
+it.layer(makeTestLayer(false))("HermesDriver", (it) => {
   it.effect.skipIf(windowsHost)("updates a git checkout through `hermes update`", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;

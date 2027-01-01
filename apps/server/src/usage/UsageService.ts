@@ -2949,10 +2949,11 @@ export const make = Effect.gen(function* () {
     yield* schedulePersist;
     return {
       version: 1,
-      sources: summary.sources.flatMap(({ fingerprint, mirror }, index) => {
+      sources: summary.sources.flatMap(({ fingerprint, mirror, accountFill }, index) => {
         const files = records[index] ?? [];
-        // Never a copy this server holds: a copy of a copy would outlive its original.
-        return mirror !== undefined || files.length === 0
+        // Never a copy this server holds: a copy of a copy would outlive its original. Nor turns
+        // that fill an account's gaps: a copy cannot tell when the account later reports them.
+        return mirror !== undefined || accountFill !== undefined || files.length === 0
           ? []
           : [
               {

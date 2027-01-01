@@ -2395,6 +2395,14 @@ describe("UsageService", () => {
           filled.sources.reduce((sum, source) => sum + source.distinctSessions, 0),
           1,
         );
+        // A linked machine's copy leaves the filled turns out, as it cannot see them reported later.
+        const exported = yield* service.readExport;
+        assert.deepStrictEqual(
+          exported.sources.flatMap(({ files }) =>
+            files.flatMap((file) => file.map((record) => record.totals.outputTokens)),
+          ),
+          [20],
+        );
         return empty;
       }).pipe(Effect.provide(layer("cursor-turns-a")));
 

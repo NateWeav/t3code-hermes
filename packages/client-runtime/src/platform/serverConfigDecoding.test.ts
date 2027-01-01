@@ -1,12 +1,18 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ServerProvider } from "@t3tools/contracts/server";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { decodeStoredServerConfig, StoredServerConfig } from "./serverConfigDecoding.ts";
+import {
+  decodeStoredServerConfig,
+  readStoredProvider,
+  StoredServerConfig,
+} from "./serverConfigDecoding.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
+const decodeProviderWithContract = Schema.decodeUnknownEffect(ServerProvider);
 const decodeWithContract = Schema.decodeUnknownEffect(Schema.fromJsonString(StoredServerConfig));
 
 const model = {
@@ -26,6 +32,46 @@ const provider = {
   auth: { status: "authenticated" },
   checkedAt: "2026-07-29T12:00:00.000Z",
   models: [model],
+};
+
+// As this app stores one, so the fast reader takes it without the codec.
+const storedProvider = {
+  ...provider,
+  instanceId: "stored",
+  setup: { canAuthenticate: true, canInstall: false, documentationUrl: "https://example.test" },
+  supportedRuntimeModes: ["full-access"],
+  models: [
+    {
+      ...model,
+      name: "GPT-5.4",
+      aliases: ["gpt"],
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: "effort",
+            label: "Effort",
+            type: "select",
+            options: [{ id: "low", label: "Low", isDefault: true }],
+            currentValue: "low",
+          },
+        ],
+      },
+    },
+    { ...model, name: "Profile", capabilities: { optionProfileId: "profile-1" } },
+    { ...model, name: "None", capabilities: null },
+  ],
+  slashCommands: [{ name: "compact", description: "Compact" }],
+  skills: [{ name: "review", path: "/skills/review", enabled: true }],
+  catalogDigest: "digest-1",
+  versionAdvisory: {
+    status: "current",
+    currentVersion: "1.0.0",
+    latestVersion: "1.0.0",
+    updateCommand: null,
+    canUpdate: false,
+    checkedAt: null,
+    message: null,
+  },
 };
 
 it.effect("reads stored providers as the server config contract does", () =>
@@ -61,6 +107,7 @@ it.effect("reads stored providers as the server config contract does", () =>
             instanceId: "claude",
             skills: [{ name: "review", path: "/skills/review", enabled: true }],
           },
+          storedProvider,
         ],
         availableEditors: [],
         observability: {
@@ -76,6 +123,23 @@ it.effect("reads stored providers as the server config contract does", () =>
 
     const config = Option.getOrThrow(yield* decodeStoredServerConfig(raw, ENVIRONMENT_ID));
     expect(config).toStrictEqual((yield* decodeWithContract(raw)).config);
-    expect(config.providers.map(({ instanceId }) => instanceId)).toEqual(["codex", "claude"]);
+    expect(config.providers.map(({ instanceId }) => instanceId)).toEqual([
+      "codex",
+      "claude",
+      "stored",
+    ]);
+    expect(readStoredProvider(storedProvider)).toBeDefined();
+
+    const patched = {
+      ...storedProvider,
+      patchAdvisory: { remedy: "apply", missing: ["Delegation progress"] },
+    };
+    expect(readStoredProvider(patched)).toStrictEqual(yield* decodeProviderWithContract(patched));
+    expect(
+      readStoredProvider({
+        ...patched,
+        patchAdvisory: { ...patched.patchAdvisory, remedy: "added-by-a-newer-server" },
+      }),
+    ).toBeUndefined();
   }),
 );

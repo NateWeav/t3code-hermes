@@ -8,6 +8,7 @@ import {
 import { OrchestrationV2DynamicToolInput } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as SchemaAST from "effect/SchemaAST";
 
@@ -45,24 +46,36 @@ const readDriver: Read = (value) => {
   return value;
 };
 
-// Starts with the leaves whose check or transformation the AST alone does not describe.
-const readers = new Map<SchemaAST.AST, Read | undefined>([
+// The leaves whose check or transformation the AST alone does not describe.
+const leaves: ReadonlyArray<readonly [Schema.Top, Read]> = [
   // A brand keeps its schema's AST, so this also reads every entity id.
-  [TrimmedNonEmptyString.ast, readTrimmed],
-  [NonBlankString.ast, readTrimmed],
-  [GitRefName.ast, readTrimmed],
-  [ProviderDriverKind.ast, readDriver],
+  [TrimmedNonEmptyString, readTrimmed],
+  [NonBlankString, readTrimmed],
+  [GitRefName, readTrimmed],
+  [ProviderDriverKind, readDriver],
   [
-    Schema.NonEmptyString.ast,
+    Schema.NonEmptyString,
     (value) => (typeof value === "string" && value !== "" ? value : undefined),
   ],
-  [Schema.Int.ast, readInt(Number.MIN_SAFE_INTEGER)],
-  [NonNegativeInt.ast, readInt(0)],
-  [PositiveInt.ast, readInt(1)],
-  [Schema.DateTimeUtcFromString.ast, readUtc],
+  [Schema.Int, readInt(Number.MIN_SAFE_INTEGER)],
+  [NonNegativeInt, readInt(0)],
+  [PositiveInt, readInt(1)],
+  [Schema.DateTimeUtcFromString, readUtc],
   // Only a missing key needs the codec's default.
-  [OrchestrationV2DynamicToolInput.ast, (value) => value],
-]);
+  [OrchestrationV2DynamicToolInput, (value) => value],
+];
+// `optionalKey` returns the same copy of an AST each time. These transform only a value that is
+// there, so a missing key stays missing.
+const optionalLeaves = new Map<SchemaAST.AST, SchemaAST.AST>(
+  [TrimmedNonEmptyString, NonBlankString, GitRefName, Schema.DateTimeUtcFromString].map(
+    (schema) => [Schema.optionalKey(schema).ast, schema.ast] as const,
+  ),
+);
+
+const readers = new Map<SchemaAST.AST, Read | undefined>(
+  leaves.map(([schema, read]) => [schema.ast, read]),
+);
+for (const [optional, leaf] of optionalLeaves) readers.set(optional, readers.get(leaf));
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70,13 +83,18 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 function structReader(
   ast: SchemaAST.Objects,
   fieldReaders?: Readonly<Record<string, Read>>,
+  mayBeMissing?: ReadonlyArray<string>,
 ): Read | undefined {
   if (ast.indexSignatures.length > 0) return undefined;
   const readFields = () =>
     ast.propertySignatures.map(({ name, type }) => ({
       name: String(name),
       // A key with an encoding can have a decoding default, which only the codec fills in.
-      optional: type.context?.isOptional === true && type.encoding === undefined,
+      optional:
+        type.context?.isOptional === true &&
+        (type.encoding === undefined ||
+          optionalLeaves.has(type) ||
+          mayBeMissing?.includes(String(name)) === true),
       read: fieldReaders?.[String(name)] ?? readerFor(type),
     }));
   // Built on first use, so startup does not pay for item types no cached thread holds.
@@ -176,6 +194,16 @@ function buildReader(ast: SchemaAST.AST): Read | undefined {
   }
 }
 
+/** Rows mostly repeat these values, so each distinct one is decoded once per cache read. */
+export function memoizeRead(decode: (value: unknown) => Option.Option<unknown>): Read {
+  const decoded = new Map<string, unknown>();
+  return (value) => {
+    const key = JSON.stringify(value);
+    if (!decoded.has(key)) decoded.set(key, Option.getOrUndefined(decode(value)));
+    return decoded.get(key);
+  };
+}
+
 /**
  * Reads parsed JSON that already has the form `schema` encodes, without running its codec. It is
  * built from the schema's own fields, so it follows contract changes. Anything it does not fully
@@ -185,9 +213,13 @@ function buildReader(ast: SchemaAST.AST): Read | undefined {
 export function makeJsonRowReader<S extends Schema.Top>(
   schema: S,
   fieldReaders?: Readonly<Record<string, Read>>,
+  /** Optional fields whose encoding leaves a missing key missing. */
+  mayBeMissing?: ReadonlyArray<string>,
 ): (row: unknown) => S["Type"] | undefined {
   const { ast } = schema;
   const read =
-    fieldReaders && ast._tag === "Objects" ? structReader(ast, fieldReaders) : readerFor(ast);
+    fieldReaders && ast._tag === "Objects"
+      ? structReader(ast, fieldReaders, mayBeMissing)
+      : readerFor(ast);
   return (row) => read?.(row) as S["Type"] | undefined;
 }

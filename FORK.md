@@ -359,8 +359,8 @@ upstream-only infrastructure. This fork therefore diverges in `.github/workflows
   Apple Silicon laptop (`[self-hosted, macOS, ARM64, t3code-mac-arm64]`, declared in
   `.github/actionlint.yaml`); those jobs queue while it is offline. `desktop-macos-preview*.yml` (the `preview:mac` label) and
   `windows-tests.yml` (dispatch only) still name Blacksmith runners and would wait forever here.
-  `ci.yml`'s `test` job loads an AppArmor profile for the Cursor SDK's sandbox, which GitHub's
-  Ubuntu 24.04 runners block.
+  `ci.yml`'s `test` job allows unprivileged user namespaces, which GitHub's Ubuntu 24.04 runners
+  block and the Cursor SDK's sandbox needs.
 - **Guarded workflows.** `deploy-relay.yml`, `mobile-eas-preview.yml`, `mobile-eas-preview-fork.yml`,
   `mobile-eas-production.yml`, `web-preview.yml`, `publish-aur.yml`, `pr-vouch.yml`, and
   `issue-labels.yml`, plus `release.yml`'s

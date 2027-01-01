@@ -531,28 +531,15 @@ jobs:
           suite: packages-${{ matrix.shard }}
 
       # Ubuntu 24.04 blocks the user namespaces the Cursor SDK's sandbox needs, and its adapter tests
-      # run that sandbox. Same profile as docs/user/providers-grok.md.
+      # run that sandbox. The AppArmor profile in docs/user/providers-grok.md cannot help here:
+      # `vp run` sets no_new_privs on its tasks, and then no profile attaches. The SDK hides why its
+      # sandbox cannot start, so ask the helper, under the same flag.
       - name: Allow the Cursor SDK sandbox
         run: |
-          sudo tee /etc/apparmor.d/t3-cursor-sandbox > /dev/null <<'PROFILE'
-          abi <abi/4.0>,
-          include <tunables/global>
-
-          profile t3-cursor-sandbox /**/node_modules/@cursor/sdk-linux-*/bin/cursorsandbox flags=(unconfined) {
-            userns,
-          }
-          PROFILE
-          sudo apparmor_parser -r /etc/apparmor.d/t3-cursor-sandbox
-          # The SDK hides why its sandbox cannot start, so ask the helper itself.
-          policy="$RUNNER_TEMP/cursor-sandbox-policy.json"
-          echo '{"sandbox":{"type":"workspace_readwrite","cwd":"/tmp"}}' > "$policy"
-          probe() { node_modules/@cursor/sdk-linux-x64/bin/cursorsandbox --policy "$policy" --preflight-only -- /bin/true; }
-          if probe; then echo "The profile is enough."; exit 0; fi
-          uname -r
-          cat /sys/kernel/security/lsm; echo
-          sudo dmesg | grep -i apparmor | tail -5 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          probe || { echo "::error::The Cursor SDK sandbox cannot start on this runner"; exit 1; }
+          echo '{"sandbox":{"type":"workspace_readwrite","cwd":"/tmp"}}' > "$RUNNER_TEMP/cursor-sandbox-policy.json"
+          setpriv --no-new-privs node_modules/@cursor/sdk-linux-x64/bin/cursorsandbox \
+            --policy "$RUNNER_TEMP/cursor-sandbox-policy.json" --preflight-only -- /bin/true
 
       # `changes` lists the affected packages, or nothing when all of them are.
       - name: Test

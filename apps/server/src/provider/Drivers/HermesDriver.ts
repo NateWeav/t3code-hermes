@@ -2,12 +2,14 @@ import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { HermesSettings } from "@t3tools/contracts/settings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { makeHermesAuth } from "../HermesAuth.ts";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -66,6 +68,10 @@ import {
 const decodeHermesSettings = Schema.decodeSync(HermesSettings);
 
 const DRIVER_KIND = ProviderDriverKind.make("hermes");
+// Same backoff as the ACP Registry driver: a sign-in made in a terminal sends no event, so a
+// signed-out Hermes is still started now and then.
+const SIGNED_OUT_RECHECK_MS = 5 * 60 * 1_000;
+const SIGNED_OUT_RECHECK_MAX_MS = 30 * 60 * 1_000;
 // Hermes is not on npm; its GitHub release titles carry the semver that ACP
 // `initialize` reports as `agentInfo.version`.
 const HERMES_RELEASE_REPOSITORY = "NousResearch/hermes-agent";
@@ -220,6 +226,10 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       binaryPath: effectiveConfig.binaryPath,
       env: processEnv,
     });
+    const clock = yield* Clock.Clock;
+    const signedOut = yield* Ref.make<
+      { readonly probes: number; readonly recheckAt: number } | undefined
+    >(undefined);
     const checkProvider = Effect.all(
       [
         checkHermesProviderStatus(effectiveConfig, processEnv),
@@ -239,6 +249,23 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       Effect.provideService(Path.Path, path),
       Effect.provideService(SecureRandom.SecureRandom, random),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.tap((checked) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          yield* Ref.update(signedOut, (current) => {
+            if (checked.auth.status !== "unauthenticated") return undefined;
+            // An early refresh must not push the next scheduled check further away.
+            if (current && now < current.recheckAt) return current;
+            const probes = (current?.probes ?? 0) + 1;
+            // The first recheck waits only for the next interval; later ones wait twice as long.
+            const delay = Math.min(
+              SIGNED_OUT_RECHECK_MS * (2 ** Math.min(probes - 1, 10) - 1),
+              SIGNED_OUT_RECHECK_MAX_MS,
+            );
+            return { probes, recheckAt: now + delay };
+          });
+        }),
+      ),
     );
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
@@ -247,7 +274,10 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
-      refreshOnInterval: shouldRefreshHermesProviderOnInterval,
+      refreshOnInterval: (provider) =>
+        shouldRefreshHermesProviderOnInterval(provider) &&
+        (provider.auth.status !== "unauthenticated" ||
+          clock.currentTimeMillisUnsafe() >= (Ref.getUnsafe(signedOut)?.recheckAt ?? 0)),
       initialSnapshot: (settings) =>
         buildInitialHermesProviderSnapshot(settings.provider, processEnv).pipe(
           // Unknown until the first check.
@@ -316,6 +346,11 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       Effect.ignoreCause({ log: true }),
     );
 
+    // A session that opens hints at a sign-in made elsewhere, so the next interval checks.
+    const endSignedOutWait = Ref.update(signedOut, (current) =>
+      current === undefined ? current : { ...current, recheckAt: 0 },
+    );
+
     return {
       instanceId,
       driverKind: DRIVER_KIND,
@@ -338,9 +373,10 @@ export const HermesDriver: ProviderDriver<HermesSettings, HermesDriverEnv, Herme
       orchestrationAdapter: {
         ...orchestrationAdapter,
         openSession: (sessionInput) =>
-          orchestrationAdapter
-            .openSession(sessionInput)
-            .pipe(Effect.tapError(() => checkAfterFailedStart.pipe(Effect.forkIn(providerScope)))),
+          orchestrationAdapter.openSession(sessionInput).pipe(
+            Effect.tap(() => endSignedOutWait),
+            Effect.tapError(() => checkAfterFailedStart.pipe(Effect.forkIn(providerScope))),
+          ),
       },
       textGeneration,
       ...(auth ? { auth } : {}),

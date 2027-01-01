@@ -151,6 +151,8 @@ export function readHermesUsageRecords(
           positiveFiniteNumber(row.actual_cost_usd) ?? positiveFiniteNumber(row.estimated_cost_usd),
         // Session counters sum every model call, so context-tier pricing needs the call count.
         ...(modelCalls > 1 ? { modelCalls } : {}),
+        // Hermes versions and sessions from before the counter leave it missing or zero.
+        ...(modelCalls === 0 ? { requestSizeUnknown: true } : {}),
         dedupeKey: null,
       });
     }

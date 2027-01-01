@@ -253,6 +253,7 @@ export const UsageExportRecord = Schema.Struct({
   reportedCostUsd: Schema.NullOr(Schema.Number),
   speed: Schema.Literals(["standard", "fast", "ultrafast"]),
   modelCalls: Schema.optionalKey(NonNegativeInt),
+  requestSizeUnknown: Schema.optionalKey(Schema.Literal(true)),
   dedupeKey: Schema.NullOr(Schema.String),
 });
 export type UsageExportRecord = typeof UsageExportRecord.Type;

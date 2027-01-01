@@ -874,7 +874,10 @@ now records such a match as unconfirmed so it is never saved as the endpoint's w
 after upstream moved `parse_context_limit_from_error` to `agent/model_metadata_cache.py`
 (`e5e153dfe6`). Its `355036fdea` version (`main`, 2026-12-31) is the same change beside the flag upstream now
 keeps for whether the last resolution was unconfirmed (`f0d90ab381`), which a reused window sets as a fresh
-one does. Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
+one does. Its `0e8d3a41d2` version (`main`, 2027-01-01) reads a persisted window with the caller's credential, as
+upstream now keeps one per credential on a local endpoint (`a12e3c4e18`). An offline read no longer looks the
+account up, which that commit rules out because it can load and save a credential pool: it reuses a remembered
+window only when every account that asked got the same one. Run the patch's `tests/gateway/test_context_probe_memo_gateway.py` in a scratch checkout,
 as for `acp-delegation-progress`.
 
 ## `acp-background-processes`

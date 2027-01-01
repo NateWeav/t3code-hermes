@@ -246,7 +246,7 @@ describe("DesktopLinuxUrlHandler", () => {
         assert.deepEqual(recorded.renames, [
           {
             from: recorded.files[0]?.path,
-            to: "/home/alice/.local/share/applications/com.t3tools.T3Code.desktop",
+            to: "/home/alice/.local/share/applications/com.nateweav.T3Hermes.desktop",
           },
         ]);
         assert.deepEqual(recorded.commands, [

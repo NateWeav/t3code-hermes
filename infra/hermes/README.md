@@ -310,7 +310,9 @@ execute_code kernels across compression (`9da81b60af`, `41ded8e316`): `subagent_
 keyword beside it. Its `28e866ada7` version (`main`, 2026-12-18) is the same change beside upstream's
 restored-prompt deadline stamps in `gateway/session_pending_controls.py` (`ffd59c92cb`). Its `eb711742b4`
 version (`main`, 2026-12-29) is the same change after upstream let an approval end with the call that asked
-for it (`41961e6d5e`): a request that already ended is still never shown.
+for it (`41961e6d5e`): a request that already ended is still never shown. Its `a0a2b9da45` version
+(`main`, 2027-01-01) is the same change after upstream announced each approval card with a `tool_call`
+before asking (`81c4ea5d89`): the subagent `_meta` stays on the permission request only.
 
 ## `acp-fast-mode`
 
@@ -424,7 +426,8 @@ the wrong mode.
 Verified against hermes-agent `27cbcb122f` (`main`, 2026-11-04), alone and after the other patches.
 Its `da9c2bd62f` version (`main`, 2026-11-18) is the same change, with its test run outside the
 checkout as upstream's gateway-authority tests now are. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with
-its test reading the session's `/yolo` from `approval.gate` (`074383f218`). Its `ed5af24985` version (`main`,
+its test reading the session's `/yolo` from `approval.gate` (`074383f218`). Its `951eee5fbe` version (`main`,
+2026-12-18) is that same text, still correct there. Its `ed5af24985` version (`main`,
 2026-12-19) is the same change after upstream's `session/close` fencing (`5bf6b8c7ff`): a reopen or fork
 still adopts with `allow_open=True`, which clears an earlier close, and then pins `--yolo`. Its `0f69cbb382`
 version (`main`, 2026-12-22) is the same change beside the transcript replay upstream moved to
@@ -526,6 +529,8 @@ Its `0f69cbb382` version (`main`, 2026-12-22) is the same change after upstream 
 dispatch step SDK execution wrappers call (`75106a929c`).
 Its `bf905263d8` version (`main`, 2026-12-28) is the same change beside the longer wait upstream gave the calls
 that start an editor's MCP servers (`b7febd05e6`).
+Its `a0a2b9da45` version (`main`, 2027-01-01) is the same change after upstream kept reading the output pipe
+of a command that leaves a process running (`2c56b15ad3`): the last batch is sent once that pipe is handed over.
 Restart the Hermes gateway and the T3 Code server after applying it: the gateway runs the terminal
 tool. The patch's `tests/acp_adapter/test_gateway_terminal_output.py` runs a real command through
 the terminal tool, the gateway turn's progress callback and `GatewayACPAgent`; run it in a scratch
@@ -908,7 +913,8 @@ It is a port of kvnloo's gateway version (hermes-agent `fix/acp-gateway-backgrou
 keeps the wire shape proposed upstream in NousResearch/hermes-agent#130898; drop the patch once
 upstream carries it. Verified against hermes-agent `95fc3e668f` (`main`, 2026-11-10), alone and
 after the other patches. Its `2a99d9c5d7` version (`main`, 2026-12-02) is the same change, with its test peer importing the
-process registry from `terminal_backends/` (`ea4f672368`). The change is in `hermes acp` only, so new
+process registry from `terminal_backends/` (`ea4f672368`). Its `53720f7b72` version (`main`, 2026-12-20) is
+that same text, still correct there. The change is in `hermes acp` only, so new
 `hermes acp` processes pick it up; restarting the gateway is not required. The patch's
 `tests/acp_adapter/test_gateway_background_process.py` drives the agent `hermes acp` builds, and
 `tests/gateway/test_acp_background_process.py` reads two real processes through a real gateway

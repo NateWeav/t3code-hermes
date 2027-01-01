@@ -30,11 +30,6 @@
           "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
           "hermesCommitDate": "2026-12-08T10:14:17Z",
           "file": "acp-central-ssh-execution/9dcc0aec470f.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-central-ssh-execution/2a99d9c5d743.patch"
         }
       ]
     },
@@ -92,11 +87,6 @@
           "hermesCommit": "748600bffe26774373816926246710b2f2475cde",
           "hermesCommitDate": "2026-12-04T22:23:56Z",
           "file": "acp-delegation-progress/748600bffe26.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-delegation-progress/2a99d9c5d743.patch"
         }
       ]
     },
@@ -169,11 +159,6 @@
           "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
           "hermesCommitDate": "2026-12-04T04:22:50Z",
           "file": "acp-editor-delegation/0bdba4281351.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-editor-delegation/2a99d9c5d743.patch"
         }
       ]
     },
@@ -275,9 +260,9 @@
           "file": "acp-launch-yolo-resume/ed5af249856f.patch"
         },
         {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-launch-yolo-resume/2a99d9c5d743.patch"
+          "hermesCommit": "951eee5fbe381659f13a544f92582a9fe0d7b131",
+          "hermesCommitDate": "2026-12-18T20:56:51Z",
+          "file": "acp-launch-yolo-resume/951eee5fbe38.patch"
         }
       ]
     },
@@ -305,11 +290,6 @@
           "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
           "hermesCommitDate": "2026-12-08T10:14:17Z",
           "file": "acp-editor-clarify/9dcc0aec470f.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-editor-clarify/2a99d9c5d743.patch"
         }
       ]
     },
@@ -318,6 +298,11 @@
       "title": "Live command output",
       "neededFor": "Seeing a Hermes shell command's output while it runs. Without it, a command's card stays empty until the command finishes.",
       "versions": [
+        {
+          "hermesCommit": "a0a2b9da458059bb66b8b3a945bb40d2fbf3a798",
+          "hermesCommitDate": "2027-01-01T06:56:35Z",
+          "file": "acp-terminal-output/a0a2b9da4580.patch"
+        },
         {
           "hermesCommit": "8681d90e88d51cc1a0006366edd3142283691301",
           "hermesCommitDate": "2026-12-30T17:06:00Z",
@@ -367,11 +352,6 @@
           "hermesCommit": "d2cf716470ce3aad6bb469594a9850ecda00f024",
           "hermesCommitDate": "2026-12-04T14:29:10Z",
           "file": "acp-terminal-output/d2cf716470ce.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-terminal-output/2a99d9c5d743.patch"
         }
       ]
     },
@@ -558,11 +538,6 @@
           "hermesCommit": "9dcc0aec470f261d7f37eef53428b0532c01d0e4",
           "hermesCommitDate": "2026-12-08T10:14:17Z",
           "file": "acp-command-approval/9dcc0aec470f.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-command-approval/2a99d9c5d743.patch"
         }
       ]
     },
@@ -675,11 +650,6 @@
           "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
           "hermesCommitDate": "2026-12-04T04:22:50Z",
           "file": "acp-subagent-model-continue/0bdba4281351.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-subagent-model-continue/2a99d9c5d743.patch"
         }
       ]
     },
@@ -688,6 +658,11 @@
       "title": "Subagent approvals",
       "neededFor": "Approvals that show under the subagent that asked, as Codex's do. Without it, a subagent's approval reaches you as if its parent had asked.",
       "versions": [
+        {
+          "hermesCommit": "a0a2b9da458059bb66b8b3a945bb40d2fbf3a798",
+          "hermesCommitDate": "2027-01-01T06:56:35Z",
+          "file": "acp-subagent-approvals/a0a2b9da4580.patch"
+        },
         {
           "hermesCommit": "8681d90e88d51cc1a0006366edd3142283691301",
           "hermesCommitDate": "2026-12-30T17:06:00Z",
@@ -717,11 +692,6 @@
           "hermesCommit": "c6cb6ebd52beed79dbced4f00bfd9f4b173a6682",
           "hermesCommitDate": "2026-12-07T22:57:30Z",
           "file": "acp-subagent-approvals/c6cb6ebd52be.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-subagent-approvals/2a99d9c5d743.patch"
         }
       ]
     },
@@ -788,11 +758,6 @@
           "hermesCommit": "0bdba42813514f9d6b758e18a65f0bf7facf5338",
           "hermesCommitDate": "2026-12-04T04:22:50Z",
           "file": "acp-context-length-reuse/0bdba4281351.patch"
-        },
-        {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-context-length-reuse/2a99d9c5d743.patch"
         }
       ]
     },
@@ -807,9 +772,9 @@
           "file": "acp-background-processes/d02acbd7034a.patch"
         },
         {
-          "hermesCommit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
-          "hermesCommitDate": "2026-12-02T02:50:25Z",
-          "file": "acp-background-processes/2a99d9c5d743.patch"
+          "hermesCommit": "53720f7b72ac521dec0d24e3320e955a7ef800cc",
+          "hermesCommitDate": "2026-12-20T20:27:29Z",
+          "file": "acp-background-processes/53720f7b72ac.patch"
         }
       ]
     },

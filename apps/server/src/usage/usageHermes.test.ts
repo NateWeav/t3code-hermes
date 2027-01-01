@@ -77,6 +77,7 @@ describe("readHermesUsageRecords", () => {
           },
           speed: "standard",
           reportedCostUsd: 0.2,
+          requestSizeUnknown: true,
           dedupeKey: null,
         },
       ]);
@@ -92,12 +93,16 @@ describe("readHermesUsageRecords", () => {
       `);
       insert.run("many", "model-a", 100, 600_000, 10, 12);
       insert.run("one", "model-a", 200, 50, 10, 1);
+      insert.run("uncounted", "model-a", 300, 600_000, 10, 0);
 
       const records = readHermesUsageRecords(dbPath, 0);
 
-      expect(records?.map((record) => [record.sessionId, record.modelCalls])).toEqual([
-        ["many", 12],
-        ["one", undefined],
+      expect(
+        records?.map((record) => [record.sessionId, record.modelCalls, record.requestSizeUnknown]),
+      ).toEqual([
+        ["many", 12, undefined],
+        ["one", undefined, undefined],
+        ["uncounted", undefined, true],
       ]);
     });
   });

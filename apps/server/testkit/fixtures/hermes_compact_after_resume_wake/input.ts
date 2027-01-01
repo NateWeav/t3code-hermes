@@ -13,7 +13,7 @@ export function hermesCompactAfterResumeWakeInput(): OrchestratorFixtureInput {
       { type: "message", text: HERMES_COMPACT_RESUME_FIRST_PROMPT },
       { type: "release_replay_gate", label: HERMES_FIRST_WAKE_LABEL },
       { type: "finish_held_run", targetRunIndex: 2, status: "completed" },
-      { type: "advance_clock", duration: "31 minutes" },
+      { type: "advance_clock", duration: "31 minutes", releasesProviderSession: true },
       { type: "message", text: "/compress" },
     ],
   };

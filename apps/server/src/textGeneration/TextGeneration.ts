@@ -165,7 +165,7 @@ export const make = Effect.gen(function* () {
       return yield* new TextGenerationError({
         operation,
         detail:
-          'Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues, or apply the "Read-only sessions" patch to Hermes.',
+          'Review guides need a coding agent that can read the checkout. None is ready. Pick Codex, Claude or Grok Build as the review guide model in Settings → Source control & issues, or apply the "Read-only sessions" patch to Hermes.',
       });
     }
     if (selectedDisabled && selection.instanceId === selected.instanceId) {

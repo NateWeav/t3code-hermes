@@ -83,6 +83,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 function structReader(
   ast: SchemaAST.Objects,
   fieldReaders?: Readonly<Record<string, Read>>,
+  mayBeMissing?: ReadonlyArray<string>,
 ): Read | undefined {
   if (ast.indexSignatures.length > 0) return undefined;
   const readFields = () =>
@@ -91,7 +92,9 @@ function structReader(
       // A key with an encoding can have a decoding default, which only the codec fills in.
       optional:
         type.context?.isOptional === true &&
-        (type.encoding === undefined || optionalLeaves.has(type)),
+        (type.encoding === undefined ||
+          optionalLeaves.has(type) ||
+          mayBeMissing?.includes(String(name)) === true),
       read: fieldReaders?.[String(name)] ?? readerFor(type),
     }));
   // Built on first use, so startup does not pay for item types no cached thread holds.
@@ -210,9 +213,13 @@ export function memoizeRead(decode: (value: unknown) => Option.Option<unknown>):
 export function makeJsonRowReader<S extends Schema.Top>(
   schema: S,
   fieldReaders?: Readonly<Record<string, Read>>,
+  /** Optional fields whose encoding leaves a missing key missing. */
+  mayBeMissing?: ReadonlyArray<string>,
 ): (row: unknown) => S["Type"] | undefined {
   const { ast } = schema;
   const read =
-    fieldReaders && ast._tag === "Objects" ? structReader(ast, fieldReaders) : readerFor(ast);
+    fieldReaders && ast._tag === "Objects"
+      ? structReader(ast, fieldReaders, mayBeMissing)
+      : readerFor(ast);
   return (row) => read?.(row) as S["Type"] | undefined;
 }

@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ServerProvider } from "@t3tools/contracts/server";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -11,6 +12,7 @@ import {
 } from "./serverConfigDecoding.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
+const decodeProviderWithContract = Schema.decodeUnknownEffect(ServerProvider);
 const decodeWithContract = Schema.decodeUnknownEffect(Schema.fromJsonString(StoredServerConfig));
 
 const model = {
@@ -127,5 +129,17 @@ it.effect("reads stored providers as the server config contract does", () =>
       "stored",
     ]);
     expect(readStoredProvider(storedProvider)).toBeDefined();
+
+    const patched = {
+      ...storedProvider,
+      patchAdvisory: { remedy: "apply", missing: ["Delegation progress"] },
+    };
+    expect(readStoredProvider(patched)).toStrictEqual(yield* decodeProviderWithContract(patched));
+    expect(
+      readStoredProvider({
+        ...patched,
+        patchAdvisory: { ...patched.patchAdvisory, remedy: "added-by-a-newer-server" },
+      }),
+    ).toBeUndefined();
   }),
 );

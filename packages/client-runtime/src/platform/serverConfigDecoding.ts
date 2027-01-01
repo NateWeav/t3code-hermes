@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   ServerConfig,
   ServerProvider,
+  ServerProviderPatchAdvisory,
   ServerProviderSkill,
   ServerProviderSlashCommand,
 } from "@t3tools/contracts/server";
@@ -47,16 +48,22 @@ const { setup, supportedRuntimeModes, usageLimits, versionAdvisory } = ServerPro
 const decodeUsageLimits = Schema.decodeUnknownOption(usageLimits);
 const decodeVersionAdvisory = Schema.decodeUnknownOption(versionAdvisory);
 /** Undefined for a provider that is not in the form this app stores. */
-export const readStoredProvider = makeJsonRowReader(ServerProvider, {
-  // Their default only fills in a missing key, which goes to the codec.
-  slashCommands: makeJsonRowReader(Schema.Array(ServerProviderSlashCommand)),
-  skills: makeJsonRowReader(Schema.Array(ServerProviderSkill)),
-  // Small fields that only their own codec can read.
-  setup: memoizeRead(Schema.decodeUnknownOption(setup)),
-  supportedRuntimeModes: memoizeRead(Schema.decodeUnknownOption(supportedRuntimeModes)),
-  usageLimits: (value) => Option.getOrUndefined(decodeUsageLimits(value)),
-  versionAdvisory: (value) => Option.getOrUndefined(decodeVersionAdvisory(value)),
-});
+export const readStoredProvider = makeJsonRowReader(
+  ServerProvider,
+  {
+    // Their default only fills in a missing key, which goes to the codec.
+    slashCommands: makeJsonRowReader(Schema.Array(ServerProviderSlashCommand)),
+    skills: makeJsonRowReader(Schema.Array(ServerProviderSkill)),
+    // Small fields that only their own codec can read.
+    setup: memoizeRead(Schema.decodeUnknownOption(setup)),
+    supportedRuntimeModes: memoizeRead(Schema.decodeUnknownOption(supportedRuntimeModes)),
+    usageLimits: (value) => Option.getOrUndefined(decodeUsageLimits(value)),
+    versionAdvisory: (value) => Option.getOrUndefined(decodeVersionAdvisory(value)),
+    // Fork: Hermes only. An advisory this app cannot read goes to the codec, which drops it.
+    patchAdvisory: makeJsonRowReader(ServerProviderPatchAdvisory),
+  },
+  ["patchAdvisory"],
+);
 
 /** Decodes stored text exactly like `StoredServerConfig`; none when it is another environment's. */
 export const decodeStoredServerConfig = (raw: string, environmentId: EnvironmentId) =>

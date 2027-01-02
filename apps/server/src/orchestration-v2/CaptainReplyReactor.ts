@@ -42,7 +42,7 @@ export class CaptainReplyReactor extends Context.Service<
     /** Wakes a captain that was given a thread, so the user hears what becomes of it. */
     readonly handleMove: (event: OrchestrationV2DomainEvent) => Effect.Effect<void>;
   }
->()("t3/orchestration-v2/CaptainReplyReactor") {}
+>()("t3-hermes/orchestration-v2/CaptainReplyReactor") {}
 
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;

@@ -10,7 +10,14 @@
   "acp_adapter/gateway_subagent_stop.py": ["53cc8adcd0"],
   "acp_adapter/terminal_output.py": ["bae45a4086"],
   "agent/attached_tools.py": ["448ef40394"],
-  "agent/model_metadata_probe_memo.py": ["3eac408d5f", "af3fbfbf8c", "f84fbbd2bd"],
+  "agent/model_metadata_probe_memo.py": [
+    "22ac3c34f2",
+    "3eac408d5f",
+    "570d169259",
+    "af3fbfbf8c",
+    "f57b7df518",
+    "f84fbbd2bd"
+  ],
   "agent/subagents/session_delegation.py": ["5b957db513", "a9e4406e29", "f3423f0338"],
   "gateway/session_subagent_stop.py": ["3c2ad8e5ef"],
   "plugins/session-reset-policy/LICENSE": ["1c3e8dc029"],
@@ -91,7 +98,14 @@
   "tests/acp_adapter/test_gateway_unprompted_turn.py": ["b77130cf77"],
   "tests/gateway/fixtures/acp_background_process_peer.py": ["940b10286a", "9bf83d6c69"],
   "tests/gateway/test_acp_background_process.py": ["05a3f5d0f9"],
-  "tests/gateway/test_context_probe_memo_gateway.py": ["48a6e762bc", "91c0d512dc", "e39e949ce1"],
+  "tests/gateway/test_context_probe_memo_gateway.py": [
+    "1fc2133a4c",
+    "48a6e762bc",
+    "91c0d512dc",
+    "b4e5c4d1fa",
+    "e2b40bfb23",
+    "e39e949ce1"
+  ],
   "tests/gateway/test_delegation_task_model.py": [
     "3892f4d49f",
     "593ec79328",

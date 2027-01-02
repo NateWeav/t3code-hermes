@@ -2653,9 +2653,6 @@ export const layer: Layer.Layer<
           accepted: boolean;
         }) {
           if (!accepted) return;
-          // Measured before the streaming filter holds text back from clients.
-          yield* throughputMeter.observe(throughputRun, event);
-          if (event.type === "output.progress" || event.type === "output.measured") return;
           const now = DateTime.toEpochMillis(yield* DateTime.now);
           if (event.type === "turn.terminal") {
             yield* Ref.set(terminalEvent, event);
@@ -2860,13 +2857,22 @@ export const layer: Layer.Layer<
             // Image reads happen here, before an event can join the shared provider commit.
             eventSubscription.events.pipe(
               Stream.tap(() => Queue.offer(eventArrivals, undefined)),
+              // Measured on arrival, before the shared commit gathers events for seconds.
+              Stream.tap((event) =>
+                (event.type === "output.progress" || event.type === "output.measured") &&
+                (event.runId !== input.run.id || event.threadId !== input.run.threadId)
+                  ? Effect.void
+                  : throughputMeter.observe(throughputRun, event),
+              ),
               // The session manager already handled these. They carry no run state or writes.
               Stream.filter(
                 (event) =>
                   event.type !== "command_output.delta" &&
                   event.type !== "background_work.lost" &&
                   event.type !== "prompt_suggestion.updated" &&
-                  event.type !== "provider_session.updated",
+                  event.type !== "provider_session.updated" &&
+                  event.type !== "output.progress" &&
+                  event.type !== "output.measured",
               ),
               Stream.mapEffect(withMessageMediaSizes),
               Stream.merge(Stream.fromQueue(idleFlushTicks), { haltStrategy: "left" }),

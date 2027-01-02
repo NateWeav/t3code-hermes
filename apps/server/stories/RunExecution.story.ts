@@ -6,12 +6,15 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Quiescence from "@t3tools/shared/Quiescence";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { CodexAppServerRequestError } from "effect-codex-app-server/errors";
 import { vi } from "vite-plus/test";
 import * as McpAppModelContext from "../src/mcpApps/McpAppModelContext.ts";
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
+import { RunThroughputMeter } from "../src/orchestration-v2/RunThroughputMeter.ts";
 
 const messageText = (projection: OrchestrationV2ThreadProjection, id: string) =>
   projection.messages.find((message) => message.id === id)?.text;
@@ -1429,6 +1432,40 @@ describe("Regressions: Run Execution", () => {
       Story.projection(fork, (p) => {
         const baseline = p.checkpoints.find((checkpoint) => checkpoint.ordinalWithinScope === 0);
         assert.equal(baseline?.status, "ready");
+      }),
+    );
+  });
+
+  it.effect("measures output on arrival without cutting short the shared commit", () => {
+    const t1 = Thread.ref("measured-on-arrival");
+    const measured: Array<string> = [];
+    return story(
+      Story.runningTurn(t1, "build"),
+      Story.emit(Provider.noWait(Provider.commandItem(t1, { id: "build", command: "vp build" }))),
+      Story.emit(Provider.noWait(Provider.outputProgress(t1, 40))),
+      Story.projection(t1, (p) => {
+        assert.include(measured, "command_execution");
+        assert.include(measured, "output.progress");
+        assert.isUndefined(p.turnItems.find((item) => item.id === "build"));
+      }),
+      Story.advance("5 seconds"),
+      Story.projection(t1, (p) => {
+        assert.isDefined(p.turnItems.find((item) => item.id === "build"));
+      }),
+      Story.emit(Provider.turnCompleted(t1)),
+    ).pipe(
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromUnknown({ T3CODE_PROVIDER_COMMIT_GATHER_MS: "5000" }),
+      ),
+      Effect.provideService(RunThroughputMeter, {
+        startRun: () => Effect.void,
+        observe: (_, event) =>
+          Effect.sync(() => {
+            measured.push(event.type === "turn_item.updated" ? event.turnItem.type : event.type);
+          }),
+        endRun: () => Effect.void,
+        stream: () => Stream.empty,
       }),
     );
   });

@@ -27,7 +27,7 @@ import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
 import { resolveThreadListRowStatus, resolveThreadListStatus } from "./threadStatus.ts";
-import { createCaptainRequestAtoms, pickCaptainRequest } from "./captain.ts";
+import { captainRowStatus, createCaptainRequestAtoms, pickCaptainRequest } from "./captain.ts";
 import { threadKey } from "./entities.ts";
 import type { PendingThreadRequests } from "./threadRequests.ts";
 import {
@@ -813,9 +813,12 @@ describe("v2 thread shell lists", () => {
         pendingBackgroundTasks: [{ taskId: "watch", kind: "monitor" as const, awaited: true }],
       });
     expect(resolveThreadListRowStatus(monitored(null))).toBe("action");
-    expect(
-      resolveThreadListRowStatus(monitored(DateTime.makeUnsafe("2026-12-07T12:00:00.000Z"))),
-    ).toBe("monitoring");
+    const seen = monitored(DateTime.makeUnsafe("2026-12-07T12:00:00.000Z"));
+    expect(resolveThreadListRowStatus(seen)).toBe("monitoring");
+    // A captain's own monitor must not hide that its threads are at work.
+    const captainStatus = (any: boolean) =>
+      captainRowStatus("monitoring", seen, { since: null, any }).status;
+    expect([captainStatus(true), captainStatus(false)]).toEqual(["working", "monitoring"]);
   });
 
   it("asks for input while the agent waits on work only the user can finish", () => {

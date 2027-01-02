@@ -722,7 +722,8 @@ export function captainRowStatus(
   work: CaptainWork,
 ): { readonly status: ThreadListStatus; readonly workingSince: string | null } {
   const own = status === "working" || status === "preparing";
-  if (!own && !(work.any && (status === "waiting" || status === "ready"))) {
+  const between = status === "waiting" || status === "monitoring" || status === "ready";
+  if (!own && !(work.any && between)) {
     return { status, workingSince: null };
   }
   const turnEnd = captain.latestRun?.completedAt;

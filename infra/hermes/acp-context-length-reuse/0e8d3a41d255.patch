@@ -222,10 +222,10 @@ index 309edb9499..9e4c57d531 100644
      # 4. Anthropic /v1/models API (only for regular API keys, not OAuth)
 diff --git a/agent/model_metadata_probe_memo.py b/agent/model_metadata_probe_memo.py
 new file mode 100644
-index 0000000000..22ac3c34f2
+index 0000000000..f57b7df518
 --- /dev/null
 +++ b/agent/model_metadata_probe_memo.py
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,146 @@
 +"""Process-lifetime memo of context windows resolved by probing a custom endpoint.
 +
 +Without ``model.context_length``, every agent build asks a custom endpoint for its window
@@ -252,6 +252,7 @@ index 0000000000..22ac3c34f2
 +# Set while a probe runs under ``watch()``; failure sites flip it.
 +_FAILED: contextvars.ContextVar[list | None] = contextvars.ContextVar("context_probe_failed", default=None)
 +_REMEMBERED: dict[tuple, tuple[int, bool, bool]] = {}  # key -> (window, resolved to a default, a catalog guess)
++_UNANSWERED: set[tuple] = set()  # keys whose last resolution had a failed probe
 +_LOCKS: dict[tuple, threading.Lock] = {}
 +_GUARD = threading.Lock()
 +# Keys of short-lived negative caches (no /models catalog, no server type) written after a failed probe:
@@ -330,10 +331,14 @@ index 0000000000..22ac3c34f2
 +            if hit is None:
 +                with watch() as failed:
 +                    window = resolve()
-+                if not failed[0]:
-+                    with _GUARD:
-+                        if len(_REMEMBERED) >= _MAX_ENTRIES:
-+                            _REMEMBERED.clear()
++                store = _UNANSWERED if failed[0] else _REMEMBERED
++                with _GUARD:
++                    if len(store) >= _MAX_ENTRIES:
++                        store.clear()
++                    if failed[0]:
++                        _UNANSWERED.add(key)
++                    else:
++                        _UNANSWERED.discard(key)
 +                        _REMEMBERED[key] = (window, context_defaulted(), context_unconfirmed())
 +                return window
 +    return _reuse(hit)
@@ -342,10 +347,12 @@ index 0000000000..22ac3c34f2
 +def recall(route: tuple, resolve: Callable[[], int]) -> int:
 +    """An offline read of ``route`` (a ``remember`` key without its credential slot), else ``resolve()``.
 +
-+    No account is looked up, so windows that differ per account answer nothing."""
++    No account is looked up, so nothing is reused while accounts disagree or one got no answer."""
 +    with _GUARD:
 +        hits = {hit for key, hit in _REMEMBERED.items() if key[:-1] == route}
-+    return _reuse(hits.pop()) if len(hits) == 1 else resolve()
++        hits |= {None for key in _UNANSWERED if key[:-1] == route}
++    hit = hits.pop() if len(hits) == 1 else None
++    return _reuse(hit) if hit else resolve()
 +
 +
 +def _reuse(hit: tuple[int, bool, bool]) -> int:
@@ -364,6 +371,7 @@ index 0000000000..22ac3c34f2
 +    with _GUARD:
 +        for key in [k for k in _REMEMBERED if k[-2].rstrip("/") == url]:
 +            del _REMEMBERED[key]
++        _UNANSWERED.difference_update([k for k in _UNANSWERED if k[-2].rstrip("/") == url])
 diff --git a/tests/agent/test_context_fallback_label.py b/tests/agent/test_context_fallback_label.py
 index 6d10a67191..ee834d260a 100644
 --- a/tests/agent/test_context_fallback_label.py
@@ -389,10 +397,10 @@ index 6d10a67191..ee834d260a 100644
  
  
 diff --git a/tests/conftest.py b/tests/conftest.py
-index ebd29bae7b..369547fe3e 100644
+index ebd29bae7b..6cdd86727c 100644
 --- a/tests/conftest.py
 +++ b/tests/conftest.py
-@@ -1774,6 +1774,19 @@ def _moa_caches_isolated():
+@@ -1774,6 +1774,21 @@ def _moa_caches_isolated():
      moa._runtime_cache.clear()
  
  
@@ -403,9 +411,11 @@ index ebd29bae7b..369547fe3e 100644
 +    from agent import model_metadata_probe_memo as memo
 +
 +    memo._REMEMBERED.clear()
++    memo._UNANSWERED.clear()
 +    memo._FAILED_NEGATIVES.clear()
 +    yield
 +    memo._REMEMBERED.clear()
++    memo._UNANSWERED.clear()
 +    memo._FAILED_NEGATIVES.clear()
 +
 +
@@ -414,10 +424,10 @@ index ebd29bae7b..369547fe3e 100644
  # remain: (a) code hardcoding Path.home()/".hermes" (the exact restatement
 diff --git a/tests/gateway/test_context_probe_memo_gateway.py b/tests/gateway/test_context_probe_memo_gateway.py
 new file mode 100644
-index 0000000000..b4e5c4d1fa
+index 0000000000..1fc2133a4c
 --- /dev/null
 +++ b/tests/gateway/test_context_probe_memo_gateway.py
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,172 @@
 +"""The gateway resolves a custom endpoint's context window once per process, not once per agent build.
 +
 +Every session.create, warm-up and turn resolves the window through ``_resolve_gateway_model_context``.
@@ -562,6 +572,21 @@ index 0000000000..b4e5c4d1fa
 +        assert _resolve()[0] == 70_000
 +        memo._REMEMBERED[(*key[:-1], "another account")] = (90_000, False, False)
 +        assert _resolve()[0] == window  # two accounts disagree: neither's window is shown
++
++
++def test_an_offline_read_reuses_no_window_while_another_account_got_no_answer(endpoint, monkeypatch):
++    from agent import model_metadata_probe_memo as memo
++    from agent.model_metadata_http import offline
++
++    window = _resolve()[0]
++    (key, _), = memo._REMEMBERED.items()
++    memo._REMEMBERED[key] = (70_000, False, False)
++    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs",
++                        lambda: {"provider": "custom", "base_url": endpoint.url, "api_key": "sk-other"})
++    endpoint.status = 503
++    assert _resolve()[0] == window  # the other account's probes failed
++    with offline(endpoint.config):
++        assert _resolve()[0] == window  # so the first account's window is not shown for it
 +
 +
 +def test_a_remembered_catalog_guess_is_never_confirmed_as_the_endpoints_window(endpoint):

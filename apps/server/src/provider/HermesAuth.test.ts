@@ -62,8 +62,16 @@ it.effect("signs in only once Hermes reports a provider, whatever its setup exit
         Effect.map(Option.getOrThrow),
       );
 
-    const cancelledPicker = yield* controller.start("owner", Effect.void, "hermes-setup");
+    let sessionsStopped = false;
+    const cancelledPicker = yield* controller.start(
+      "owner",
+      Effect.sync(() => {
+        sessionsStopped = true;
+      }),
+      "hermes-setup",
+    );
     assert.strictEqual((yield* settled(cancelledPicker.flowId)).phase, "failed");
+    assert.isTrue(sessionsStopped);
     status = "authenticated";
     const signedIn = yield* controller.start("owner", Effect.void, "hermes-setup");
     assert.strictEqual((yield* settled(signedIn.flowId)).phase, "succeeded");

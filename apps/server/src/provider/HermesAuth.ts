@@ -55,7 +55,11 @@ export const makeHermesAuth = Effect.fn("HermesAuth.make")(function* (options: {
         },
         context,
         () => "Hermes setup did not finish successfully.",
-      ).pipe(Effect.scoped);
+      ).pipe(
+        Effect.scoped,
+        // Setup can save a login and still be cancelled or fail, so old sessions stop either way.
+        Effect.ensuring(Effect.ignore(context.credentialsChanged)),
+      );
       yield* context.verifying;
       // Leaving the picker without choosing a provider also exits successfully.
       if ((yield* snapshot.refresh).auth.status !== "authenticated")

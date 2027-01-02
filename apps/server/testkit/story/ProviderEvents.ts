@@ -1234,6 +1234,22 @@ export const ProviderEvents = {
       }),
     ),
 
+  /** Raw output for the live throughput meter; nothing stores it. */
+  outputProgress: (threadId: ThreadId, chars: number) =>
+    builder(threadId, `output progress ${chars}`, (turn) =>
+      Effect.succeed({
+        events: [
+          {
+            type: "output.progress",
+            driver: turn.driver,
+            threadId: turn.threadId,
+            runId: turn.runId,
+            chars,
+          },
+        ],
+      }),
+    ),
+
   /** Emits `event` without waiting for what it stores, for events the server may ignore. */
   noWait: (event: ProviderEventBuilder): ProviderEventBuilder =>
     builder(event.threadId, `${event.label} (no wait)`, (turn, ctx) =>

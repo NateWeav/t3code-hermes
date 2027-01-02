@@ -220,26 +220,26 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const second = yield* commandIn({ home, env });
 
       yield* first.install;
-      // While the first home is offline its dangling link still occupies ~/.local/bin/t3.
+      // While the first home is offline its dangling link still occupies ~/.local/bin/t3-hermes.
       yield* fs.rename(firstHome, `${firstHome}.offline`);
       const installed = yield* second.install;
       yield* fs.rename(`${firstHome}.offline`, firstHome);
 
-      const link = path.join(bin, "t3");
+      const link = path.join(bin, "t3-hermes");
       expect(yield* second.state).toMatchObject({ installedPath: link, onPath: true });
       env.PATH = `${localBin}:${bin}`;
       expect(yield* second.state).toMatchObject({
         installedPath: link,
-        shadowedBy: path.join(localBin, "t3"),
+        shadowedBy: path.join(localBin, "t3-hermes"),
       });
       yield* first.uninstall;
-      expect(yield* fs.exists(path.join(localBin, "t3"))).toBe(false);
+      expect(yield* fs.exists(path.join(localBin, "t3-hermes"))).toBe(false);
       expect(yield* fs.readLink(link)).toBe(installed.launcherPath);
       expect(yield* second.state).toMatchObject({ installedPath: link, onPath: true });
 
       // Explicit Install can still take over the remaining link in place.
       expect((yield* first.install).installedPath).toBe(link);
-      expect(yield* fs.readLink(link)).toBe(path.join(firstHome, "bin", "t3"));
+      expect(yield* fs.readLink(link)).toBe(path.join(firstHome, "bin", "t3-hermes"));
     }),
   );
 

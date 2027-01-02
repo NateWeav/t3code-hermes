@@ -5544,19 +5544,22 @@ export const layer = Layer.unwrap(
         Effect.provide(
           Layer.merge(
             connection.middleware,
-            Layer.unwrap(
-              Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
-                layerWsRpc(
-                  connection.session,
-                  connection.clientAnalyticsProps,
-                  serverBrowser,
-                  reportProfiles,
-                  connection.settingsClient,
-                  connection.directFileAttachments,
+            // `pipe` takes at most 20 steps, so the fork's handlers join here.
+            Layer.merge(
+              layerHermesWsRpc,
+              Layer.unwrap(
+                Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
+                  layerWsRpc(
+                    connection.session,
+                    connection.clientAnalyticsProps,
+                    serverBrowser,
+                    reportProfiles,
+                    connection.settingsClient,
+                    connection.directFileAttachments,
+                  ),
                 ),
               ),
             ).pipe(
-              Layer.merge(layerHermesWsRpc),
               // Handler-context reporters see only request defects, not server-wide defects.
               Layer.provide(DefectReporter.layer),
               Layer.provide(AcpRegistrySessions.layer),

@@ -64,7 +64,7 @@ export class CaptainClaims extends Context.Service<
     /** Releases the linked threads of captains that end. */
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
   }
->()("t3/peer/CaptainClaims") {}
+>()("t3-hermes/peer/CaptainClaims") {}
 
 /** `t3_thread_captain_claim` there. Its toolkit imports this module, so it is described here. */
 const RemoteCaptainClaimTool = Tool.make("t3_thread_captain_claim", {

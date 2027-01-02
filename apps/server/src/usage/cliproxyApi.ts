@@ -232,7 +232,7 @@ const describeManagementFailure = (error: unknown) => {
   return "The hub management request failed.";
 };
 const toSourceError = (error: unknown) =>
-  isUsageLimitSourceError(error) || error instanceof CliproxyKeyRejectedError
+  isUsageLimitSourceError(error) || isCliproxyKeyRejectedError(error)
     ? error
     : new UsageLimitSourceError({ detail: describeManagementFailure(error) });
 
@@ -277,6 +277,8 @@ export class CliproxyKeyRejectedError extends Schema.TaggedError<CliproxyKeyReje
     return this.detail;
   }
 }
+
+const isCliproxyKeyRejectedError = Schema.is(CliproxyKeyRejectedError);
 
 const ManagementError = Schema.Struct({ error: Schema.String });
 const decodeManagementError = Schema.decodeUnknownEffect(ManagementError);

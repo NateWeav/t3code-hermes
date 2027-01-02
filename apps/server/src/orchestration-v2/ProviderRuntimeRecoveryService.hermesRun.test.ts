@@ -91,7 +91,7 @@ const recoverMirroredThread = (run: ThreadHermesRun) =>
             commitCommand: (input) =>
               Effect.sync(() => {
                 committed.push(...input.events);
-                return { cancelledEffectCount: 0 } as never;
+                return { cancelledEffectIds: [] } as never;
               }),
           }),
           IdAllocator.layer,

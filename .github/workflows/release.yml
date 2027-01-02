@@ -1203,6 +1203,7 @@ jobs:
         env:
           PREVIOUS_TAG: ${{ needs.preflight.outputs.previous_tag }}
           RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          T3CODE_RELEASE_BASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download
         run: |
           node .github/scripts/cli-patches.mjs "$PREVIOUS_TAG" "$RELEASE_VERSION" \
             release-assets "$RUNNER_TEMP/cli-patches"

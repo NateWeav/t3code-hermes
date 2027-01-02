@@ -13,6 +13,7 @@
   "agent/model_metadata_probe_memo.py": [
     "22ac3c34f2",
     "3eac408d5f",
+    "570d169259",
     "af3fbfbf8c",
     "f57b7df518",
     "f84fbbd2bd"
@@ -102,6 +103,7 @@
     "48a6e762bc",
     "91c0d512dc",
     "b4e5c4d1fa",
+    "e2b40bfb23",
     "e39e949ce1"
   ],
   "tests/gateway/test_delegation_task_model.py": [

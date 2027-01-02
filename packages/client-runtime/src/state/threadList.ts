@@ -202,6 +202,7 @@ export type PartitionableThread = Pick<
   | "projectId"
   | "pullRequests"
   | "remoteWorking"
+  | "hasWorkingSideChat"
   | "runtime"
   | "settledAt"
   | "settledOverride"

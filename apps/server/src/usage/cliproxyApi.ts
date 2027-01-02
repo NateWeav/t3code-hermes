@@ -18,6 +18,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { transportErrorCode, UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
 import { codexPlanLabel } from "../provider/CodexProvider.ts";
@@ -230,6 +231,31 @@ const describeManagementFailure = (error: unknown) => {
   }
   return "The hub management request failed.";
 };
+const toSourceError = (error: unknown) =>
+  isUsageLimitSourceError(error) || error instanceof CliproxyKeyRejectedError
+    ? error
+    : new UsageLimitSourceError({ detail: describeManagementFailure(error) });
+
+// Both APIs take the same requests and give the same answers.
+const V0_ROUTES = {
+  accounts: "v0/management/auth-files",
+  accountModels: "v0/management/auth-files/models",
+  apiCall: "v0/management/api-call",
+  clearCooldown: "v0/management/reset-quota",
+};
+const V8_ROUTES: typeof V0_ROUTES = {
+  accounts: "v8/management/credentials",
+  accountModels: "v8/management/credentials/models",
+  apiCall: "v8/management/requests/api-call",
+  clearCooldown: "v8/management/routing/cooldown/reset",
+};
+/** A hub with the API its account list answered on, which the rest of the operation keeps. */
+type ConnectedHub = CliproxyHub & { readonly routes: typeof V0_ROUTES };
+
+const isMissingRoute = (error: unknown) =>
+  HttpClientError.isHttpClientError(error) &&
+  error.reason._tag === "StatusCodeError" &&
+  error.reason.response.status === 404;
 const decodeConsumeResponse = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -532,7 +558,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
   const client = yield* HttpClient.HttpClient;
   const digest = yield* Digest.Digest;
 
-  const management = Effect.fn("CliproxyApi.management")(function* (
+  const send = Effect.fn("CliproxyApi.management")(function* (
     hub: CliproxyHub,
     path: string,
     body?: unknown,
@@ -542,64 +568,76 @@ export const makeCliproxyApi = Effect.gen(function* () {
         const base = new URL(hub.url);
         // Users often paste the hub's web panel URL, which ends in management.html.
         base.pathname = base.pathname.replace(/(\/management\.html)?\/?$/i, "/");
-        return new URL(`v0/management/${path}`, base).toString();
+        return new URL(path, base).toString();
       },
       catch: () => new UsageLimitSourceError({ detail: "The hub URL is not valid." }),
     });
     const request = (
       body === undefined ? HttpClientRequest.get(url) : HttpClientRequest.post(url)
     ).pipe(HttpClientRequest.setHeader("Authorization", `Bearer ${hub.managementKey}`));
-    return yield* Effect.gen(function* () {
-      const response = yield* client
-        .execute(
-          body === undefined ? request : request.pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-        )
-        .pipe(
-          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-          Effect.mapError(
-            (error) => new UsageLimitSourceError({ detail: describeManagementFailure(error) }),
-          ),
-        );
-      if (response.status < 200 || response.status >= 300) {
-        const refusal = yield* response.json.pipe(
-          Effect.flatMap(decodeManagementError),
-          Effect.option,
-        );
-        return yield* managementRefusal(response.status, Option.getOrUndefined(refusal)?.error);
-      }
-      return yield* response.json.pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning("The hub's management response was not JSON.", { cause }),
+    return yield* client
+      .execute(body === undefined ? request : request.pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+      .pipe(
+        Effect.flatMap(
+          Effect.fnUntraced(function* (response) {
+            if (response.status < 200 || response.status >= 300) {
+              // Kept as an HTTP error: `isMissingRoute` reads it to try the other API.
+              if (response.status === 404) yield* HttpClientResponse.filterStatusOk(response);
+              const refusal = yield* response.json.pipe(
+                Effect.flatMap(decodeManagementError),
+                Effect.option,
+              );
+              return yield* managementRefusal(
+                response.status,
+                Option.getOrUndefined(refusal)?.error,
+              );
+            }
+            return yield* response.json.pipe(
+              Effect.tapError((cause) =>
+                Effect.logWarning("The hub's management response was not JSON.", { cause }),
+              ),
+              Effect.mapError(
+                () =>
+                  new UsageLimitSourceError({
+                    detail: "The hub returned an unexpected management response.",
+                  }),
+              ),
+            );
+          }),
         ),
-        Effect.mapError(
-          () =>
-            new UsageLimitSourceError({
-              detail: "The hub returned an unexpected management response.",
-            }),
-        ),
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+        Effect.timeout("15 seconds"),
       );
-    }).pipe(
-      Effect.timeout("15 seconds"),
-      Effect.catchTags({
-        TimeoutError: (error) =>
-          Effect.fail(new UsageLimitSourceError({ detail: describeManagementFailure(error) })),
-      }),
-    );
   });
 
-  const authFiles = Effect.fn("CliproxyApi.authFiles")(function* (hub: CliproxyHub) {
-    const response = yield* management(hub, "auth-files");
-    return (yield* decodeAuthFiles(response)).files;
+  const management = (hub: CliproxyHub, path: string, body?: unknown) =>
+    send(hub, path, body).pipe(Effect.mapError(toSourceError));
+
+  // v0 goes first: CLIProxyAPI 8.2.0+ answers its retired v0 routes with 404, while gateways that
+  // copy only the v0 API refuse v8 in many ways (Magpie's read-only keys get 403).
+  const listAccounts = Effect.fn("CliproxyApi.listAccounts")(function* (hub: CliproxyHub) {
+    const list = (routes: typeof V0_ROUTES) =>
+      send(hub, routes.accounts).pipe(Effect.map((response) => ({ routes, response })));
+    const { routes, response } = yield* list(V0_ROUTES).pipe(
+      Effect.catchIf(isMissingRoute, () => list(V8_ROUTES)),
+      Effect.mapError(toSourceError),
+    );
+    const connected: ConnectedHub = { ...hub, routes };
+    return { hub: connected, response };
+  });
+  const authFiles = Effect.fn("CliproxyApi.authFiles")(function* (config: CliproxyHub) {
+    const { hub, response } = yield* listAccounts(config);
+    return { hub, files: (yield* decodeAuthFiles(response)).files };
   });
 
   // Older hubs lack this endpoint; the account then counts for every model of its driver.
   const routedModels = Effect.fn("CliproxyApi.routedModels")(function* (
-    hub: CliproxyHub,
+    hub: ConnectedHub,
     account: AuthFile,
   ) {
     const response = yield* management(
       hub,
-      `auth-files/models?name=${encodeURIComponent(account.id)}`,
+      `${hub.routes.accountModels}?name=${encodeURIComponent(account.id)}`,
     );
     return (yield* decodeAuthFileModels(response)).models.flatMap(({ id }) =>
       id.trim() ? [id.trim()] : [],
@@ -607,14 +645,14 @@ export const makeCliproxyApi = Effect.gen(function* () {
   });
 
   const apiCall = Effect.fn("CliproxyApi.apiCall")(function* (
-    hub: CliproxyHub,
+    hub: ConnectedHub,
     account: AuthFile,
     header: Record<string, string>,
     url: string,
     rateLimitDetail: string,
     data?: unknown,
   ) {
-    const raw = yield* management(hub, "api-call", {
+    const raw = yield* management(hub, hub.routes.apiCall, {
       auth_index: account.auth_index,
       method: data === undefined ? "GET" : "POST",
       url,
@@ -634,7 +672,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
   });
 
   const readAccount = Effect.fn("CliproxyApi.readAccount")(function* (
-    hub: CliproxyHub,
+    hub: ConnectedHub,
     account: AuthFile,
     provider: HubProvider,
   ) {
@@ -667,7 +705,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
   });
 
   const readAccounts = Effect.fn("CliproxyApi.readAccounts")(function* (
-    hub: CliproxyHub,
+    config: CliproxyHub,
   ): Effect.fn.Return<
     {
       readonly accounts: ReadonlyArray<UsageLimitSourceAccount>;
@@ -675,7 +713,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
     },
     UsageLimitSourceError | CliproxyKeyRejectedError
   > {
-    const accounts = yield* authFiles(hub).pipe(
+    const { hub, files: accounts } = yield* authFiles(config).pipe(
       Effect.catchTags({
         SchemaError: () =>
           Effect.fail(new UsageLimitSourceError({ detail: "The hub could not list accounts." })),
@@ -726,17 +764,18 @@ export const makeCliproxyApi = Effect.gen(function* () {
     hub: CliproxyHub,
     input: { readonly provider: string; readonly model: string },
   ) {
-    const { files } = yield* decodeCooldownFiles(yield* management(hub, "auth-files"));
+    const { files } = yield* decodeCooldownFiles((yield* listAccounts(hub)).response);
     return hubModelResetAt(files, { ...input, now: DateTime.toEpochMillis(yield* DateTime.now) });
   });
 
   const consume = Effect.fn("CliproxyApi.consume")(function* (
-    hub: CliproxyHub,
+    config: CliproxyHub,
     accountId: string,
     creditId: string,
   ): Effect.fn.Return<ProviderConsumeResetCreditResult, UsageLimitSourceError> {
     const operation = Effect.gen(function* () {
-      const account = (yield* authFiles(hub)).find((account) => account.id === accountId);
+      const { hub, files } = yield* authFiles(config);
+      const account = files.find((account) => account.id === accountId);
       if (!account || account.disabled || account.provider !== "codex") {
         return yield* new UsageLimitSourceError({
           detail: "The Codex hub account is missing or disabled.",
@@ -766,7 +805,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
         } as const
       )[response.code];
       if (outcome !== "reset" && outcome !== "alreadyRedeemed") return { outcome };
-      const cleared = yield* management(hub, "reset-quota", {
+      const cleared = yield* management(hub, hub.routes.clearCooldown, {
         auth_index: account.auth_index,
       }).pipe(Effect.result);
       return {

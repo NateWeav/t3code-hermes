@@ -160,6 +160,7 @@ import {
   getUserQueuedThreadRuns,
   hasPendingMergeBack,
   threadCanSteer,
+  threadProviderSwitchAwaitsWorktree,
   threadSupportsProviderHandoff,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import { canContinueConversation, resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
@@ -3857,6 +3858,7 @@ export default function ChatView(props: ChatViewProps) {
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
+    providerSwitchAwaitsWorktree: threadProviderSwitchAwaitsWorktree(serverProjection),
     multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
@@ -4802,9 +4804,15 @@ export default function ChatView(props: ChatViewProps) {
                                   activeThread !== undefined &&
                                   canRemoveFromCaptain(activeThread.source, runningCaptain.id)
                                     ? () =>
-                                        moveToCaptain([scopeThreadRef(environmentId, threadId)], {
-                                          from: runningCaptain.id,
-                                        })
+                                        void moveToCaptain(
+                                          [scopeThreadRef(environmentId, threadId)],
+                                          {
+                                            from: scopeThreadRef(
+                                              runningCaptain.environmentId,
+                                              runningCaptain.id,
+                                            ),
+                                          },
+                                        )
                                     : undefined
                                 }
                               />
